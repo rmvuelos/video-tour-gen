@@ -184,6 +184,8 @@
   /* Width of the dropzone column from which the two dropzones sit side by side. */
   --container-dropzones: 51rem;
   --spacing-illustration: 395px;
+  /* Derived: PDF page tile (min column width and height) in the plan page picker. */
+  --spacing-page-thumb: 7rem;
 }
 
 @keyframes indeterminate {
