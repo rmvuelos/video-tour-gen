@@ -22,6 +22,19 @@ vi.mock('../lib/put-upload', async (orig) => ({
   putUpload: api.putUpload,
 }))
 
+const pdfPages = vi.hoisted(() => ({ count: 3 }))
+vi.mock('../lib/pdf-document', () => ({
+  PdfOpenError: class extends Error {},
+  openPdf: () =>
+    Promise.resolve({
+      get numPages() {
+        return pdfPages.count
+      },
+      render: () => Promise.resolve(),
+      destroy: () => Promise.resolve(),
+    }),
+}))
+
 import { Uploader } from './Uploader'
 
 const serverFile = (id: string, over: object = {}) => ({
@@ -62,6 +75,7 @@ beforeEach(() => {
   Object.values(api).forEach((m) => m.mockReset())
   api.deleteFile.mockResolvedValue(undefined)
   api.putUpload.mockResolvedValue(undefined)
+  pdfPages.count = 3
   api.registerFiles.mockImplementation(async (_p: string, files: { kind: string }[]) => ({
     files: files.map((f, i) => ({
       file_id: `n${i}`,
@@ -490,5 +504,84 @@ describe('Uploader layout', () => {
     expect(bar).toContainElement(sendButton())
     expect(bar).toContainElement(screen.getByText('All files are uploaded.'))
     expect(bar).not.toContainElement(detailsToggle())
+  })
+})
+
+describe('Uploader PDF plan page', () => {
+  const pdf = () => new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })
+  const png = () => new File(['x'], 'plan.png', { type: 'image/png' })
+  const sentIndex = () => api.submitProject.mock.calls[0]![1].plan_page_index as number
+
+  async function addPlan(file: File) {
+    const { user, planInput } = await setup(photos(3))
+    await user.upload(planInput, file)
+    await waitFor(() => expect(screen.getAllByText(/Uploaded/)).toHaveLength(4))
+    return user
+  }
+
+  it('sends the page chosen from the local PDF', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(pdf())
+    expect(screen.getByRole('radio', { name: 'Page 1 of 3' })).toBeChecked()
+    await user.click(await screen.findByRole('radio', { name: 'Page 2 of 3' }))
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(1)
+  })
+
+  it('shows no picker for a one-page PDF and sends page 0', async () => {
+    pdfPages.count = 1
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(pdf())
+    await waitFor(() =>
+      expect(screen.queryByText('Reading the PDF pages�')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('shows no picker for an image plan', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(png())
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('starts again from page 1 when the plan is replaced', async () => {
+    const user = await addPlan(pdf())
+    await user.click(await screen.findByRole('radio', { name: 'Page 3 of 3' }))
+    const list = screen.getByRole('list', { name: 'Floor plan files' })
+    await user.click(within(list).getByRole('button', { name: 'Remove plan.pdf' }))
+    await waitFor(() => expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument())
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, pdf())
+    expect(await screen.findByRole('radio', { name: 'Page 1 of 3' })).toBeChecked()
+  })
+
+  it('keeps the saved page of a plan from an earlier session, with a note and no picker', async () => {
+    api.submitProject.mockResolvedValue(job)
+    api.listFiles.mockResolvedValue({
+      files: [
+        serverFile('pl', {
+          kind: 'plan',
+          filename: 'plan.pdf',
+          mime: 'application/pdf',
+          page_index: 2,
+        }),
+        ...photos(3),
+      ],
+    })
+    render(
+      <Uploader projectId="p1" projectName="A" onSubmitted={vi.fn()} onNotEditable={vi.fn()} />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    expect(screen.getByText(/Page 3 is used as the plan/)).toBeVisible()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await userEvent.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(2)
   })
 })
