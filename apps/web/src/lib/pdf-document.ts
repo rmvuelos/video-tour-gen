@@ -1,6 +1,9 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 
 /** `password`: needs one; `invalid`: not a readable PDF (corrupt, truncated or not a PDF). */
+/** Caps against a PDF that declares a huge image or canvas: ~64 Mpx, 4 bytes each. */
+const MAX_IMAGE_PIXELS = 64_000_000
+
 export class PdfOpenError extends Error {
   constructor(readonly code: 'password' | 'invalid') {
     super(code)
@@ -9,8 +12,16 @@ export class PdfOpenError extends Error {
 
 export type PdfDoc = {
   numPages: number
-  /** Draws page `index` (0-based) into `canvas`, scaled to fit a `box` x `box` square. */
-  render: (index: number, canvas: HTMLCanvasElement, box: number) => Promise<void>
+  /**
+   * Draws page `index` (0-based) into `canvas`, scaled to fit a `box` x `box` square. Aborting
+   * `signal` cancels the drawing and resolves quietly.
+   */
+  render: (
+    index: number,
+    canvas: HTMLCanvasElement,
+    box: number,
+    signal: AbortSignal,
+  ) => Promise<void>
   destroy: () => Promise<void>
 }
 
@@ -31,6 +42,8 @@ export async function openPdf(file: File): Promise<PdfDoc> {
     disableAutoFetch: true,
     disableStream: true,
     enableXfa: false,
+    maxImageSize: MAX_IMAGE_PIXELS,
+    canvasMaxAreaInBytes: MAX_IMAGE_PIXELS * 4,
   })
   let pdf: PDFDocumentProxy
   try {
@@ -41,14 +54,26 @@ export async function openPdf(file: File): Promise<PdfDoc> {
   }
   return {
     numPages: pdf.numPages,
-    async render(index, canvas, box) {
+    async render(index, canvas, box, signal) {
+      if (signal.aborted) return
       const page = await pdf.getPage(index + 1)
       try {
         const natural = page.getViewport({ scale: 1 })
-        const viewport = page.getViewport({ scale: box / Math.max(natural.width, natural.height) })
+        // max(�, 1): a degenerate MediaBox of 0 must not divide by zero.
+        const scale = box / Math.max(natural.width, natural.height, 1)
+        const viewport = page.getViewport({ scale })
         canvas.width = Math.max(1, Math.round(viewport.width))
         canvas.height = Math.max(1, Math.round(viewport.height))
-        await page.render({ canvas, viewport }).promise
+        const task = page.render({ canvas, viewport })
+        const cancel = () => task.cancel()
+        signal.addEventListener('abort', cancel, { once: true })
+        try {
+          await task.promise
+        } catch (e) {
+          if (!(e instanceof pdfjs.RenderingCancelledException)) throw e
+        } finally {
+          signal.removeEventListener('abort', cancel)
+        }
       } finally {
         page.cleanup()
       }
