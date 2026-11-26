@@ -2,7 +2,7 @@
  * A tiny valid PDF, one page per entry: a gray page with a black bar of that width (so the
  * thumbnails differ). Low entropy, generated on the fly: no real plan data and no binary fixture.
  */
-export function makePdf(barWidths: number[]): Buffer {
+export function makePdf(barWidths: number[]) {
   const objects: string[] = []
   const pageIds = barWidths.map((_, i) => 4 + i * 2)
   objects[1] = '<< /Type /Catalog /Pages 2 0 R >>'
