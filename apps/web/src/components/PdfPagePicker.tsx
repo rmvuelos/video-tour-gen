@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import checkIcon from '../assets/icons/check.svg'
 import { openPdf, PdfOpenError, type PdfDoc } from '../lib/pdf-document'
-import { clampPage, MAX_PAGES, pageLabel, visiblePages } from '../lib/pdf-pages'
+import { clampPage, MAX_PDF_PAGES, pageLabel } from '../lib/pdf-pages'
 import { Card } from './ui/Card'
 import { Icon } from './ui/Icon'
 
@@ -10,6 +10,9 @@ const THUMB_PX = 224
 
 type Load =
   { status: 'loading' } | { status: 'ready'; pdf: PdfDoc } | { status: 'error'; text: string }
+
+const tooLong = (pages: number) =>
+  `This PDF has ${pages} pages and the limit is ${MAX_PDF_PAGES}, so it would be rejected. Remove it and add a shorter PDF, or only the plan page.`
 
 const PROBLEMS = {
   password:
@@ -39,10 +42,13 @@ export function PdfPagePicker({
   announce: (text: string) => void
 }) {
   const [load, setLoad] = useState<Load>({ status: 'loading' })
-  const [failed, setFailed] = useState<ReadonlySet<number>>(new Set())
+  // Thumbnails that failed, tied to the document they belong to (a late failure of an old one
+  // must not mark the new one).
+  const [failed, setFailed] = useState<{ pdf: PdfDoc; pages: ReadonlySet<number> } | null>(null)
   const canvases = useRef<(HTMLCanvasElement | null)[]>([])
   const radios = useRef<(HTMLButtonElement | null)[]>([])
   const labelId = useId()
+  const helpId = useId()
   const latest = useRef({ onCount, announce })
   useEffect(() => {
     latest.current = { onCount, announce }
@@ -53,12 +59,15 @@ export function PdfPagePicker({
     let opened: PdfDoc | undefined
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a new file starts a new load
     setLoad({ status: 'loading' })
-    setFailed(new Set())
     openPdf(file).then(
       (pdf) => {
         opened = pdf
         if (cancelled) return void pdf.destroy()
         latest.current.onCount(pdf.numPages)
+        if (pdf.numPages > MAX_PDF_PAGES) latest.current.announce(tooLong(pdf.numPages))
+        else if (pdf.numPages > 1) {
+          latest.current.announce(`This PDF has ${pdf.numPages} pages. Choose the plan page.`)
+        }
         setLoad({ status: 'ready', pdf })
       },
       (e: unknown) => {
@@ -76,28 +85,28 @@ export function PdfPagePicker({
   }, [file])
 
   const pdf = load.status === 'ready' ? load.pdf : undefined
-  const shown = pdf ? visiblePages(pdf.numPages) : 0
-  const showPicker = !!pdf && pdf.numPages > 1
+  const pages = pdf?.numPages ?? 0
+  const showPicker = pages > 1 && pages <= MAX_PDF_PAGES
 
   useEffect(() => {
-    if (!pdf || pdf.numPages < 2) return
-    let cancelled = false
+    if (!pdf || !showPicker) return
+    const ctl = new AbortController()
     void (async () => {
-      for (let i = 0; i < visiblePages(pdf.numPages) && !cancelled; i++) {
+      for (let i = 0; i < pdf.numPages && !ctl.signal.aborted; i++) {
         const canvas = canvases.current[i]
         if (!canvas) continue
         try {
-          await pdf.render(i, canvas, THUMB_PX)
+          await pdf.render(i, canvas, THUMB_PX, ctl.signal)
         } catch {
-          // The page stays selectable; its tile says there is no preview.
-          if (!cancelled) setFailed((f) => new Set(f).add(i))
+          // The page stays selectable; its tile and name say there is no preview.
+          if (!ctl.signal.aborted) {
+            setFailed((f) => ({ pdf, pages: new Set(f?.pdf === pdf ? f.pages : []).add(i) }))
+          }
         }
       }
     })()
-    return () => {
-      cancelled = true
-    }
-  }, [pdf])
+    return () => ctl.abort()
+  }, [pdf, showPicker])
 
   if (load.status === 'error') {
     return <p className="text-caption text-fg-muted">{load.text}</p>
@@ -105,12 +114,17 @@ export function PdfPagePicker({
   if (load.status === 'loading') {
     return <p className="text-caption text-fg-muted">Reading the PDF pages…</p>
   }
+  if (pdf && pages > MAX_PDF_PAGES) {
+    return <p className="text-caption text-fg-muted">{tooLong(pages)}</p>
+  }
   if (!pdf || !showPicker) return null
 
-  const current = clampPage(selected, pdf.numPages)
+  const current = clampPage(selected, pages)
+  const failedPages = failed?.pdf === pdf ? failed.pages : new Set<number>()
 
   function move(event: KeyboardEvent, from: number) {
-    const last = shown - 1
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const last = pages - 1
     const to = {
       ArrowRight: from === last ? 0 : from + 1,
       ArrowDown: from === last ? 0 : from + 1,
@@ -131,17 +145,20 @@ export function PdfPagePicker({
         <p id={labelId} className="text-body font-medium">
           Plan page
         </p>
-        <p className="text-caption text-fg-muted">
-          This PDF has {pdf.numPages} pages. Choose the one with the floor plan.
+        <p id={helpId} className="text-caption text-fg-muted">
+          This PDF has {pages} pages. Choose the one with the floor plan; page 1 is used if you
+          don�t choose.
         </p>
       </div>
       <div
         role="radiogroup"
         aria-labelledby={labelId}
+        aria-describedby={helpId}
         className="grid grid-cols-[repeat(auto-fill,minmax(var(--spacing-page-thumb),1fr))] gap-3"
       >
-        {Array.from({ length: shown }, (_, i) => {
+        {Array.from({ length: pages }, (_, i) => {
           const on = i === current
+          const noPreview = failedPages.has(i)
           return (
             <button
               key={i}
@@ -151,23 +168,24 @@ export function PdfPagePicker({
               type="button"
               role="radio"
               aria-checked={on}
-              aria-label={pageLabel(i, pdf.numPages)}
+              aria-label={noPreview ? `${pageLabel(i)}, no preview` : pageLabel(i)}
               tabIndex={on ? 0 : -1}
               onClick={() => onSelect(i)}
               onKeyDown={(e) => move(e, i)}
               className="flex cursor-pointer flex-col items-center gap-1 rounded-control text-caption"
             >
               <span
-                className={`relative flex h-page-thumb w-full items-center justify-center overflow-hidden rounded-control border-2 bg-tile ${on ? 'border-fg bg-selected' : 'border-line'}`}
+                className={`relative flex min-h-page-thumb w-full items-center justify-center overflow-hidden rounded-control border-2 bg-tile ${on ? 'border-fg bg-selected' : 'border-field-border'}`}
               >
+                {/* No text alternative: a canvas of the page image (known limitation). */}
                 <canvas
                   ref={(el) => {
                     canvases.current[i] = el
                   }}
                   aria-hidden="true"
-                  className="size-full object-contain"
+                  className="max-h-page-thumb w-full object-contain"
                 />
-                {failed.has(i) && <span className="absolute text-fg-muted">No preview</span>}
+                {noPreview && <span className="absolute text-fg-muted">No preview</span>}
                 {on && (
                   <span className="absolute top-1 right-1 inline-flex rounded-pill bg-action p-0.5 text-fg-on-action">
                     <Icon src={checkIcon} size="sm" />
@@ -181,12 +199,6 @@ export function PdfPagePicker({
           )
         })}
       </div>
-      {pdf.numPages > MAX_PAGES && (
-        <p className="text-caption text-fg-muted">
-          Showing the first {MAX_PAGES} of {pdf.numPages} pages. For a later page, save it as its
-          own PDF or image and add that instead.
-        </p>
-      )}
     </Card>
   )
 }
