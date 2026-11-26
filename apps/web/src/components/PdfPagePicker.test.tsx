@@ -233,7 +233,7 @@ describe('PdfPagePicker', () => {
     await waitFor(() => expect(signals[0]!.aborted).toBe(true))
     pdf.render.mockImplementation(() => new Promise<void>(() => {}))
     await waitFor(() => expect(openPdf).toHaveBeenCalledWith(other))
-    await waitFor(() => expect(signals).toHaveLength(2)) // the new file starts drawing
+    await waitFor(() => expect(pdf.render).toHaveBeenCalledTimes(2)) // the new file starts drawing
     late[0]!(new Error('late failure after destroy'))
     await new Promise((r) => setTimeout(r, 10))
     expect(screen.queryByText('No preview')).not.toBeInTheDocument()
