@@ -10,6 +10,8 @@ export type UploaderItem = {
   /** 0..1 while uploading. */
   progress?: number | undefined
   error?: string | undefined
+  /** The PDF page the server has for a plan (0-based); only for items from the server. */
+  pageIndex?: number | undefined
   /** Only for files added in this session (thumbnails); never for items from the server. */
   file?: File
 }

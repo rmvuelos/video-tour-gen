@@ -4,6 +4,7 @@ import limits from '../../../../shared/input-limits.json'
 import gridIcon from '../assets/icons/grid.svg'
 import imageIcon from '../assets/icons/image.svg'
 import { formatBytes } from '../lib/format-bytes'
+import { planPageIndex } from '../lib/pdf-pages'
 import {
   fullMessage,
   rejectionMessage,
@@ -15,6 +16,7 @@ import { useUploader } from '../lib/use-uploader'
 import type { UploaderItem } from '../lib/uploader-reducer'
 import { useSubmit } from '../lib/use-submit'
 import type { Job } from '../lib/uploads'
+import { PdfPagePicker } from './PdfPagePicker'
 import { SubmitForm, type Details } from './SubmitForm'
 import { Alert } from './ui/Alert'
 import { ProjectOverview } from './ProjectOverview'
@@ -97,6 +99,8 @@ export function Uploader({
     area: initial?.area_m2 == null ? '' : String(initial.area_m2),
     description: initial?.description ?? '',
   })
+  // The page chosen for the plan with that id, and how many pages its PDF has (0: unknown).
+  const [choice, setChoice] = useState({ id: '', page: 0, pages: 0 })
   const send = useSubmit(projectId, {
     onSubmitted,
     onFileErrors: refuse,
@@ -145,6 +149,16 @@ export function Uploader({
     return true
   }
 
+  const plan = up.items.find((i) => i.kind === 'plan')
+  const localPdf = plan?.file && plan.mime === 'application/pdf' ? plan.file : undefined
+  const mine = plan && choice.id === plan.id ? choice : { id: '', page: 0, pages: 0 }
+  const pageToSend = planPageIndex({
+    local: !!plan?.file,
+    pages: localPdf ? mine.pages : 0,
+    chosen: mine.page,
+    saved: plan?.pageIndex ?? null,
+  })
+
   const submitError = send.error && <Alert tone="error">{send.error}</Alert>
   const progress = sourceProgress(up.items)
   const invalid = up.items.filter((i) => i.status === 'invalid').length
@@ -191,6 +205,7 @@ export function Uploader({
       <SubmitForm
         overview={<ProjectOverview name={projectName} progress={progress} />}
         check={up.submit}
+        planPageIndex={pageToSend}
         values={details}
         onChange={setDetails}
         submitting={send.submitting}
@@ -250,6 +265,21 @@ export function Uploader({
                           </li>
                         ))}
                     </ul>
+                  )}
+                  {kind === 'plan' && plan && localPdf && (
+                    <PdfPagePicker
+                      file={localPdf}
+                      selected={mine.page}
+                      onSelect={(page) => setChoice({ ...mine, id: plan.id, page })}
+                      onCount={(pages) => setChoice({ id: plan.id, page: 0, pages })}
+                      announce={up.announce}
+                    />
+                  )}
+                  {kind === 'plan' && plan && !plan.file && plan.mime === 'application/pdf' && (
+                    <p className="text-caption text-fg-muted">
+                      Page {(plan.pageIndex ?? 0) + 1} is used as the plan. To use another page,
+                      remove the plan and add the PDF again.
+                    </p>
                   )}
                 </section>
               )
