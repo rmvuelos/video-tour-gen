@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { makePdf } from './fixtures/make-pdf'
 
 // Same approach as projects.spec.ts: the API, Supabase auth and the signed-URL storage PUT are
 // mocked in the browser (the e2e job runs neither), against the production build.
@@ -326,3 +327,63 @@ function slowServer(): Promise<Server> {
   })
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)))
 }
+
+const PDF = (pages: number) =>
+  file(
+    'plan.pdf',
+    'application/pdf',
+    makePdf(Array.from({ length: pages }, (_, i) => 100 + i * 100)),
+  )
+
+/** The picker with a 3-page PDF: pdf.js runs for real, in the browser, from the bundled worker. */
+async function addPdfPlan(page: Page, pages: number) {
+  await planInput(page).setInputFiles(PDF(pages))
+  await photoInput(page).setInputFiles(['a', 'b', 'c'].map((n) => file(`${n}.png`)))
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(4)
+}
+
+test('sends the page chosen from a PDF plan, with no request leaving the app', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const { seen } = await mockBackend(page)
+  const foreign: string[] = []
+  const known = [SUPABASE_URL, API, 'http://127.0.0.1:4173'].map((u) => new URL(u).origin)
+  page.on('request', (r) => {
+    const { protocol, origin } = new URL(r.url())
+    if (!['data:', 'blob:'].includes(protocol) && !known.includes(origin)) foreign.push(r.url())
+  })
+  await page.goto('/projects/p1')
+  await addPdfPlan(page, 3)
+
+  const group = page.getByRole('radiogroup', { name: 'Plan page' })
+  await expect(group.getByRole('radio')).toHaveCount(3)
+  await expect(page.getByRole('radio', { name: 'Page 1 of 3' })).toBeChecked()
+  // The canvases are really drawn (not left blank).
+  await expect
+    .poll(() =>
+      group
+        .locator('canvas')
+        .nth(1)
+        .evaluate((c: HTMLCanvasElement) => {
+          const { data } = c.getContext('2d')!.getImageData(0, 0, c.width, c.height)
+          return data.some((v, i) => i % 4 === 0 && v < 50)
+        }),
+    )
+    .toBe(true)
+  if (shotsDir) await page.screenshot({ path: `${shotsDir}/uploader-pdf-pages.png` })
+
+  await page.getByRole('radio', { name: 'Page 1 of 3' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('radio', { name: 'Page 2 of 3' })).toBeChecked()
+  await send(page).click()
+  await expect(page.getByRole('heading', { name: 'Checking your files' })).toBeFocused()
+  expect((seen.submit as { plan_page_index: number }).plan_page_index).toBe(1)
+  expect(foreign).toEqual([])
+})
+
+test('shows no page picker for a one-page PDF', async ({ page }) => {
+  await mockBackend(page)
+  await page.goto('/projects/p1')
+  await addPdfPlan(page, 1)
+  await expect(page.getByText('Reading the PDF pages�')).toHaveCount(0)
+  await expect(page.getByRole('radiogroup')).toHaveCount(0)
+})
