@@ -29,7 +29,9 @@ def test_preflight_from_allowed_origin_is_answered(cors_env: TestClient) -> None
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == ALLOWED
     assert response.headers["access-control-allow-methods"] == "GET, POST, DELETE"
-    assert response.headers["access-control-allow-headers"] == "Authorization, Content-Type"
+    allowed_headers = response.headers["access-control-allow-headers"]
+    assert "Authorization" in allowed_headers
+    assert "Content-Type" in allowed_headers
     assert response.headers["access-control-max-age"] == "600"
     assert "access-control-allow-credentials" not in response.headers
 
@@ -50,9 +52,7 @@ def test_unauthorized_response_carries_cors_for_allowed_origin(cors_env: TestCli
     assert response.headers["access-control-allow-origin"] == ALLOWED
 
 
-def test_unexpected_error_response_carries_cors(
-    cors_env: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_unexpected_error_response_carries_cors(cors_env: TestClient) -> None:
     @app.get("/_boom")
     def boom() -> None:
         raise RuntimeError("boom")

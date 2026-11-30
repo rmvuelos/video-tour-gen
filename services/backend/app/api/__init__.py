@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.auth import CurrentUserDep
+from app.cors import ConfiguredCORS
 from app.db import create_pool
 from app.errors import install_error_handlers
 from app.files import router as files_router
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="video-tour-gen api", lifespan=lifespan)
 install_error_handlers(app)
+app.add_middleware(ConfiguredCORS)
 app.include_router(projects_router)
 app.include_router(files_router)
 app.include_router(jobs_router)

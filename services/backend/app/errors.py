@@ -73,11 +73,15 @@ def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
     return JSONResponse({"error": {"code": "validation_error", "message": message}}, 422)
 
 
-def _handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
+def unexpected_error_response(exc: Exception) -> JSONResponse:
     logger.error("unhandled error", exc_info=exc)  # the detail stays in the server log
     return JSONResponse(
         {"error": {"code": "internal_error", "message": "Something went wrong."}}, 500
     )
+
+
+def _handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
+    return unexpected_error_response(exc)
 
 
 def install_error_handlers(app: FastAPI) -> None:

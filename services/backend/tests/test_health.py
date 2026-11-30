@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from app.api import app
 
 
-def test_health_returns_ok() -> None:
+def test_health_returns_ok(fake_env: None) -> None:
     response = TestClient(app).get("/health")
 
     assert response.status_code == 200
