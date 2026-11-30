@@ -100,8 +100,9 @@ describe('ReadyView list', () => {
     api.listFiles.mockResolvedValue({ files: [row('a')] })
     render(<ReadyView projectId="p1" />)
     await screen.findByRole('list', { name: 'Your files' })
-    expect(items()[0]).toHaveTextContent('Photo, 2 KB, Ready')
-    expect(items()[0]!.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThan(0)
+    const li = items()[0]!
+    expect(li.querySelectorAll('[aria-hidden="true"]')).toHaveLength(2)
+    expect([...li.querySelectorAll('.sr-only')].map((s) => s.textContent)).toEqual([', ', ', '])
   })
 
   it('wraps a long file name, keeping the full title', async () => {
