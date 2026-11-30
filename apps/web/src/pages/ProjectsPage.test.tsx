@@ -151,7 +151,8 @@ describe('ProjectsPage accessibility', () => {
     await userEvent.click(button)
     expect(mock.apiFetch).toHaveBeenCalledTimes(2)
     next.resolve(page(many(PAGE_SIZE + 1, 3), PAGE_SIZE))
-    expect(await screen.findByRole('link', { name: `Project ${PAGE_SIZE + 1}` })).toHaveFocus()
+    const first = await screen.findByRole('link', { name: `Project ${PAGE_SIZE + 1}` })
+    await waitFor(() => expect(first).toHaveFocus())
     expect(screen.getByRole('status')).toBe(region)
     expect(region).toHaveTextContent('3 more projects loaded')
   })
@@ -172,7 +173,8 @@ describe('ProjectsPage accessibility', () => {
   it('moves focus to the error when the first load fails', async () => {
     mock.apiFetch.mockRejectedValueOnce(new ApiRequestError(500, 'internal_error', 'Server error.'))
     renderPage()
-    expect(await screen.findByRole('alert')).toHaveFocus()
+    const alert = await screen.findByRole('alert')
+    await waitFor(() => expect(alert).toHaveFocus())
   })
 
   it('keeps a long project name readable in the title', async () => {
