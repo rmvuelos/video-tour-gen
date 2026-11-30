@@ -89,9 +89,15 @@ const GRAPHICS = [
   'color-focus',
   'color-field-border',
 ]
-const GRAPHIC_SURFACES = ['color-surface', 'color-surface-subtle', 'color-canvas', 'color-selected']
+const GRAPHIC_SURFACES = [
+  'color-surface',
+  'color-surface-subtle',
+  'color-canvas',
+  'color-selected',
+  'color-tile',
+]
 const GRAPHIC_NOT_USED_ON: Record<string, string[]> = {
-  'color-accent': ['color-surface-subtle', 'color-selected'],
+  'color-accent': ['color-surface-subtle', 'color-selected', 'color-tile'],
 }
 const GRAPHIC_PAIRS = GRAPHICS.flatMap((fg) =>
   GRAPHIC_SURFACES.filter((bg) => !GRAPHIC_NOT_USED_ON[fg]?.includes(bg)).map(
@@ -122,11 +128,16 @@ describe('dark theme', () => {
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*light/)
   })
 
-  it('overrides every semantic color that has a fixed light value', () => {
+  it('overrides every semantic token of the @theme', () => {
+    // Semantic layer = the section between its marker and the type scale, plus the card shadow.
+    const semantic = /2\. Semantic\. \*\/([\s\S]*?)\/\* Type scale/.exec(css)?.[1] ?? ''
+    const names = declarations(semantic)
+      .map(([name]) => name)
+      .filter((name) => name.startsWith('color-'))
+      .concat('shadow-card')
     const overridden = new Set(declarations(darkBlock ?? '').map(([name]) => name))
-    for (const name of [...TEXT_COLORS, ...SURFACES, ...GRAPHICS, 'color-action', 'color-line']) {
-      expect(overridden.has(name), name).toBe(true)
-    }
+    expect(names.length).toBeGreaterThan(20)
+    for (const name of names) expect(overridden.has(name), name).toBe(true)
   })
 })
 
