@@ -264,6 +264,8 @@ export function Uploader({
                                   type: item.mime,
                                 }
                               }
+                              {...(item.thumbUrl && { preview: item.thumbUrl })}
+                              onPreviewError={up.onThumbError}
                               onRemove={() => remove(item)}
                               {...cardState(item, () => void up.retry(item.id))}
                             />

@@ -14,6 +14,8 @@ export type ProjectFile = {
   status: FileStatus
   error_code: string | null
   page_index: number | null
+  /** Signed, expires in 15 min; only for processed (valid) files. */
+  thumb_url: string | null
 }
 export type FileRequest = { kind: Kind; filename: string; size: number; mime: string }
 export type UploadTarget = {

@@ -8,6 +8,7 @@ import {
   type UploaderAction,
   type UploaderItem,
 } from './uploader-reducer'
+import { useResign } from './use-resign'
 import { deleteFile, listFiles, registerFiles, type UploadTarget } from './uploads'
 
 const MAX_PARALLEL = 3
@@ -101,6 +102,7 @@ export function useUploader(projectId: string) {
             mime: f.mime,
             status: f.status,
             pageIndex: f.page_index ?? undefined,
+            thumbUrl: f.thumb_url ?? undefined,
             // The card already shows the file name, so the message does not repeat it.
             ...(f.status === 'invalid' && { error: errorCodeMessage(error_code) }),
           })),
@@ -322,6 +324,20 @@ export function useUploader(projectId: string) {
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), [])
 
+  /** Lists the files again only to swap the expired thumbnail URLs; nothing else changes. */
+  const refreshThumbs = useCallback(() => {
+    const { scope, send } = startOperation()
+    listFiles(projectId, scope.signal).then(
+      ({ files }) =>
+        send({
+          type: 'thumbs',
+          urls: Object.fromEntries(files.map((f) => [f.id, f.thumb_url ?? undefined])),
+        }),
+      () => undefined, // best effort: the cards keep their icon
+    )
+  }, [projectId, startOperation])
+  const onThumbError = useResign(refreshThumbs)
+
   const counts = Object.fromEntries(
     KINDS.map((k) => [k, state.items.filter((i) => i.kind === k).length]),
   ) as Record<FileKind, number>
@@ -339,6 +355,7 @@ export function useUploader(projectId: string) {
     slots,
     submit: canSubmit(state.items),
     reload,
+    onThumbError,
     markInvalid,
     announce,
     add,

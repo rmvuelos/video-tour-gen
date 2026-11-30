@@ -120,7 +120,7 @@ describe('Uploader', () => {
       />,
     )
     await screen.findByRole('heading', { name: 'Photos' })
-    const imgs = () => [...container.querySelectorAll('img')]
+    const imgs = () => [...container.querySelectorAll<HTMLImageElement>('img[src^="https:"]')]
     expect(imgs().map((i) => i.getAttribute('src'))).toEqual(['https://s/old.jpg'])
     api.listFiles.mockResolvedValue({
       files: [serverFile('p1', { thumb_url: 'https://s/fresh.jpg' }), serverFile('p2')],
