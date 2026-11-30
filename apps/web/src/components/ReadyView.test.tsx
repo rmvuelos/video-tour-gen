@@ -27,7 +27,9 @@ const items = () =>
 const srcs = (container: HTMLElement) =>
   [...container.querySelectorAll('img')].map((i) => i.getAttribute('src'))
 
-beforeEach(() => api.listFiles.mockReset())
+beforeEach(() => {
+  api.listFiles.mockReset()
+})
 
 describe('ReadyView', () => {
   it('focuses its heading at once, before the files arrive', () => {

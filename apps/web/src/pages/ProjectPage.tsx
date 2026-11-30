@@ -3,6 +3,7 @@ import { useParams } from 'react-router'
 import { Alert } from '../components/ui/Alert'
 import { PageTitle } from '../components/PageTitle'
 import { IngestStatus } from '../components/IngestStatus'
+import { ReadyView } from '../components/ReadyView'
 import { UploadHeader } from '../components/UploadHeader'
 import { Uploader } from '../components/Uploader'
 import { ApiRequestError } from '../lib/api'
@@ -15,17 +16,6 @@ const REREAD_MS = 2000
 const MAX_REREADS = 5
 
 type State = { project: Project } | { error: string } | null
-
-/** No next step exists yet: the heading takes the focus so the change is announced. */
-function ReadyView() {
-  const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => heading.current?.focus(), [])
-  return (
-    <h2 ref={heading} tabIndex={-1} className="text-title-sm font-semibold outline-none">
-      Your files are ready
-    </h2>
-  )
-}
 
 function ProjectBody({
   project,
@@ -49,7 +39,7 @@ function ProjectBody({
     )
   }
   if (project.status === 'ready') {
-    return <ReadyView />
+    return <ReadyView key={project.id} projectId={project.id} />
   }
   return (
     <>
