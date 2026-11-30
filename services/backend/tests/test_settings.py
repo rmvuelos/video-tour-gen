@@ -73,6 +73,17 @@ def test_cors_origins_are_split_on_commas(monkeypatch: pytest.MonkeyPatch) -> No
         "http://localhost:5173/",
         "http://localhost:5173?x=1",
         "http://",
+        "HTTP://localhost:5173",
+        "http://LocalHost:5173",
+        "http://user@localhost:5173",
+        "http://user:pw@localhost:5173",
+        "http://localhost:abc",
+        "http://localhost:99999",
+        "http://localhost:",
+        "http://localhost:80",
+        "https://app.example.test:443",
+        "http://*.example.test",
+        "http://exa*mple.test",
     ],
 )
 def test_cors_origins_reject_wildcards_and_non_origins(
@@ -81,3 +92,12 @@ def test_cors_origins_reject_wildcards_and_non_origins(
     monkeypatch.setenv("CORS_ORIGINS", value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+@pytest.mark.parametrize(
+    "value", ["http://localhost:5173", "https://app.example.test", "https://app.example.test:8443"]
+)
+def test_cors_origins_accept_plain_origins(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", value)
+    assert Settings(_env_file=None).cors_origins == [value]
