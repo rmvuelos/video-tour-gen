@@ -5,6 +5,8 @@ const PORT = 4173
 export default defineConfig({
   testDir: './e2e',
   use: {
+    // E2E_COLOR_SCHEME=dark renders the specs (and the DESIGN_SHOTS_DIR captures) in the dark theme.
+    colorScheme: process.env['E2E_COLOR_SCHEME'] === 'dark' ? 'dark' : 'light',
     baseURL: `http://127.0.0.1:${PORT}`,
     // Windows dev machines use the system Edge so no browser download is needed.
     channel: process.platform === 'win32' ? 'msedge' : undefined,

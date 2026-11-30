@@ -1,11 +1,23 @@
 <svg width="395" height="238" viewBox="0 0 395 238" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="395" height="238" rx="14" fill="#F0E7DF"/>
-<rect x="102.5" y="25.5" width="191" height="184" rx="2.5" fill="#E4D4C6" stroke="#BBA797"/>
-<rect x="114" y="36" width="168" height="164" rx="3" fill="#FAF4E9"/>
-<rect x="128" y="100" width="71" height="86" rx="5" fill="#DBB166"/>
-<rect x="136" y="110" width="23" height="19" rx="4" fill="#F6E9D1"/>
-<rect x="165" y="110" width="24" height="19" rx="4" fill="#F6E9D1"/>
-<rect x="241" y="54" width="30" height="102" rx="3" fill="#B6BEAD"/>
-<rect x="163" y="25" width="65" height="9" rx="2" fill="#CBDDE2"/>
-<rect x="101" y="159" width="13" height="44" rx="2" fill="#AFC3B1"/>
+<style>
+@media (prefers-color-scheme: dark) {
+  .bg { fill: #2e251e }
+  .wall { fill: #3d3128; stroke: #6a574a }
+  .floor { fill: #4a3b2f }
+  .bed { fill: #b8914f }
+  .pillow { fill: #6b5a43 }
+  .cabinet { fill: #6d7a65 }
+  .window { fill: #6f8a92 }
+  .door { fill: #6d8573 }
+}
+</style>
+<rect class="bg" width="395" height="238" rx="14" fill="#F0E7DF"/>
+<rect class="wall" x="102.5" y="25.5" width="191" height="184" rx="2.5" fill="#E4D4C6" stroke="#BBA797"/>
+<rect class="floor" x="114" y="36" width="168" height="164" rx="3" fill="#FAF4E9"/>
+<rect class="bed" x="128" y="100" width="71" height="86" rx="5" fill="#DBB166"/>
+<rect class="pillow" x="136" y="110" width="23" height="19" rx="4" fill="#F6E9D1"/>
+<rect class="pillow" x="165" y="110" width="24" height="19" rx="4" fill="#F6E9D1"/>
+<rect class="cabinet" x="241" y="54" width="30" height="102" rx="3" fill="#B6BEAD"/>
+<rect class="window" x="163" y="25" width="65" height="9" rx="2" fill="#CBDDE2"/>
+<rect class="door" x="101" y="159" width="13" height="44" rx="2" fill="#AFC3B1"/>
 </svg>

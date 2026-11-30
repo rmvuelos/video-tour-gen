@@ -143,4 +143,18 @@ describe('Button aria-disabled', () => {
       expect(className).toContain('aria-disabled:text-')
     },
   )
+
+  it.each(['primary', 'secondary', 'cta'] as const)(
+    'a %s button shows GrayText text and border in forced colors',
+    (variant) => {
+      render(
+        <Button variant={variant} aria-disabled="true">
+          Go
+        </Button>,
+      )
+      const { className } = screen.getByRole('button')
+      expect(className).toContain('forced-colors:aria-disabled:text-[GrayText]')
+      expect(className).toContain('forced-colors:aria-disabled:border-[GrayText]')
+    },
+  )
 })

@@ -1,12 +1,19 @@
 // @vitest-environment node
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 // Node environment (import.meta.url must be a file URL); read as text because vitest stubs CSS imports.
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8')
-const tokens = new Map(
-  [...css.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2]!.trim()]),
-)
+const declarations = (source: string) =>
+  [...source.matchAll(/--([\w-]+):\s*([^;]+);/g)].map((m): [string, string] => [
+    m[1]!,
+    m[2]!.trim(),
+  ])
+// The dark theme (D-24) is one media block that overrides the semantic layer of the light one.
+const darkBlock = /@media \(prefers-color-scheme: dark\) \{([\s\S]*?)\n\}/.exec(css)?.[1]
+const lightTokens = new Map(declarations(css.replace(darkBlock ?? '', '')))
+const darkTokens = new Map([...lightTokens, ...declarations(darkBlock ?? '')])
+let tokens = lightTokens
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
 
@@ -82,9 +89,15 @@ const GRAPHICS = [
   'color-focus',
   'color-field-border',
 ]
-const GRAPHIC_SURFACES = ['color-surface', 'color-surface-subtle', 'color-canvas', 'color-selected']
+const GRAPHIC_SURFACES = [
+  'color-surface',
+  'color-surface-subtle',
+  'color-canvas',
+  'color-selected',
+  'color-tile',
+]
 const GRAPHIC_NOT_USED_ON: Record<string, string[]> = {
-  'color-accent': ['color-surface-subtle', 'color-selected'],
+  'color-accent': ['color-surface-subtle', 'color-selected', 'color-tile'],
 }
 const GRAPHIC_PAIRS = GRAPHICS.flatMap((fg) =>
   GRAPHIC_SURFACES.filter((bg) => !GRAPHIC_NOT_USED_ON[fg]?.includes(bg)).map(
@@ -92,13 +105,39 @@ const GRAPHIC_PAIRS = GRAPHICS.flatMap((fg) =>
   ),
 )
 
-describe('color tokens', () => {
+describe.each([
+  ['light', lightTokens],
+  ['dark', darkTokens],
+] as const)('%s theme color tokens', (_theme, themeTokens) => {
+  beforeEach(() => {
+    tokens = themeTokens
+  })
+
   it.each(TEXT_PAIRS)('%s on %s reaches WCAG AA for text', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5)
   })
 
   it.each(GRAPHIC_PAIRS)('%s on %s reaches 3:1 for graphics', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('dark theme', () => {
+  it('is a prefers-color-scheme block with native controls following it', () => {
+    expect(darkBlock).toMatch(/color-scheme:\s*dark/)
+    expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*light/)
+  })
+
+  it('overrides every semantic token of the @theme', () => {
+    // Semantic layer = the section between its marker and the type scale, plus the card shadow.
+    const semantic = /2\. Semantic\. \*\/([\s\S]*?)\/\* Type scale/.exec(css)?.[1] ?? ''
+    const names = declarations(semantic)
+      .map(([name]) => name)
+      .filter((name) => name.startsWith('color-'))
+      .concat('shadow-card')
+    const overridden = new Set(declarations(darkBlock ?? '').map(([name]) => name))
+    expect(names.length).toBeGreaterThan(20)
+    for (const name of names) expect(overridden.has(name), name).toBe(true)
   })
 })
 
