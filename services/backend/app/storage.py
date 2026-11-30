@@ -15,6 +15,8 @@ TIMEOUT = httpx.Timeout(10, connect=3)
 TRANSFER_SECONDS = 60  # originals are up to 20 MB
 TRANSFER_TIMEOUT = httpx.Timeout(TRANSFER_SECONDS, connect=3)
 LIST_LIMIT = 1000
+SIGN_SECONDS = 2  # signing is a nicety on a listing: a slow Storage must not hold it for TIMEOUT
+SIGN_TIMEOUT = httpx.Timeout(SIGN_SECONDS, connect=1)
 ISSUER_SUFFIX = "/auth/v1"
 
 
@@ -88,20 +90,26 @@ class StorageClient:
         if not paths:
             return {}
         response = self._call(
-            "POST", f"/object/sign/{bucket}", json={"expiresIn": ttl, "paths": paths}
+            "POST",
+            f"/object/sign/{bucket}",
+            json={"expiresIn": ttl, "paths": paths},
+            timeout=SIGN_TIMEOUT,
         )
         if response is None:
             raise _unavailable()
         items = self._json(response)
-        try:
-            return {
-                item["path"]: f"{self._public}/storage/v1{item['signedURL']}"
-                for item in items
-                if item["signedURL"]
-            }
-        except (KeyError, TypeError) as exc:
-            logger.warning("storage sent an unexpected body: %s", type(exc).__name__)
-            raise _unavailable() from exc
+        if not isinstance(items, list):
+            logger.warning("storage sent an unexpected body: %s", type(items).__name__)
+            raise _unavailable()
+        prefix, asked = f"/object/sign/{bucket}/", set(paths)
+        return {
+            item["path"]: f"{self._public}/storage/v1{item['signedURL']}"
+            for item in items
+            if isinstance(item, dict)
+            and item.get("path") in asked
+            and isinstance(item.get("signedURL"), str)
+            and item["signedURL"].startswith(prefix)
+        }
 
     def size(self, path: str) -> int | None:
         response = self._call("GET", f"/object/info/{ORIGINALS}/{path}")

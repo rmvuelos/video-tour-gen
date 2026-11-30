@@ -21,7 +21,7 @@ from app.validation import not_found, parse_id, printable
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["files"], responses=ERROR_RESPONSES)
 
-THUMB_TTL_SECONDS = 3600  # the web re-lists often; an hour outlives any open tab's need
+THUMB_TTL_SECONDS = 900  # short: a signed URL keeps serving its object until it expires
 MAX_BATCH = 11  # 1 plan + 10 photos
 MB = 1024 * 1024
 # Every query is filtered by user_id: the DB role bypasses RLS (P-5). `for update` serialises
@@ -42,7 +42,7 @@ SELECT_FILE = (
 # Bounded by the per-project caps in input-limits (1 plan + 10 photos): no pagination.
 LIST_FILES = (
     "select id, kind, original_filename, size_bytes, declared_mime, status, error_code, "
-    "page_index, thumb_path "
+    "page_index, thumb_path, original_path "
     "from project_files where project_id = %s and user_id = %s "
     "order by (kind = 'plan') desc, created_at, id"  # same order as jobs.FILES
 )
@@ -202,7 +202,11 @@ def register_files(
 
 
 def _is_owned(path: str, user_id: UUID, project_id: UUID) -> bool:
-    return path.startswith(f"{user_id}/{project_id}/") and not path.endswith("/")
+    """Inside this user's and project's prefix, with plain segments only (no empty, . or ..)."""
+    prefix = f"{user_id}/{project_id}/"
+    if not path.startswith(prefix) or "%" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path[len(prefix) :].split("/"))
 
 
 def _owned_path(path: str, user_id: UUID, project_id: UUID) -> str:
@@ -214,8 +218,9 @@ def _owned_path(path: str, user_id: UUID, project_id: UUID) -> str:
 
 
 def _remove_objects(storage: ObjectStorage, path: str) -> None:
-    # shortcut: best effort. An orphaned object is harmless (private bucket, unreachable path);
-    # a periodic sweep of objects without a row would reclaim the space.
+    # shortcut: best effort. An orphaned object is unreachable without a signed URL (private
+    # bucket), but a URL already signed keeps serving it until its TTL (THUMB_TTL_SECONDS) runs
+    # out, after a delete or a failed cleanup alike. A periodic sweep would reclaim the space.
     try:
         storage.delete(ORIGINALS, [path])
         storage.delete_prefix(DERIVED, path)
@@ -248,15 +253,19 @@ def _thumb_urls(
     storage: ObjectStorage, rows: list[DictRow], user_id: UUID, project_id: UUID
 ) -> dict[str, str]:
     """Signed thumbnail URLs by path, one batch. Best effort: a listing never fails for them."""
-    paths = []
+    paths: list[str] = []
     for row in rows:
-        path = row["thumb_path"]
+        path, original = row["thumb_path"], row["original_path"]
         if row["status"] != "valid" or not path:
             continue
-        if _is_owned(path, user_id, project_id):
+        if (
+            original
+            and _is_owned(original, user_id, project_id)
+            and path == f"{original}/thumb.jpg"
+        ):
             paths.append(path)
         else:
-            logger.error("not signing a thumbnail outside the project prefix")
+            logger.error("not signing a thumbnail that is not its file's own")
     if not paths:
         return {}
     try:

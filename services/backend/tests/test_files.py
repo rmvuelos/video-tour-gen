@@ -443,7 +443,9 @@ def test_a_thumbnail_path_outside_the_project_is_never_signed(
     assert [f["thumb_url"] is None for f in response.json()["files"]] == [False, True]
 
 
-@pytest.mark.parametrize("tail", ["../x/thumb.jpg", "/thumb.jpg", "%2e%2e/thumb.jpg", "./thumb.jpg"])
+@pytest.mark.parametrize(
+    "tail", ["../x/thumb.jpg", "/thumb.jpg", "%2e%2e/thumb.jpg", "./thumb.jpg"]
+)
 def test_a_thumbnail_path_with_tricky_segments_is_never_signed(
     lister: TestClient, pool: FakePool, storage: FakeStorage, tail: str
 ) -> None:
