@@ -4,6 +4,8 @@ const PORT = 4173
 
 export default defineConfig({
   testDir: './e2e',
+  // `pnpm e2e:stack` (E2E_SUPABASE) runs only the real-stack specs; the normal e2e skips them.
+  ...(process.env['E2E_SUPABASE'] ? { grep: /@stack/ } : { grepInvert: /@stack/ }),
   use: {
     // E2E_COLOR_SCHEME=dark renders the specs (and the DESIGN_SHOTS_DIR captures) in the dark theme.
     colorScheme: process.env['E2E_COLOR_SCHEME'] === 'dark' ? 'dark' : 'light',
@@ -23,7 +25,8 @@ export default defineConfig({
           VITE_SUPABASE_PUBLISHABLE_KEY: 'e2e-key',
           VITE_API_URL: 'http://127.0.0.1:58000',
         },
-    reuseExistingServer: !process.env['CI'],
+    // A stale preview would serve a build with the wrong VITE_* values.
+    reuseExistingServer: !process.env['CI'] && !process.env['E2E_SUPABASE'],
     timeout: 120_000,
   },
 })
