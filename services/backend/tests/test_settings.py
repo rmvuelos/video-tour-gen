@@ -45,3 +45,39 @@ def test_auth_urls_must_be_http(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_cors_origins_default_to_none() -> None:
+    assert Settings(_env_file=None).cors_origins == []
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_cors_origins_are_split_on_commas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:5173, https://app.example.test ,")
+    assert Settings(_env_file=None).cors_origins == [
+        "http://localhost:5173",
+        "https://app.example.test",
+    ]
+
+
+@pytest.mark.usefixtures("fake_env")
+@pytest.mark.parametrize(
+    "value",
+    [
+        "*",
+        "http://localhost:5173,*",
+        "localhost:5173",
+        "ftp://app.example.test",
+        "http://localhost:5173/app",
+        "http://localhost:5173/",
+        "http://localhost:5173?x=1",
+        "http://",
+    ],
+)
+def test_cors_origins_reject_wildcards_and_non_origins(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", value)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
