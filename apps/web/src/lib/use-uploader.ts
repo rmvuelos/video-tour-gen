@@ -331,7 +331,10 @@ export function useUploader(projectId: string) {
       ({ files }) =>
         send({
           type: 'thumbs',
-          urls: Object.fromEntries(files.map((f) => [f.id, f.thumb_url ?? undefined])),
+          // Only real URLs: a file without one keeps what it has.
+          urls: Object.fromEntries(
+            files.flatMap((f) => (f.thumb_url ? [[f.id, f.thumb_url]] : [])),
+          ),
         }),
       () => undefined, // best effort: the cards keep their icon
     )

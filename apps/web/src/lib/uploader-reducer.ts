@@ -34,7 +34,7 @@ export type UploaderAction =
   | { type: 'loading' }
   | { type: 'loaded'; items: UploaderItem[] }
   | { type: 'loadFailed'; error: string }
-  | { type: 'thumbs'; urls: Record<string, string | undefined> }
+  | { type: 'thumbs'; urls: Record<string, string> }
   | { type: 'added'; items: UploaderItem[] }
   | { type: 'registering' | 'registerEnded'; kind: FileKind; count: number }
   | { type: 'progress'; id: string; progress: number }

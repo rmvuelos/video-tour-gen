@@ -46,9 +46,9 @@ export function FileCard({
   return (
     <Card className={`flex flex-col gap-3 p-4 ${className}`}>
       <div className="flex items-center gap-4">
-        <Thumb src={src} onError={onPreviewError} />
+        <Thumb src={src} onError={preview ? onPreviewError : undefined} />
         <div className="min-w-0 flex-1">
-          <p title={f.name} className="truncate text-body font-medium">
+          <p title={f.name} className="text-body font-medium [overflow-wrap:anywhere]">
             {f.name}
           </p>
           <p className="text-caption text-fg-muted">
