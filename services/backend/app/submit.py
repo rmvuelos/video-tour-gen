@@ -18,7 +18,7 @@ from app.settings import Settings, get_settings
 from app.storage import ObjectStorage, StorageDep
 from app.validation import not_found, parse_id, printable
 from app.worker import celery_app, configure_celery
-from app.worker.limits import STALE_RUNNING_SECONDS
+from app.worker.limits import STALE_RUNNING_SQL
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["submit"], responses=ERROR_RESPONSES)
@@ -32,8 +32,7 @@ BROKER_TIMEOUT_SECONDS = 3
 ACTIVE_JOB = (
     "select id, project_id, status, created_at, "
     f"(status = 'queued' and created_at < now() - interval '{STALE_QUEUED_SECONDS} seconds') "
-    "or (status = 'running' and claimed_at < "
-    f"now() - make_interval(secs => {STALE_RUNNING_SECONDS})) "
+    f"or {STALE_RUNNING_SQL} "
     "as stale from jobs where project_id = %s and user_id = %s "
     "and type = 'ingest' and status in ('queued', 'running') limit 1"
 )

@@ -27,5 +27,12 @@ HEARTBEAT_INTERVAL_SECONDS = 10
 # a write can take up to ~8 s (3 s connect + 5 s statement timeout), so several beats may be
 # missed by a DB blip without a false positive, yet a dead worker is offered a retry in ~1 min.
 HEARTBEAT_STALE_SECONDS = 60
+# The beat proves the worker PROCESS is alive, not that the job progresses: a worker stuck in a
+# call keeps beating until the hard limit (HARD_TIME_LIMIT) kills it, and only then goes stale.
+# One definition for every "is this running job lost?" query (jobs/latest, retry, submit).
+STALE_RUNNING_SQL = (
+    "(status = 'running' and coalesce(heartbeat_at, claimed_at, started_at) < "
+    f"now() - make_interval(secs => {HEARTBEAT_STALE_SECONDS}))"
+)
 # Redis redelivers unacked messages after this: it must outlast a whole run and its backoff.
 VISIBILITY_TIMEOUT = HARD_TIME_LIMIT + BACKOFF_TOTAL_SECONDS + HARD_MARGIN_SECONDS
