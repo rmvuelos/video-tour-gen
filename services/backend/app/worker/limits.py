@@ -17,7 +17,22 @@ BACKOFF_TOTAL_SECONDS = sum(BACKOFF_SECONDS * 2**n for n in range(MAX_RETRIES))
 # Claims per job (the first run, the retries and the recoveries): stops a file that kills its
 # worker (OOM) from looping forever.
 MAX_ATTEMPTS = 5
-# A `running` job claimed longer ago than this lost its worker (the hard limit already killed it).
+# Redelivery guard: a `running` job claimed longer ago than this cannot still be alive (the hard
+# limit killed it), so a redelivered message may take it over. Deliberately long: it is the safe
+# bound when nothing else is known. User-facing "stale" detection uses the heartbeat instead.
 STALE_RUNNING_SECONDS = HARD_TIME_LIMIT + HARD_MARGIN_SECONDS
+# D-25: the worker stamps `jobs.heartbeat_at` this often while a job runs...
+HEARTBEAT_INTERVAL_SECONDS = 10
+# ...and a `running` job without a beat for this long is stale (the worker died). 6 intervals:
+# a write can take up to ~8 s (3 s connect + 5 s statement timeout), so several beats may be
+# missed by a DB blip without a false positive, yet a dead worker is offered a retry in ~1 min.
+HEARTBEAT_STALE_SECONDS = 60
+# The beat proves the worker PROCESS is alive, not that the job progresses: a worker stuck in a
+# call keeps beating until the hard limit (HARD_TIME_LIMIT) kills it, and only then goes stale.
+# One definition for every "is this running job lost?" query (jobs/latest, retry, submit).
+STALE_RUNNING_SQL = (
+    "(status = 'running' and coalesce(heartbeat_at, claimed_at, started_at) < "
+    f"now() - make_interval(secs => {HEARTBEAT_STALE_SECONDS}))"
+)
 # Redis redelivers unacked messages after this: it must outlast a whole run and its backoff.
 VISIBILITY_TIMEOUT = HARD_TIME_LIMIT + BACKOFF_TOTAL_SECONDS + HARD_MARGIN_SECONDS

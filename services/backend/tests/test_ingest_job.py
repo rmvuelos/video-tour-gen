@@ -1,5 +1,7 @@
+import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import psycopg
@@ -69,7 +71,7 @@ def test_valid_file_gets_derivatives_uploaded_and_recorded(env: Env) -> None:
     assert env.storage.objects[("derived", f"{PATH}/main.jpg")] == b"main"
     assert env.storage.objects[("derived", f"{PATH}/thumb.jpg")] == b"thumb"
     saved = env.pool.ran("set status = 'valid'")
-    assert saved == [(20, 10, f"{PATH}/main.jpg", f"{PATH}/thumb.jpg", FILE, USER_ID)]
+    assert saved == [(20, 10, f"{PATH}/main.jpg", f"{PATH}/thumb.jpg", FILE, USER_ID, JOB, USER_ID)]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
     assert env.pool.ran("update projects set status")[0][0] == "ready"
 
@@ -88,7 +90,9 @@ def test_validation_error_marks_the_file_invalid_and_the_project_needs_fix(env: 
 
     run()
 
-    assert env.pool.ran("set status = 'invalid'") == [("pdf_encrypted", FILE, USER_ID)]
+    assert env.pool.ran("set status = 'invalid'") == [
+        ("pdf_encrypted", FILE, USER_ID, JOB, USER_ID)
+    ]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
     assert env.pool.ran("update projects set status")[0][0] == "needs_fix"
 
@@ -195,4 +199,93 @@ def test_the_project_is_untouched_when_the_job_was_not_running_any_more(env: Env
 
     run()
 
+    assert not env.pool.ran("update projects set status")
+
+
+def test_the_claim_starts_the_heartbeat_clock(env: Env) -> None:
+    run()
+
+    claim = next(sql for sql, _ in env.pool.calls if "set status = 'running'" in sql)
+    assert "heartbeat_at = now()" in claim
+
+
+def test_the_heartbeat_wraps_the_file_processing_and_stops_on_any_outcome(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+
+    @contextmanager
+    def fake_heartbeat(pool: Any, job: Any) -> Iterator[threading.Event]:
+        events.append("start")
+        try:
+            yield threading.Event()
+        finally:
+            events.append("stop")
+
+    def process(data: bytes, kind: str, page_index: int) -> Derived:
+        events.append("process")
+        if isinstance(env.outcome, Exception):
+            raise env.outcome
+        return env.outcome
+
+    monkeypatch.setattr(job_module, "heartbeat", fake_heartbeat)
+    monkeypatch.setattr(job_module, "process_file", process)
+
+    run()
+    assert events == ["start", "process", "stop"]
+
+    events.clear()
+    env.outcome = RuntimeError("bug")
+    run()
+    assert events == ["start", "process", "stop"]
+
+
+def lost_heartbeat(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
+    @contextmanager
+    def lost(pool: Any, job: Any) -> Iterator[threading.Event]:
+        event = threading.Event()
+        event.set()  # the heartbeat saw the job leave `running`
+        yield event
+
+    monkeypatch.setattr(job_module, "heartbeat", lost)
+
+
+def test_a_lost_job_is_abandoned_before_touching_any_file(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lost_heartbeat(env, monkeypatch)
+
+    result = run()
+
+    assert result.successful()  # no Celery retry, no raise
+    assert env.processed == [] and env.storage.download_caps == []
+    assert not env.pool.ran("update project_files") and not env.pool.ran("count(*)")
+    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran(
+        "update jobs set status = %s"
+    )
+
+
+def test_the_file_write_only_applies_while_its_job_is_running(env: Env) -> None:
+    run()
+
+    write = next(sql for sql, _ in env.pool.calls if "set status = 'valid'" in sql)
+    assert (
+        "exists (select 1 from jobs where id = %s and user_id = %s and status = 'running')" in write
+    )
+    params = env.pool.ran("set status = 'valid'")[0]
+    assert params[-2:] == (JOB, USER_ID)
+
+
+@pytest.mark.parametrize("fragment", ["set status = 'valid'", "set status = 'invalid'"])
+def test_a_refused_file_write_aborts_without_requeue_or_finish(env: Env, fragment: str) -> None:
+    if fragment.endswith("'invalid'"):
+        env.outcome = IngestError(IngestErrorCode.PDF_ENCRYPTED)
+    env.pool.rowcounts[fragment] = 0
+
+    result = run()
+
+    assert result.successful()
+    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran(
+        "update jobs set status = %s"
+    )
     assert not env.pool.ran("update projects set status")

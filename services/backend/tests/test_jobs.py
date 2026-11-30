@@ -11,6 +11,7 @@ from app.auth import current_user
 from app.db import get_pool
 from app.ratelimit import RateLimiter, read_limiter, submit_limiter
 from app.worker import celery_app
+from app.worker.limits import HEARTBEAT_STALE_SECONDS, STALE_RUNNING_SQL
 from tests.fakes import PROJECT_ID, USER, FakePool
 
 LATEST = f"/projects/{PROJECT_ID}/jobs/latest"
@@ -77,6 +78,23 @@ def test_latest_job_comes_with_the_state_of_each_file(client: TestClient, env: E
     assert body["files"] == [{**FILE, "id": str(FILE["id"])}]
     assert env.pool.ran("created_at desc, id desc limit 1") == [(PROJECT_ID, USER.id)]
     assert env.pool.ran("from project_files") == [(PROJECT_ID, USER.id)]
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_latest_job_exposes_whether_it_is_stale(client: TestClient, env: Env, stale: bool) -> None:
+    env.latest(status="running", stale=stale)
+
+    assert client.get(LATEST).json()["stale"] is stale
+
+
+def test_staleness_is_measured_from_the_heartbeat_then_the_claim(
+    client: TestClient, env: Env
+) -> None:
+    client.get(LATEST)
+
+    sql = next(sql for sql, _ in env.pool.calls if "limit 1" in sql)
+    assert STALE_RUNNING_SQL in sql
+    assert f"make_interval(secs => {HEARTBEAT_STALE_SECONDS})" in sql
 
 
 def test_no_job_or_a_foreign_project_is_a_404(client: TestClient, env: Env) -> None:

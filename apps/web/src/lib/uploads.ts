@@ -35,6 +35,7 @@ export type JobState = Job & {
   started_at: string | null
   finished_at: string | null
   duration_ms: number | null
+  stale: boolean
   files: {
     id: string
     kind: Kind
