@@ -13,7 +13,7 @@ test('the sign-in page renders and links to signup', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible()
 })
 
-// Needs the local Supabase and a build with VITE_* set (see apps/web/.env.example); CI does not run it yet.
+// Needs the local Supabase and a build with VITE_* set (see apps/web/.env.example); CI runs the @stack spec instead.
 test.describe('against the local Supabase', () => {
   test.skip(!process.env['E2E_SUPABASE'], 'set E2E_SUPABASE=1 with Supabase running')
 

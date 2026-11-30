@@ -60,6 +60,8 @@ const jobs = [
       `node scripts/run-integration.mjs "${supabase}" "${compose}"`,
     ],
   ],
+  // After db: it reuses the running Supabase (and its migrations); the final stop below ends it.
+  ['e2e-stack', [`node scripts/e2e-stack.mjs "${supabase}"`]],
   [
     'security',
     [
