@@ -26,6 +26,18 @@ describe('uploaderReducer', () => {
     expect(reduce(failed, { type: 'loading' })).toEqual(initialState)
   })
 
+  it('swaps only the thumbnail URLs of known items', () => {
+    const before = withItems(
+      item('a', { thumbUrl: 'https://s/old-a', status: 'pending' }),
+      item('b', { progress: 0.4 }),
+    )
+    const after = reduce(before, { type: 'thumbs', urls: { a: 'https://s/new-a', zz: 'x' } })
+    expect(after.items[0]).toMatchObject({ thumbUrl: 'https://s/new-a', status: 'pending' })
+    expect(after.items[1]).toBe(before.items[1])
+    expect(after.items).toHaveLength(2)
+    expect(before.items[0]?.thumbUrl).toBe('https://s/old-a')
+  })
+
   it('adds items without mutating the previous state', () => {
     const before = withItems(item('a'))
     const after = reduce(before, { type: 'added', items: [item('b')] })

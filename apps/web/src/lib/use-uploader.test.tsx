@@ -98,6 +98,41 @@ describe('useUploader loading', () => {
     })
   })
 
+  it('keeps the signed thumbnail URL of server files, and none for the rest', async () => {
+    const { result } = await setup([
+      serverFile('a', { thumb_url: 'https://s/a.jpg' }),
+      serverFile('b', { thumb_url: null }),
+    ])
+    expect(result.current.items[0]?.thumbUrl).toBe('https://s/a.jpg')
+    expect(result.current.items[1]?.thumbUrl).toBeUndefined()
+  })
+
+  it('re-signs thumbnails in place when one fails, without reloading the screen', async () => {
+    const { result } = await setup([serverFile('a', { thumb_url: 'https://s/old.jpg' })])
+    await act(async () => {
+      void result.current.add('photo', [photo('new.jpg')])
+    })
+    api.listFiles.mockResolvedValue({
+      files: [serverFile('a', { thumb_url: 'https://s/fresh.jpg' })],
+    })
+    act(() => result.current.onThumbError())
+    await waitFor(() => expect(result.current.items[0]?.thumbUrl).toBe('https://s/fresh.jpg'))
+    expect(api.listFiles).toHaveBeenCalledTimes(2)
+    expect(result.current.phase).toBe('ready')
+    // The upload in flight was not touched.
+    expect(result.current.items[1]).toMatchObject({ id: 'n1', status: 'uploading' })
+    expect(puts[0]!.signal.aborted).toBe(false)
+  })
+
+  it('keeps the old URLs when listing again fails', async () => {
+    const { result } = await setup([serverFile('a', { thumb_url: 'https://s/old.jpg' })])
+    api.listFiles.mockRejectedValue(new Error('x'))
+    act(() => result.current.onThumbError())
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
+    expect(result.current.phase).toBe('ready')
+    expect(result.current.items[0]?.thumbUrl).toBe('https://s/old.jpg')
+  })
+
   it('reports a load error and loads again on reload', async () => {
     api.listFiles.mockRejectedValueOnce(new ApiRequestError(500, 'internal_error', 'x'))
     const { result } = renderHook(() => useUploader('p1'))
