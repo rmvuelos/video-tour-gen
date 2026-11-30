@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FileCard } from './FileCard'
@@ -111,5 +111,24 @@ describe('FileCard', () => {
     render(<FileCard {...base} status="error" error="Could not reach the server." />)
     const remove = screen.getByRole('button', { name: 'Remove salon.jpg' })
     expect(remove).toHaveAccessibleDescription(/Could not reach the server\./)
+  })
+
+  it('loads the thumbnail lazily at the fixed token size', () => {
+    const { container } = render(<FileCard {...base} status="uploaded" preview="https://s/t.jpg" />)
+    const img = container.querySelector('img')!
+    expect(img).toHaveAttribute('loading', 'lazy')
+    expect(img.parentElement).toHaveClass('size-thumb')
+  })
+
+  it('falls back to the file icon when the thumbnail fails, and tries a fresh URL', () => {
+    const onPreviewError = vi.fn()
+    const props = { ...base, status: 'uploaded' as const, onPreviewError }
+    const { container, rerender } = render(<FileCard {...props} preview="https://s/old.jpg" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(onPreviewError).toHaveBeenCalledOnce()
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('[data-icon]')).toBeInTheDocument()
+    rerender(<FileCard {...props} preview="https://s/new.jpg" />)
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://s/new.jpg')
   })
 })
