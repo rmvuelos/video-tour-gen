@@ -5,6 +5,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,33 @@ def _handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
     return unexpected_error_response(exc)
 
 
+class UnexpectedErrorMiddleware:
+    """Turns an unhandled exception into the 500 envelope. Add it before the CORS middleware
+    so the 500 passes through CORS and carries its headers: Starlette's own handler for
+    Exception (kept as a safety net for failures outside this middleware) sits outside every
+    middleware. Both log the same way."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception as exc:
+            if started or scope["type"] != "http":
+                raise
+            await unexpected_error_response(exc)(scope, receive, send)
+
+
 def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ApiError, _handle_api_error)
     app.add_exception_handler(RequestValidationError, _handle_validation_error)
     app.add_exception_handler(Exception, _handle_unexpected)
+    app.add_middleware(UnexpectedErrorMiddleware)
