@@ -288,6 +288,7 @@ test('shows intermediate progress while a large file uploads', async ({ page }) 
 })
 
 test('returns to the uploader with the invalid file marked after the ingest', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await mockBackend(page, { outcome: 'needs_fix' })
   await page.goto('/projects/p1')
   await addAll(page)
@@ -297,6 +298,7 @@ test('returns to the uploader with the invalid file marked after the ingest', as
     page.getByText('The file is damaged or unreadable. Choose another one.'),
   ).toBeVisible()
   await expect(send(page)).toHaveAttribute('aria-disabled', 'true')
+  if (shotsDir) await page.screenshot({ path: `${shotsDir}/uploader-error.png` })
 })
 
 test('is usable at 1024 px without horizontal scroll', async ({ page }) => {

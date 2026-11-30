@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('the sign-in page renders and links to signup', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.setViewportSize({ width: 1920, height: 1080 })
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
   const dir = process.env['DESIGN_SHOTS_DIR']
