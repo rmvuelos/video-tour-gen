@@ -93,6 +93,8 @@ def test_retry_takes_over_a_stale_job_and_refuses_a_live_one(
     assert accepted.status_code == 202 and sent == [accepted.json()["id"]]
     rows = {
         str(r["id"]): r["status"]
-        for r in db.execute("select id, status from jobs where id in (%s, %s)", (live_job, lost_job))
+        for r in db.execute(
+            "select id, status from jobs where id in (%s, %s)", (live_job, lost_job)
+        )
     }
     assert rows == {live_job: "running", lost_job: "failed"}
