@@ -23,18 +23,28 @@ def _split_origins(value: object) -> object:
     return value
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
 def _origin(value: str) -> str:
-    # An Origin header is scheme://host[:port]: no wildcard, path, query or fragment.
+    """Only the canonical scheme://host[:port] an Origin header carries: lowercase, no
+    wildcard, userinfo, path, query, fragment or default port."""
     parsed = urlparse(value)
+    try:
+        port = parsed.port
+    except ValueError:
+        port = -1  # not a number, or out of range
     if (
-        parsed.scheme not in ("http", "https")
+        parsed.scheme not in _DEFAULT_PORTS
         or not parsed.hostname
-        or parsed.path
-        or parsed.query
-        or parsed.fragment
-        or value.endswith(("/", "?", "#"))
+        or "*" in parsed.netloc
+        or "@" in parsed.netloc
+        or parsed.netloc.endswith(":")
+        or port == -1
+        or port == _DEFAULT_PORTS[parsed.scheme]
+        or value != f"{parsed.scheme}://{parsed.netloc.lower()}"
     ):
-        raise ValueError(f"CORS origin must be scheme://host[:port], got {value!r}")
+        raise ValueError(f"CORS origin must be a canonical scheme://host[:port], got {value!r}")
     return value
 
 
