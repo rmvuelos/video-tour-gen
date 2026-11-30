@@ -124,6 +124,41 @@ describe('useUploader loading', () => {
     expect(puts[0]!.signal.aborted).toBe(false)
   })
 
+  it('keeps a valid URL when the new listing has no thumbnail for that file', async () => {
+    const { result } = await setup([serverFile('a', { thumb_url: 'https://s/old.jpg' })])
+    api.listFiles.mockResolvedValue({ files: [serverFile('a', { thumb_url: null })] })
+    act(() => result.current.onThumbError())
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
+    await act(async () => undefined)
+    expect(result.current.items[0]?.thumbUrl).toBe('https://s/old.jpg')
+  })
+
+  it('does not bring back a file removed while the thumbnails are re-signed', async () => {
+    const { result } = await setup([serverFile('a', { thumb_url: 'https://s/old.jpg' })])
+    api.deleteFile.mockReturnValue(new Promise(() => undefined))
+    act(() => void result.current.remove('a'))
+    api.listFiles.mockResolvedValue({
+      files: [serverFile('a', { thumb_url: 'https://s/fresh.jpg' })],
+    })
+    act(() => result.current.onThumbError())
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
+    await act(async () => undefined)
+    expect(result.current.items).toEqual([])
+  })
+
+  it('aborts the re-sign listing when the project changes', async () => {
+    api.listFiles.mockResolvedValue({ files: [serverFile('a', { thumb_url: 'https://s/o.jpg' })] })
+    const { result, rerender } = renderHook(({ id }) => useUploader(id), {
+      initialProps: { id: 'p1' },
+    })
+    await waitFor(() => expect(result.current.phase).toBe('ready'))
+    act(() => result.current.onThumbError())
+    const signal = api.listFiles.mock.calls[1]![1] as AbortSignal
+    expect(signal.aborted).toBe(false)
+    rerender({ id: 'p2' })
+    expect(signal.aborted).toBe(true)
+  })
+
   it('keeps the old URLs when listing again fails', async () => {
     const { result } = await setup([serverFile('a', { thumb_url: 'https://s/old.jpg' })])
     api.listFiles.mockRejectedValue(new Error('x'))

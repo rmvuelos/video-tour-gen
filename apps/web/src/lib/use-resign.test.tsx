@@ -27,6 +27,16 @@ describe('useResign', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it('does not repeat the request for a failure right after a visibility refresh', () => {
+    const { result } = renderHook(() => useResign(refresh))
+    act(() => visibility('hidden'))
+    vi.setSystemTime(1_000_000 + RESIGN_AFTER_MS + 1)
+    act(() => visibility('visible'))
+    vi.setSystemTime(1_000_000 + RESIGN_AFTER_MS + MIN_GAP_MS)
+    act(() => result.current())
+    expect(refresh).toHaveBeenCalledOnce()
+  })
+
   it('does nothing for a short absence', () => {
     renderHook(() => useResign(refresh))
     act(() => visibility('hidden'))

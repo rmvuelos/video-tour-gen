@@ -90,6 +90,22 @@ describe('FileCard', () => {
       expect(revoked).toHaveBeenCalledWith('blob:own')
     })
 
+    it('does not report a failure of its own local thumbnail as an expired URL', () => {
+      const photo = new File(['x'], 'salon.jpg', { type: 'image/jpeg' })
+      const onPreviewError = vi.fn()
+      const { container } = render(
+        <FileCard
+          file={photo}
+          onPreviewError={onPreviewError}
+          onRemove={() => {}}
+          status="pending"
+        />,
+      )
+      fireEvent.error(container.querySelector('img')!)
+      expect(onPreviewError).not.toHaveBeenCalled()
+      expect(container.querySelector('img')).toBeNull()
+    })
+
     it('leaves a caller-owned preview alone', () => {
       const photo = new File(['x'], 'salon.jpg', { type: 'image/jpeg' })
       const { unmount } = render(
@@ -111,6 +127,13 @@ describe('FileCard', () => {
     render(<FileCard {...base} status="error" error="Could not reach the server." />)
     const remove = screen.getByRole('button', { name: 'Remove salon.jpg' })
     expect(remove).toHaveAccessibleDescription(/Could not reach the server\./)
+  })
+
+  it('wraps a long file name instead of overflowing, keeping the full title', () => {
+    const name = `${'a'.repeat(120)}.jpg`
+    render(<FileCard {...base} file={{ ...file, name }} status="uploaded" />)
+    expect(screen.getByText(name)).toHaveClass('[overflow-wrap:anywhere]')
+    expect(screen.getByText(name)).toHaveAttribute('title', name)
   })
 
   it('loads the thumbnail lazily at the fixed token size', () => {
