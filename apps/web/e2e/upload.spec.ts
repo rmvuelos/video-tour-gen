@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { makePdf } from './fixtures/make-pdf'
+import { makePng } from './fixtures/make-png'
 
 // Same approach as projects.spec.ts: the API, Supabase auth and the signed-URL storage PUT are
 // mocked in the browser (the e2e job runs neither), against the production build.
@@ -35,6 +36,7 @@ type Row = {
   status: string
   error_code: string | null
   page_index: number | null
+  thumb_url: string | null
 }
 
 type Options = {
@@ -70,6 +72,10 @@ async function mockBackend(
   await page.route(`${SUPABASE_URL}/storage/**`, (route) =>
     route.fulfill({ status: route.request().method() === 'OPTIONS' ? 204 : 200, headers: CORS }),
   )
+  // Signed thumbnail URLs point at the mocked Supabase origin; a generated image answers them.
+  await page.route(`${SUPABASE_URL}/storage/v1/object/sign/thumbs/**`, (route) =>
+    route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: THUMB }),
+  )
   await page.route(`${API}/**`, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
@@ -88,7 +94,14 @@ async function mockBackend(
       const { files } = request.postDataJSON() as { files: Omit<Row, 'id' | 'status'>[] }
       const targets = files.map((f) => {
         const id = `f${rows.length + 1}`
-        rows.push({ ...f, id, status: 'pending', error_code: null, page_index: null })
+        rows.push({
+          ...f,
+          id,
+          status: 'pending',
+          error_code: null,
+          page_index: null,
+          thumb_url: null,
+        })
         const base = uploadBase ?? `${SUPABASE_URL}/storage/v1/object/upload/sign/originals`
         return { file_id: id, kind: f.kind, mime: f.mime, upload_url: `${base}/${id}`, headers: {} }
       })
@@ -104,6 +117,11 @@ async function mockBackend(
       const finished = (seen.polls += 1) > 1
       if (finished) {
         status = outcome
+        // The ingest processed every file: it is valid and has a signed thumbnail.
+        for (const r of rows) {
+          r.status = 'valid'
+          r.thumb_url = `${SUPABASE_URL}/storage/v1/object/sign/thumbs/${r.id}/thumb.jpg?token=t`
+        }
         if (outcome === 'needs_fix') {
           Object.assign(
             rows.find((r) => r.kind === 'photo')!,
@@ -128,6 +146,7 @@ async function mockBackend(
   return { rows, seen }
 }
 
+const THUMB = makePng(112, [200, 140, 80])
 const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAXz8bOgAAAABJRU5ErkJggg==',
   'base64',
@@ -176,6 +195,47 @@ test('uploads a plan and photos, sends the details and follows the ingest to rea
     area_m2: 85.5,
     description: 'Sunny corner flat',
   })
+})
+
+test('lists the ready files with their thumbnails and no request leaves the app', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await mockBackend(page)
+  const foreign: string[] = []
+  const known = [SUPABASE_URL, API, 'http://127.0.0.1:4173'].map((u) => new URL(u).origin)
+  page.on('request', (r) => {
+    const { protocol, origin } = new URL(r.url())
+    if (!['data:', 'blob:'].includes(protocol) && !known.includes(origin)) foreign.push(r.url())
+  })
+  await page.goto('/projects/p1')
+  await addAll(page)
+  await send(page).click()
+  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeFocused({
+    timeout: 15_000,
+  })
+
+  const list = page.getByRole('list', { name: 'Your files' })
+  await expect(list.getByRole('listitem')).toHaveCount(4)
+  await expect(list.getByRole('listitem').first()).toContainText('plan.png')
+  await expect(list.getByRole('listitem').first()).toContainText('Floor plan')
+  // Every thumbnail is really decoded (the signed URL answered with an image), at the token size.
+  const thumbs = list.locator('img')
+  await expect(thumbs).toHaveCount(4)
+  await expect
+    .poll(() =>
+      thumbs.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
+    )
+    .toBe(true)
+  const tile = await box(thumbs.first().locator('..'))
+  expect([tile.width, tile.height]).toEqual([56, 56])
+  expect(foreign).toEqual([])
+  if (shotsDir) {
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => document.fonts.ready)
+    const scheme = process.env['E2E_COLOR_SCHEME'] === 'dark' ? 'dark' : 'light'
+    await page.screenshot({ path: `${shotsDir}/ready-${scheme}.png` })
+  }
 })
 
 /** The empty upload screen at a size, settled: fonts loaded, nothing hovered or focused. */
