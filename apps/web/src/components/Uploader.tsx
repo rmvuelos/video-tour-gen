@@ -100,7 +100,12 @@ export function Uploader({
     description: initial?.description ?? '',
   })
   // The page chosen for the plan with that id, and how many pages its PDF has (0: unknown).
-  const [choice, setChoice] = useState({ id: '', page: 0, pages: 0 })
+  // Keyed by the File, not by the row id: a retry may register the same File under a new id.
+  const [choice, setChoice] = useState<{ file: File | null; page: number; pages: number }>({
+    file: null,
+    page: 0,
+    pages: 0,
+  })
   const send = useSubmit(projectId, {
     onSubmitted,
     onFileErrors: refuse,
@@ -151,7 +156,7 @@ export function Uploader({
 
   const plan = up.items.find((i) => i.kind === 'plan')
   const localPdf = plan?.file && plan.mime === 'application/pdf' ? plan.file : undefined
-  const mine = plan && choice.id === plan.id ? choice : { id: '', page: 0, pages: 0 }
+  const mine = localPdf && choice.file === localPdf ? choice : { file: null, page: 0, pages: 0 }
   const pageToSend = planPageIndex({
     local: !!plan?.file,
     pages: localPdf ? mine.pages : 0,
@@ -270,15 +275,18 @@ export function Uploader({
                     <PdfPagePicker
                       file={localPdf}
                       selected={mine.page}
-                      onSelect={(page) => setChoice({ ...mine, id: plan.id, page })}
-                      onCount={(pages) => setChoice({ id: plan.id, page: 0, pages })}
+                      onSelect={(page) =>
+                        setChoice((c) => (c.file === localPdf ? { ...c, page } : c))
+                      }
+                      onCount={(pages) => setChoice({ file: localPdf, page: 0, pages })}
                       announce={up.announce}
                     />
                   )}
                   {kind === 'plan' && plan && !plan.file && plan.mime === 'application/pdf' && (
                     <p className="text-caption text-fg-muted">
-                      Page {(plan.pageIndex ?? 0) + 1} is used as the plan. To use another page,
-                      remove the plan and add the PDF again.
+                      Page {pageToSend + 1} is used as the plan.
+                      {pageToSend > 0 &&
+                        ' To use another page, remove the plan and add the PDF again.'}
                     </p>
                   )}
                 </section>
