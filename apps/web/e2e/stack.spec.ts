@@ -5,20 +5,31 @@ import { makePdf } from './fixtures/make-pdf'
 // Real Supabase, api, worker and redis (`pnpm e2e:stack`): nothing is mocked.
 const PROJECT_NAME = 'Stack e2e flat'
 
-/** The access token supabase-js keeps in localStorage after signing up. */
-async function accessToken(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))
-    return (JSON.parse(localStorage.getItem(key ?? '') ?? '{}') as { access_token?: string })
-      .access_token
-  })
+/** The file list, fetched inside the browser so the bearer token never reaches Playwright's call log. */
+async function listFiles(page: Page, projectId: string) {
+  // Checked here, not at load: the normal e2e loads this file too (and skips the test).
+  const apiUrl = process.env['VITE_API_URL']
+  if (!apiUrl) throw new Error('VITE_API_URL is missing: run this spec through `pnpm e2e:stack`')
+  return page.evaluate(
+    async ([api, id]) => {
+      const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))
+      const token = (
+        JSON.parse(localStorage.getItem(key ?? '') ?? '{}') as { access_token?: string }
+      ).access_token
+      const response = await fetch(`${api}/projects/${id}/files`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+      return { ok: response.ok, body: (await response.json()) as unknown }
+    },
+    [apiUrl, projectId],
+  )
 }
 
 test('@stack signs up, uploads a plan page and photos, and the worker leaves them ready', async ({
   page,
 }) => {
   test.setTimeout(180_000)
-  const email = `e2e-${Date.now()}@example.test`
+  const email = `e2e-${crypto.randomUUID()}@example.test`
   await page.goto('/signup')
   await page.getByLabel(/Email/).fill(email)
   await page.getByLabel(/Password/).fill('e2e-password-1')
@@ -28,7 +39,7 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
   await page.getByLabel(/Project name/).fill(PROJECT_NAME)
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('heading', { name: PROJECT_NAME })).toBeVisible()
-  const projectId = page.url().split('/').pop()
+  const projectId = new URL(page.url()).pathname.split('/').pop()!
 
   await page
     .locator('input[type=file]')
@@ -62,12 +73,9 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
     timeout: 120_000,
   })
 
-  const response = await page.request.get(
-    `${process.env['VITE_API_URL']}/projects/${projectId}/files`,
-    { headers: { authorization: `Bearer ${await accessToken(page)}` } },
-  )
-  expect(response.ok()).toBe(true)
-  const { files } = (await response.json()) as {
+  const listed = await listFiles(page, projectId)
+  expect(listed.ok).toBe(true)
+  const { files } = listed.body as {
     files: { kind: string; status: string; page_index: number | null }[]
   }
   expect(files.map((f) => f.status)).toEqual(Array(4).fill('valid'))
