@@ -84,4 +84,4 @@ Figma **rooma** (`5unPeruE2TiPBhoQb9V0IB`): frames 01 Uploader, 02 AI Preflight,
 - Tokens en el `@theme` de Tailwind. Ningún color, tamaño o radio sale de un componente sin venir de un token; un token se corrige en su sitio.
 - Cada pantalla: captura a 1920×1080, diff de píxeles frente al frame y regresión visual con `toHaveScreenshot`.
 - Lo no diseñado (estados, login, errores) se deriva de los tokens y se anota para el README.
-- UI en inglés, como el Figma. Solo tema claro. En las entradas manda el PRD: sin vídeo ni CAD, aunque el Figma los mencione.
+- UI en inglés, como el Figma. Tema claro y oscuro (D-24): el oscuro se deriva de los tokens por `prefers-color-scheme`, sin conmutador. En las entradas manda el PRD: sin vídeo ni CAD, aunque el Figma los mencione.
