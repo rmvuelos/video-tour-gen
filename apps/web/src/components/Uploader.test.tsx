@@ -22,6 +22,26 @@ vi.mock('../lib/put-upload', async (orig) => ({
   putUpload: api.putUpload,
 }))
 
+const pdfPages = vi.hoisted(() => ({ count: 3, error: null as null | 'password' }))
+vi.mock('../lib/pdf-document', () => ({
+  PdfOpenError: class extends Error {
+    constructor(readonly code: string) {
+      super(code)
+    }
+  },
+  openPdf: async () => {
+    if (pdfPages.error) {
+      const { PdfOpenError } = await import('../lib/pdf-document')
+      throw new PdfOpenError(pdfPages.error)
+    }
+    return {
+      numPages: pdfPages.count,
+      render: () => Promise.resolve(),
+      destroy: () => Promise.resolve(),
+    }
+  },
+}))
+
 import { Uploader } from './Uploader'
 
 const serverFile = (id: string, over: object = {}) => ({
@@ -62,6 +82,8 @@ beforeEach(() => {
   Object.values(api).forEach((m) => m.mockReset())
   api.deleteFile.mockResolvedValue(undefined)
   api.putUpload.mockResolvedValue(undefined)
+  pdfPages.count = 3
+  pdfPages.error = null
   api.registerFiles.mockImplementation(async (_p: string, files: { kind: string }[]) => ({
     files: files.map((f, i) => ({
       file_id: `n${i}`,
@@ -490,5 +512,162 @@ describe('Uploader layout', () => {
     expect(bar).toContainElement(sendButton())
     expect(bar).toContainElement(screen.getByText('All files are uploaded.'))
     expect(bar).not.toContainElement(detailsToggle())
+  })
+})
+
+describe('Uploader PDF plan page', () => {
+  const pdf = () => new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })
+  const png = () => new File(['x'], 'plan.png', { type: 'image/png' })
+  const sentIndex = () => api.submitProject.mock.calls[0]![1].plan_page_index as number
+
+  async function addPlan(file: File) {
+    const { user, planInput } = await setup(photos(3))
+    await user.upload(planInput, file)
+    await waitFor(() => expect(screen.getAllByText(/Uploaded/)).toHaveLength(4))
+    return user
+  }
+
+  it('sends the page chosen from the local PDF', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(pdf())
+    expect(screen.getByRole('radio', { name: 'Page 1' })).toBeChecked()
+    await user.click(await screen.findByRole('radio', { name: 'Page 2' }))
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(1)
+  })
+
+  it('shows no picker for a one-page PDF and sends page 0', async () => {
+    pdfPages.count = 1
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(pdf())
+    await waitFor(() =>
+      expect(screen.queryByText('Reading the PDF pages�')).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('shows no picker for an image plan', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(png())
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('starts again from page 1 when the plan is replaced', async () => {
+    const user = await addPlan(pdf())
+    await user.click(await screen.findByRole('radio', { name: 'Page 3' }))
+    const list = screen.getByRole('list', { name: 'Floor plan files' })
+    await user.click(within(list).getByRole('button', { name: 'Remove plan.pdf' }))
+    await waitFor(() => expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument())
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, pdf())
+    expect(await screen.findByRole('radio', { name: 'Page 1' })).toBeChecked()
+  })
+
+  it('keeps the chosen page when a retry registers the same file again', async () => {
+    api.submitProject.mockResolvedValue(job)
+    let n = 0
+    api.registerFiles.mockImplementation(async (_p: string, files: { kind: string }[]) => ({
+      files: files.map((f) => ({
+        file_id: `r${n++}`,
+        kind: f.kind,
+        mime: 'application/pdf',
+        upload_url: 'https://s/x',
+        headers: {},
+      })),
+    }))
+    const { user, planInput } = await setup(photos(3))
+    // The URL is refused twice (expired): the retry then deletes the row and registers again.
+    const expired = new PutUploadError('http_error', 'x', 403)
+    api.putUpload.mockRejectedValueOnce(expired).mockRejectedValueOnce(expired)
+    await user.upload(planInput, pdf())
+    await user.click(await screen.findByRole('radio', { name: 'Page 2' }))
+    await user.click(await screen.findByRole('button', { name: 'Retry plan.pdf' }))
+    await waitFor(() => expect(screen.getAllByText(/Uploaded/)).toHaveLength(4))
+    expect(api.deleteFile).toHaveBeenCalled() // the row was replaced: a new id, the same File
+    expect(screen.getByRole('radio', { name: 'Page 2' })).toBeChecked()
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(1)
+  })
+
+  it('warns about a password-protected PDF and sends page 0', async () => {
+    pdfPages.error = 'password'
+    api.submitProject.mockResolvedValue(job)
+    const user = await addPlan(pdf())
+    const status = screen.getByRole('status', { name: 'Upload status' })
+    await waitFor(() => expect(status).toHaveTextContent(/password protected/))
+    expect(
+      screen.getAllByText(/password protected, so its pages cannot be previewed/).length,
+    ).toBeGreaterThan(0)
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('ignores a saved page that is not an index', async () => {
+    api.submitProject.mockResolvedValue(job)
+    api.listFiles.mockResolvedValue({
+      files: [
+        serverFile('pl', {
+          kind: 'plan',
+          filename: 'plan.pdf',
+          mime: 'application/pdf',
+          page_index: -4,
+        }),
+        ...photos(3),
+      ],
+    })
+    render(
+      <Uploader projectId="p1" projectName="A" onSubmitted={vi.fn()} onNotEditable={vi.fn()} />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    await userEvent.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(0)
+  })
+
+  it('says only which page is used when it is page 1', async () => {
+    api.listFiles.mockResolvedValue({
+      files: [
+        serverFile('pl', { kind: 'plan', filename: 'plan.pdf', mime: 'application/pdf' }),
+        ...photos(3),
+      ],
+    })
+    render(
+      <Uploader projectId="p1" projectName="A" onSubmitted={vi.fn()} onNotEditable={vi.fn()} />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    expect(screen.getByText('Page 1 is used as the plan.')).toBeVisible()
+    expect(screen.queryByText(/remove the plan/)).not.toBeInTheDocument()
+  })
+
+  it('keeps the saved page of a plan from an earlier session, with a note and no picker', async () => {
+    api.submitProject.mockResolvedValue(job)
+    api.listFiles.mockResolvedValue({
+      files: [
+        serverFile('pl', {
+          kind: 'plan',
+          filename: 'plan.pdf',
+          mime: 'application/pdf',
+          page_index: 2,
+        }),
+        ...photos(3),
+      ],
+    })
+    render(
+      <Uploader projectId="p1" projectName="A" onSubmitted={vi.fn()} onNotEditable={vi.fn()} />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    expect(screen.getByText(/Page 3 is used as the plan\. To use another page/)).toBeVisible()
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    await userEvent.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(sentIndex()).toBe(2)
   })
 })

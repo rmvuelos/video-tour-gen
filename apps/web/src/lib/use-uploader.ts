@@ -100,6 +100,7 @@ export function useUploader(projectId: string) {
             size: f.size,
             mime: f.mime,
             status: f.status,
+            pageIndex: f.page_index ?? undefined,
             // The card already shows the file name, so the message does not repeat it.
             ...(f.status === 'invalid' && { error: errorCodeMessage(error_code) }),
           })),

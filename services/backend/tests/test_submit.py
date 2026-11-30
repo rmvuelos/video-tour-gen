@@ -159,6 +159,10 @@ def test_quantities_are_checked_before_touching_storage(
         {"area_m2": -1},
         {"description": "x" * 2001},
         {"plan_page_index": -1},
+        {"plan_page_index": 10**12},
+        {"plan_page_index": 50},  # the limit is 50 pages: the last index is 49
+        {"plan_page_index": "2"},
+        {"plan_page_index": True},
         {"x": 1},
     ],
 )

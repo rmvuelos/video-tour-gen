@@ -24,6 +24,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["submit"], responses=ERROR_RESPONSES)
 
 DESCRIPTION_MAX_CHARS = 2000  # mirrors shared/input-limits.json and the column check
+MAX_PLAN_PAGE_INDEX = input_limits().floor_plan.max_pdf_pages - 1  # as media.py checks it
 AREA_MAX_M2 = 100_000  # a sanity cap, far above any home
 STALE_QUEUED_SECONDS = 60  # a queued job older than this lost its message (broker hiccup)
 BROKER_TIMEOUT_SECONDS = 3
@@ -76,6 +77,8 @@ class SubmitIn(BaseModel):
         int | None,
         Field(
             ge=0,
+            le=MAX_PLAN_PAGE_INDEX,
+            strict=True,
             description="PDF page to use as the plan (the ingest checks the real count). "
             "Ignored if the plan is already valid: replace the plan to change its page.",
         ),

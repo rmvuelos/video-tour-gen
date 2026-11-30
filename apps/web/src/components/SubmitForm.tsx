@@ -17,6 +17,8 @@ type Props = {
   overview: ReactNode
   /** From `canSubmit`: why sending is blocked, or ok. */
   check: { ok: true } | { ok: false; reason: string }
+  /** The 0-based PDF page of the floor plan to send (0 for an image). */
+  planPageIndex: number
   values: Details
   onChange: (values: Details) => void
   submitting: boolean
@@ -30,6 +32,7 @@ export function SubmitForm({
   children,
   overview,
   check,
+  planPageIndex,
   values,
   onChange,
   submitting,
@@ -67,7 +70,7 @@ export function SubmitForm({
     if (areaError(values.area) || parsed.value === undefined) return focusField('area')
     if (descriptionError(values.description)) return focusField('description')
     onSend({
-      plan_page_index: 0, // the PDF page picker comes later
+      plan_page_index: planPageIndex,
       area_m2: parsed.value,
       description: values.description.trim() ? values.description : null,
     })
