@@ -11,7 +11,7 @@ from app.auth import current_user
 from app.db import get_pool
 from app.ratelimit import RateLimiter, read_limiter, submit_limiter
 from app.worker import celery_app
-from app.worker.limits import HEARTBEAT_STALE_SECONDS
+from app.worker.limits import HEARTBEAT_STALE_SECONDS, STALE_RUNNING_SQL
 from tests.fakes import PROJECT_ID, USER, FakePool
 
 LATEST = f"/projects/{PROJECT_ID}/jobs/latest"
@@ -93,7 +93,7 @@ def test_staleness_is_measured_from_the_heartbeat_then_the_claim(
     client.get(LATEST)
 
     sql = next(sql for sql, _ in env.pool.calls if "limit 1" in sql)
-    assert "coalesce(heartbeat_at, claimed_at, started_at)" in sql
+    assert STALE_RUNNING_SQL in sql
     assert f"make_interval(secs => {HEARTBEAT_STALE_SECONDS})" in sql
 
 

@@ -307,7 +307,8 @@ def test_a_stale_running_job_is_sent_again_on_resubmit(client: TestClient, env: 
     client.post(URL, json={})
 
     assert env.sent == [("ingest", [str(JOB["id"])])]
-    assert "claimed_at" in next(sql for sql, _ in env.pool.calls if "from jobs" in sql)
+    assert STALE_RUNNING_SQL in next(sql for sql, _ in env.pool.calls if "from jobs" in sql)
+    assert "coalesce(heartbeat_at, claimed_at, started_at)" in STALE_RUNNING_SQL
 
 
 def test_a_fresh_job_is_not_sent_again(client: TestClient, env: Env) -> None:
