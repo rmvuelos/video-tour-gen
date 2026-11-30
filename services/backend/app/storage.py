@@ -20,6 +20,7 @@ ISSUER_SUFFIX = "/auth/v1"
 
 class ObjectStorage(Protocol):
     def signed_upload_url(self, path: str) -> str: ...
+    def signed_urls(self, bucket: str, paths: list[str], ttl: int) -> dict[str, str]: ...
     def size(self, path: str) -> int | None: ...
     def delete(self, bucket: str, paths: list[str]) -> None: ...
     def delete_prefix(self, bucket: str, prefix: str) -> None: ...
@@ -78,6 +79,29 @@ class StorageClient:
         if response is None:
             raise _unavailable()
         return f"{self._public}/storage/v1{self._json(response, 'url')}"
+
+    def signed_urls(self, bucket: str, paths: list[str], ttl: int) -> dict[str, str]:
+        """Download URLs for `paths` in one request; a path Storage cannot sign is left out.
+
+        The caller decides which paths may be signed: this client trusts it (service key).
+        """
+        if not paths:
+            return {}
+        response = self._call(
+            "POST", f"/object/sign/{bucket}", json={"expiresIn": ttl, "paths": paths}
+        )
+        if response is None:
+            raise _unavailable()
+        items = self._json(response)
+        try:
+            return {
+                item["path"]: f"{self._public}/storage/v1{item['signedURL']}"
+                for item in items
+                if item["signedURL"]
+            }
+        except (KeyError, TypeError) as exc:
+            logger.warning("storage sent an unexpected body: %s", type(exc).__name__)
+            raise _unavailable() from exc
 
     def size(self, path: str) -> int | None:
         response = self._call("GET", f"/object/info/{ORIGINALS}/{path}")

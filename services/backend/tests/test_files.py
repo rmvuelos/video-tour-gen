@@ -9,8 +9,8 @@ from app.api import app
 from app.auth import current_user
 from app.db import get_pool
 from app.errors import ApiError
-from app.ratelimit import RateLimiter, files_limiter, read_limiter
 from app.files import THUMB_TTL_SECONDS
+from app.ratelimit import RateLimiter, files_limiter, read_limiter
 from app.storage import get_storage
 from tests.fakes import PROJECT_ID, USER, FakePool, FakeStorage
 
@@ -326,7 +326,17 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "thumb_url": None,
     }
     assert (second["status"], second["error_code"]) == ("invalid", "corrupt_image")
-    public = {"id", "kind", "filename", "size", "mime", "status", "error_code", "page_index", "thumb_url"}
+    public = {
+        "id",
+        "kind",
+        "filename",
+        "size",
+        "mime",
+        "status",
+        "error_code",
+        "page_index",
+        "thumb_url",
+    }
     assert all(set(item) == public for item in (first, second))
     assert pool.ran("from project_files")[0] == (PROJECT_ID, USER.id)
     query = next(q for q, _ in pool.calls if "from project_files" in q)

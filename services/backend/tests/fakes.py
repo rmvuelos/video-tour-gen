@@ -93,7 +93,11 @@ class FakeStorage:
         if self.batch_error:
             raise self.batch_error
         self.signed_batches.append((bucket, paths, ttl))
-        return {p: f"http://public.test/sign/{bucket}/{p}?token=t" for p in paths if p not in self.unsigned}
+        return {
+            p: f"http://public.test/sign/{bucket}/{p}?token=t"
+            for p in paths
+            if p not in self.unsigned
+        }
 
     def size(self, path: str) -> int | None:
         self._note("size")
