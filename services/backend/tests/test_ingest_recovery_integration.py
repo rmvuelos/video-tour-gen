@@ -16,7 +16,9 @@ from psycopg.rows import dict_row
 
 import app.worker.ingest as job_module
 from app.errors import ApiError
+from app.ingest.sandbox import process_file
 from app.storage import create_storage
+from app.worker.heartbeat import BEAT
 from app.worker.ingest import ingest
 from app.worker.limits import MAX_ATTEMPTS
 from tests.conftest import Account
@@ -161,3 +163,37 @@ def test_a_requeue_that_fails_does_not_leave_the_job_running(
 
     row = db.execute("select status, error_code from jobs where id = %s", (job,)).fetchone()
     assert row == {"status": "failed", "error_code": "storage_unavailable"}
+
+
+def test_a_worker_whose_job_was_failed_midway_cannot_write_project_files(
+    db: psycopg.Connection[dict[str, Any]],
+    seed: Callable[..., tuple[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    job, file_id = seed("queued")
+    real = process_file
+
+    def retried_meanwhile(*args: Any) -> Any:  # the user's retry failed this job under the worker
+        db.execute("update jobs set status = 'failed' where id = %s", (job,))
+        return real(*args)
+
+    monkeypatch.setattr(job_module, "process_file", retried_meanwhile)
+
+    ingest.apply(args=[job], throw=True)
+
+    assert state(db, job, file_id) == ("failed", 1, "uploaded")
+
+
+def test_a_beat_never_touches_a_finished_job(
+    db: psycopg.Connection[dict[str, Any]], seed: Callable[..., tuple[str, str]]
+) -> None:
+    for status in ("done", "failed"):
+        job, _ = seed(status, finished_at=NOW, started_at=NOW)
+        owner = db.execute("select user_id from jobs where id = %s", (job,)).fetchone()
+        assert owner
+
+        beaten = db.execute(BEAT, (job, owner["user_id"]))
+
+        assert beaten.rowcount == 0
+        row = db.execute("select heartbeat_at from jobs where id = %s", (job,)).fetchone()
+        assert row == {"heartbeat_at": None}

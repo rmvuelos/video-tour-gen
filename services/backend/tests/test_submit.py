@@ -13,6 +13,7 @@ from app.ratelimit import RateLimiter, submit_limiter
 from app.storage import get_storage
 from app.submit import configure_publisher
 from app.worker import celery_app
+from app.worker.limits import STALE_RUNNING_SQL
 from tests.fakes import PROJECT_ID, USER, FakePool, FakeStorage
 
 URL = f"/projects/{PROJECT_ID}/submit"

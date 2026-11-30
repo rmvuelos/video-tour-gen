@@ -71,7 +71,7 @@ def test_valid_file_gets_derivatives_uploaded_and_recorded(env: Env) -> None:
     assert env.storage.objects[("derived", f"{PATH}/main.jpg")] == b"main"
     assert env.storage.objects[("derived", f"{PATH}/thumb.jpg")] == b"thumb"
     saved = env.pool.ran("set status = 'valid'")
-    assert saved == [(20, 10, f"{PATH}/main.jpg", f"{PATH}/thumb.jpg", FILE, USER_ID)]
+    assert saved == [(20, 10, f"{PATH}/main.jpg", f"{PATH}/thumb.jpg", FILE, USER_ID, JOB, USER_ID)]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
     assert env.pool.ran("update projects set status")[0][0] == "ready"
 
@@ -90,7 +90,9 @@ def test_validation_error_marks_the_file_invalid_and_the_project_needs_fix(env: 
 
     run()
 
-    assert env.pool.ran("set status = 'invalid'") == [("pdf_encrypted", FILE, USER_ID)]
+    assert env.pool.ran("set status = 'invalid'") == [
+        ("pdf_encrypted", FILE, USER_ID, JOB, USER_ID)
+    ]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
     assert env.pool.ran("update projects set status")[0][0] == "needs_fix"
 
@@ -258,14 +260,18 @@ def test_a_lost_job_is_abandoned_before_touching_any_file(
     assert result.successful()  # no Celery retry, no raise
     assert env.processed == [] and env.storage.download_caps == []
     assert not env.pool.ran("update project_files") and not env.pool.ran("count(*)")
-    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran("update jobs set status = %s")
+    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran(
+        "update jobs set status = %s"
+    )
 
 
 def test_the_file_write_only_applies_while_its_job_is_running(env: Env) -> None:
     run()
 
     write = next(sql for sql, _ in env.pool.calls if "set status = 'valid'" in sql)
-    assert "exists (select 1 from jobs where id = %s and user_id = %s and status = 'running')" in write
+    assert (
+        "exists (select 1 from jobs where id = %s and user_id = %s and status = 'running')" in write
+    )
     params = env.pool.ran("set status = 'valid'")[0]
     assert params[-2:] == (JOB, USER_ID)
 
@@ -279,5 +285,7 @@ def test_a_refused_file_write_aborts_without_requeue_or_finish(env: Env, fragmen
     result = run()
 
     assert result.successful()
-    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran("update jobs set status = %s")
+    assert not env.pool.ran("set status = 'queued'") and not env.pool.ran(
+        "update jobs set status = %s"
+    )
     assert not env.pool.ran("update projects set status")
