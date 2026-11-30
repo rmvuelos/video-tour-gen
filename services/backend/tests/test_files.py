@@ -10,6 +10,7 @@ from app.auth import current_user
 from app.db import get_pool
 from app.errors import ApiError
 from app.ratelimit import RateLimiter, files_limiter, read_limiter
+from app.files import THUMB_TTL_SECONDS
 from app.storage import get_storage
 from tests.fakes import PROJECT_ID, USER, FakePool, FakeStorage
 
@@ -290,6 +291,7 @@ def _row(**over: Any) -> dict[str, Any]:
         "status": "valid",
         "error_code": None,
         "page_index": None,
+        "thumb_path": None,
     } | over
 
 
@@ -321,9 +323,10 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "status": "valid",
         "error_code": None,
         "page_index": None,
+        "thumb_url": None,
     }
     assert (second["status"], second["error_code"]) == ("invalid", "corrupt_image")
-    public = {"id", "kind", "filename", "size", "mime", "status", "error_code", "page_index"}
+    public = {"id", "kind", "filename", "size", "mime", "status", "error_code", "page_index", "thumb_url"}
     assert all(set(item) == public for item in (first, second))
     assert pool.ran("from project_files")[0] == (PROJECT_ID, USER.id)
     query = next(q for q, _ in pool.calls if "from project_files" in q)
@@ -359,3 +362,93 @@ def test_listing_is_rate_limited(lister: TestClient) -> None:
     app.dependency_overrides[read_limiter] = lambda: tight
 
     assert [lister.get(URL).status_code for _ in range(2)] == [200, 429]
+
+
+def _thumb(file_id: uuid.UUID, user: uuid.UUID = USER.id, project: uuid.UUID = PROJECT_ID) -> str:
+    return f"{user}/{project}/{file_id}/thumb.jpg"
+
+
+def test_valid_files_with_a_thumbnail_get_one_url_from_a_single_batch(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    rows = [_row(), _row()]
+    for row in rows:
+        row["thumb_path"] = _thumb(row["id"])
+    pool.on("from project_files", rows)
+
+    files = lister.get(URL).json()["files"]
+
+    paths = [row["thumb_path"] for row in rows]
+    assert storage.signed_batches == [("derived", paths, THUMB_TTL_SECONDS)]
+    assert THUMB_TTL_SECONDS == 3600
+    assert [f["thumb_url"] for f in files] == [
+        f"http://public.test/sign/derived/{p}?token=t" for p in paths
+    ]
+
+
+def test_listing_without_thumbnails_never_calls_storage(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    pool.on("from project_files", [_row(), _row(status="uploaded")])
+
+    lister.get(URL)
+
+    assert storage.signed_batches == []
+
+
+def test_only_valid_files_are_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    ids = [uuid.uuid4() for _ in range(3)]
+    rows = [
+        _row(id=ids[0], status="invalid", thumb_path=_thumb(ids[0])),
+        _row(id=ids[1], status="uploaded", thumb_path=_thumb(ids[1])),
+        _row(id=ids[2], thumb_path=_thumb(ids[2])),
+    ]
+    pool.on("from project_files", rows)
+
+    files = lister.get(URL).json()["files"]
+
+    assert storage.signed_batches == [("derived", [_thumb(ids[2])], THUMB_TTL_SECONDS)]
+    assert [f["thumb_url"] is not None for f in files] == [False, False, True]
+
+
+def test_a_thumbnail_path_outside_the_project_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    own, foreign = uuid.uuid4(), uuid.uuid4()
+    rows = [
+        _row(id=own, thumb_path=_thumb(own)),
+        _row(id=foreign, thumb_path=_thumb(foreign, user=uuid.uuid4())),
+    ]
+    pool.on("from project_files", rows)
+
+    response = lister.get(URL)
+
+    assert response.status_code == 200
+    assert storage.signed_batches == [("derived", [_thumb(own)], THUMB_TTL_SECONDS)]
+    assert [f["thumb_url"] is None for f in response.json()["files"]] == [False, True]
+
+
+def test_a_storage_failure_lists_the_files_without_thumbnails(
+    lister: TestClient, pool: FakePool, storage: FakeStorage, caplog: pytest.LogCaptureFixture
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on("from project_files", [_row(id=file_id, thumb_path=_thumb(file_id))])
+    storage.batch_error = ApiError(502, "storage_unavailable", "down")
+
+    response = lister.get(URL)
+
+    assert response.status_code == 200
+    assert response.json()["files"][0]["thumb_url"] is None
+    assert "thumbnail" in caplog.text
+
+
+def test_a_path_storage_does_not_sign_has_no_url(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on("from project_files", [_row(id=file_id, thumb_path=_thumb(file_id))])
+    storage.unsigned.add(_thumb(file_id))
+
+    assert lister.get(URL).json()["files"][0]["thumb_url"] is None
