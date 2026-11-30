@@ -9,6 +9,7 @@ done are skipped on the retry.
 
 import functools
 import logging
+import threading
 from typing import Any
 
 import psycopg
@@ -23,7 +24,7 @@ from app.ingest.media import FileKind
 from app.ingest.sandbox import process_file
 from app.storage import DERIVED, ORIGINALS, ObjectStorage, create_storage
 from app.worker import celery_app
-from app.worker.heartbeat import heartbeat
+from app.worker.heartbeat import JobLost, heartbeat
 from app.worker.limits import (
     BACKOFF_SECONDS,
     HARD_TIME_LIMIT,
@@ -58,12 +59,16 @@ FILES = (
     "where project_id = %s and user_id = %s and status = 'uploaded' "
     "order by (kind = 'plan') desc, created_at, id"
 )
+# A worker whose job was retried or failed under it must not touch the files: the write only
+# applies while its own job is still `running` (the new job owns them now).
+STILL_RUNNING = "exists (select 1 from jobs where id = %s and user_id = %s and status = 'running')"
 VALID = (
     "update project_files set status = 'valid', error_code = null, width = %s, height = %s, "
-    "derived_path = %s, thumb_path = %s where id = %s and user_id = %s"
+    f"derived_path = %s, thumb_path = %s where id = %s and user_id = %s and {STILL_RUNNING}"
 )
 INVALID = (
-    "update project_files set status = 'invalid', error_code = %s where id = %s and user_id = %s"
+    "update project_files set status = 'invalid', error_code = %s "
+    f"where id = %s and user_id = %s and {STILL_RUNNING}"
 )
 REQUEUE = "update jobs set status = 'queued' where id = %s and user_id = %s and status = 'running'"
 FINISH = (
@@ -117,16 +122,26 @@ def _store(
     return derived.width, derived.height, main, thumb
 
 
-def _process_files(pool: Pool, storage: ObjectStorage, job: dict[str, Any]) -> None:
+def _process_files(
+    pool: Pool, storage: ObjectStorage, job: dict[str, Any], lost: threading.Event
+) -> None:
+    """Raises JobLost as soon as the heartbeat or a refused write shows the job is not ours."""
     with connection(pool) as conn:
         rows = conn.execute(FILES, (job["project_id"], job["user_id"])).fetchall()
+    owner = (job["id"], job["user_id"])
     for row in rows:
+        if lost.is_set():
+            raise JobLost
         result = _store(storage, row, job)  # network and CPU: no connection held
+        if lost.is_set():
+            raise JobLost
         with connection(pool) as conn:
             if isinstance(result, IngestErrorCode):
-                conn.execute(INVALID, (result.value, row["id"], job["user_id"]))
+                written = conn.execute(INVALID, (result.value, row["id"], job["user_id"], *owner))
             else:
-                conn.execute(VALID, (*result, row["id"], job["user_id"]))
+                written = conn.execute(VALID, (*result, row["id"], job["user_id"], *owner))
+            if not written.rowcount:
+                raise JobLost
 
 
 def _finish(pool: Pool, job: dict[str, Any], status: str, error: str | None = None) -> None:
@@ -175,9 +190,11 @@ def ingest(self: Task, job_id: str) -> None:
                 conn.execute(EXHAUST, (job_id, MAX_ATTEMPTS))
         if job is None:  # claimed, finished or unknown: a duplicate message does nothing
             return
-        with heartbeat(pool, job):  # stops on success, error and SoftTimeLimitExceeded alike
-            _process_files(pool, storage, job)
+        with heartbeat(pool, job) as lost:  # stops on success, error and SoftTimeLimitExceeded
+            _process_files(pool, storage, job, lost)
         _finish(pool, job, "done")
+    except JobLost:  # retried or failed under us: the new job owns the files; no requeue, no retry
+        logger.warning("job %s left running under this worker; abandoned", job and job["id"])
     except TRANSIENT as exc:
         if not _is_transient(exc):
             _give_up(pool, job, "internal_error")

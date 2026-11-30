@@ -11,7 +11,10 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
 
+import psycopg
+
 from app.db import Pool, connection
+from app.errors import ApiError
 from app.worker.limits import HEARTBEAT_INTERVAL_SECONDS
 
 logger = logging.getLogger(__name__)
@@ -21,14 +24,25 @@ BEAT = "update jobs set heartbeat_at = now() where id = %s and user_id = %s and 
 JOIN_SECONDS = 2  # a write in flight is harmless once the job is no longer `running`
 
 
+class JobLost(Exception):
+    """The job left `running` under this worker (retried, failed or taken over): stop at once."""
+
+
 def _beat_until_stopped(
-    pool: Pool, job: dict[str, Any], stop: threading.Event, interval: float
+    pool: Pool,
+    job: dict[str, Any],
+    stop: threading.Event,
+    lost: threading.Event,
+    interval: float,
 ) -> None:
     while not stop.wait(interval):
         try:
             with connection(pool) as conn:
                 if not conn.execute(BEAT, (job["id"], job["user_id"])).rowcount:
-                    return  # finished or taken over: nothing left to keep alive
+                    lost.set()  # finished or taken over: the worker must stop writing
+                    return
+        except (ApiError, psycopg.OperationalError) as exc:  # expected: DB blip, no traceback
+            logger.warning("heartbeat of job %s failed: %s", job["id"], type(exc).__name__)
         except Exception:  # a missed beat is tolerated (see HEARTBEAT_STALE_SECONDS)
             logger.warning("heartbeat of job %s failed", job["id"], exc_info=True)
 
@@ -36,17 +50,18 @@ def _beat_until_stopped(
 @contextmanager
 def heartbeat(
     pool: Pool, job: dict[str, Any], interval: float = HEARTBEAT_INTERVAL_SECONDS
-) -> Iterator[None]:
-    stop = threading.Event()
+) -> Iterator[threading.Event]:
+    """Yields the `lost` event: set when the beat finds the job no longer `running`."""
+    stop, lost = threading.Event(), threading.Event()
     thread = threading.Thread(
         target=_beat_until_stopped,
-        args=(pool, job, stop, interval),
+        args=(pool, job, stop, lost, interval),
         name="job-heartbeat",
         daemon=True,  # never keeps a dying worker alive
     )
     thread.start()
     try:
-        yield
+        yield lost
     finally:
         stop.set()
         thread.join(JOIN_SECONDS)
