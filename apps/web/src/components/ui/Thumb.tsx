@@ -1,0 +1,38 @@
+import { useState } from 'react'
+import file from '../../assets/icons/file.svg'
+import { Icon } from './Icon'
+
+/**
+ * Fixed-size thumbnail tile. The image is decoration (the file name always sits next to it);
+ * without a URL, or when it fails to load (a signed URL may have expired), the file icon shows.
+ * A new URL is tried again.
+ */
+export function Thumb({
+  src,
+  onError,
+}: {
+  src?: string | undefined
+  onError?: (() => void) | undefined
+}) {
+  const [failed, setFailed] = useState<string>()
+  const shown = src && failed !== src ? src : undefined
+  return (
+    <span className="inline-flex size-thumb shrink-0 items-center justify-center overflow-hidden rounded-control bg-tile text-fg-accent">
+      {shown ? (
+        <img
+          src={shown}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover"
+          onError={() => {
+            setFailed(shown)
+            onError?.()
+          }}
+        />
+      ) : (
+        <Icon src={file} />
+      )}
+    </span>
+  )
+}
