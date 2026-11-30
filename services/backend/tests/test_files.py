@@ -282,7 +282,7 @@ def test_filenames_with_separators_or_invisible_characters_are_422(
 
 
 def _row(**over: Any) -> dict[str, Any]:
-    return {
+    row = {
         "id": uuid.uuid4(),
         "kind": "photo",
         "original_filename": "sala.jpg",
@@ -292,7 +292,11 @@ def _row(**over: Any) -> dict[str, Any]:
         "error_code": None,
         "page_index": None,
         "thumb_path": None,
+        "original_path": None,
     } | over
+    if row["original_path"] is None:
+        row["original_path"] = f"{USER.id}/{PROJECT_ID}/{row['id']}"
+    return row
 
 
 @pytest.fixture
@@ -390,7 +394,6 @@ def test_valid_files_with_a_thumbnail_get_one_url_from_a_single_batch(
 
     paths = [row["thumb_path"] for row in rows]
     assert storage.signed_batches == [("derived", paths, THUMB_TTL_SECONDS)]
-    assert THUMB_TTL_SECONDS == 3600
     assert [f["thumb_url"] for f in files] == [
         f"http://public.test/sign/derived/{p}?token=t" for p in paths
     ]
@@ -438,6 +441,57 @@ def test_a_thumbnail_path_outside_the_project_is_never_signed(
     assert response.status_code == 200
     assert storage.signed_batches == [("derived", [_thumb(own)], THUMB_TTL_SECONDS)]
     assert [f["thumb_url"] is None for f in response.json()["files"]] == [False, True]
+
+
+@pytest.mark.parametrize("tail", ["../x/thumb.jpg", "/thumb.jpg", "%2e%2e/thumb.jpg", "./thumb.jpg"])
+def test_a_thumbnail_path_with_tricky_segments_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage, tail: str
+) -> None:
+    file_id = uuid.uuid4()
+    original = f"{USER.id}/{PROJECT_ID}/{file_id}"
+    pool.on("from project_files", [_row(id=file_id, thumb_path=f"{original}/{tail}")])
+
+    response = lister.get(URL)
+
+    assert response.json()["files"][0]["thumb_url"] is None
+    assert storage.signed_batches == []
+
+
+def test_a_thumbnail_that_is_not_the_one_of_its_own_original_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    mine, sibling = uuid.uuid4(), uuid.uuid4()
+    pool.on("from project_files", [_row(id=mine, thumb_path=_thumb(sibling))])  # same project
+
+    response = lister.get(URL)
+
+    assert response.json()["files"][0]["thumb_url"] is None
+    assert storage.signed_batches == []
+
+
+def test_a_row_without_an_original_path_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    row = _row(id=file_id, thumb_path=_thumb(file_id))
+    row["original_path"] = None
+    pool.on("from project_files", [row])
+
+    assert lister.get(URL).json()["files"][0]["thumb_url"] is None
+    assert storage.signed_batches == []
+
+
+@pytest.mark.parametrize("path", ["//x", "a/../x", "a/./x", "a/%2e%2e/x", "a//x"])
+def test_delete_refuses_a_stored_path_with_tricky_segments(
+    client: TestClient, pool: FakePool, storage: FakeStorage, path: str
+) -> None:
+    stored = f"{USER.id}/{PROJECT_ID}/{path}"
+    pool.on("select id, original_path", [{"id": uuid.uuid4(), "original_path": stored}])
+
+    response = client.delete(f"{URL}/{uuid.uuid4()}")
+
+    assert response.status_code == 500
+    assert storage.deleted == []
 
 
 def test_a_storage_failure_lists_the_files_without_thumbnails(

@@ -39,7 +39,7 @@ def _project_with_valid_photo(client: TestClient, user: Account) -> tuple[str, s
     return project["id"], registered.json()["files"][0]["file_id"]
 
 
-def _mark_valid(project_id: str, file_id: str, thumb_path: str) -> None:
+def _mark_valid(file_id: str, thumb_path: str) -> None:
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
         conn.execute(
             "update project_files set status = 'valid', thumb_path = %s where id = %s",
@@ -54,7 +54,7 @@ def test_listing_signs_the_thumbnail_and_the_url_downloads_the_bytes(
     project_id, file_id = _project_with_valid_photo(client, ana)
     thumb = f"{ana.id}/{project_id}/{file_id}/thumb.jpg"
     storage.upload("derived", thumb, THUMB_BYTES, "image/jpeg")
-    _mark_valid(project_id, file_id, thumb)
+    _mark_valid(file_id, thumb)
 
     listed = client.get(f"/projects/{project_id}/files", headers=ana.headers)
 
@@ -73,7 +73,7 @@ def test_a_signed_url_does_not_open_any_other_path(
     theirs = f"{bea.id}/other-project/other-file/thumb.jpg"
     storage.upload("derived", mine, THUMB_BYTES, "image/jpeg")
     storage.upload("derived", theirs, OTHER_BYTES, "image/jpeg")
-    _mark_valid(project_id, file_id, mine)
+    _mark_valid(file_id, mine)
     url = client.get(f"/projects/{project_id}/files", headers=ana.headers).json()["files"][0][
         "thumb_url"
     ]
@@ -92,7 +92,7 @@ def test_a_stored_thumbnail_path_of_another_user_is_not_signed(
     project_id, file_id = _project_with_valid_photo(client, ana)
     theirs = f"{bea.id}/other-project/other-file/thumb.jpg"
     storage.upload("derived", theirs, OTHER_BYTES, "image/jpeg")
-    _mark_valid(project_id, file_id, theirs)
+    _mark_valid(file_id, theirs)
 
     listed = client.get(f"/projects/{project_id}/files", headers=ana.headers)
 
