@@ -12,7 +12,7 @@ from app.files import LOCK
 from app.ratelimit import ReadLimit, SubmitLimit
 from app.submit import FAIL_JOB, INSERT_JOB, Job, send_job
 from app.validation import not_found, parse_id
-from app.worker.limits import STALE_RUNNING_SECONDS
+from app.worker.limits import HEARTBEAT_STALE_SECONDS
 
 router = APIRouter(prefix="/projects", tags=["jobs"], responses=ERROR_RESPONSES)
 
@@ -20,8 +20,8 @@ router = APIRouter(prefix="/projects", tags=["jobs"], responses=ERROR_RESPONSES)
 # rows, so it answers like an unknown one (anti-IDOR).
 LATEST = (
     "select id, project_id, status, error_code, attempts, created_at, started_at, finished_at, "
-    "duration_ms, (status = 'running' and claimed_at < "
-    f"now() - make_interval(secs => {STALE_RUNNING_SECONDS})) as stale "
+    "duration_ms, (status = 'running' and coalesce(heartbeat_at, claimed_at, started_at) < "
+    f"now() - make_interval(secs => {HEARTBEAT_STALE_SECONDS})) as stale "
     "from jobs where project_id = %s and user_id = %s and type = 'ingest' "
     "order by created_at desc, id desc limit 1"
 )
@@ -56,6 +56,7 @@ class JobState(BaseModel):
     started_at: datetime | None
     finished_at: datetime | None
     duration_ms: int | None
+    stale: bool  # running without a recent heartbeat: the worker is gone, retry is allowed
     files: list[FileState]
 
 
