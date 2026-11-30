@@ -60,6 +60,7 @@ function ProjectView({ id }: { id: string }) {
   const [state, setState] = useState<State>(null)
   // Bumped to read the project again (after a job settles).
   const [reads, setReads] = useState(0)
+  const [retrying, setRetrying] = useState(false)
   useDocumentTitle(state && 'project' in state ? state.project.name : 'Project')
   useProjectCrumb(state && 'project' in state ? state.project.name : undefined)
 
@@ -83,6 +84,7 @@ function ProjectView({ id }: { id: string }) {
     getProject(id, controller.signal).then(
       (project) => {
         if (controller.signal.aborted) return
+        setRetrying(false)
         if (expecting.current && project.status === 'ingesting') {
           return later('We could not confirm the result yet.')
         }
@@ -92,6 +94,7 @@ function ProjectView({ id }: { id: string }) {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
+        setRetrying(false)
         const message = error instanceof ApiRequestError ? error.message : 'Something went wrong.'
         if (expecting.current) return later(message)
         setState({ error: message })
@@ -105,15 +108,17 @@ function ProjectView({ id }: { id: string }) {
 
   const reread = () => setReads((n) => n + 1)
   const tryAgain = () => {
+    if (retrying) return
     expecting.current = false
     attempts.current = 0
-    setState(null)
+    // The alert stays mounted (busy) so the focus stays on its button until the answer comes.
+    setRetrying(true)
     reread()
   }
 
   if (state && 'error' in state) {
     return (
-      <Alert tone="error" action={{ label: 'Try again', onClick: tryAgain }}>
+      <Alert tone="error" action={{ label: 'Try again', busy: retrying, onClick: tryAgain }}>
         {state.error}
       </Alert>
     )
