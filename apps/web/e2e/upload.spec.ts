@@ -356,7 +356,7 @@ test('sends the page chosen from a PDF plan, with no request leaving the app', a
 
   const group = page.getByRole('radiogroup', { name: 'Plan page' })
   await expect(group.getByRole('radio')).toHaveCount(3)
-  await expect(page.getByRole('radio', { name: 'Page 1 of 3' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Page 1', exact: true })).toBeChecked()
   // The canvases are really drawn (not left blank).
   await expect
     .poll(() =>
@@ -371,9 +371,9 @@ test('sends the page chosen from a PDF plan, with no request leaving the app', a
     .toBe(true)
   if (shotsDir) await page.screenshot({ path: `${shotsDir}/uploader-pdf-pages.png` })
 
-  await page.getByRole('radio', { name: 'Page 1 of 3' }).focus()
+  await page.getByRole('radio', { name: 'Page 1', exact: true }).focus()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('radio', { name: 'Page 2 of 3' })).toBeChecked()
+  await expect(page.getByRole('radio', { name: 'Page 2', exact: true })).toBeChecked()
   await send(page).click()
   await expect(page.getByRole('heading', { name: 'Checking your files' })).toBeFocused()
   expect((seen.submit as { plan_page_index: number }).plan_page_index).toBe(1)
