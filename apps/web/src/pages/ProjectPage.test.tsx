@@ -57,6 +57,32 @@ describe('ProjectPage', () => {
     expect(heading).toHaveClass('break-words')
   })
 
+  it('keeps Try again in place, busy and focused, while the project is read again', async () => {
+    mock.apiFetch.mockRejectedValueOnce(new ApiRequestError(500, 'internal_error', 'Server error.'))
+    renderPage()
+    const user = userEvent.setup()
+    await screen.findByRole('alert')
+    let fail!: (e: unknown) => void
+    mock.apiFetch.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+    const button = screen.getByRole('button', { name: 'Try again' })
+    await user.click(button)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBe(button)
+    expect(button).toHaveFocus()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('Loading project…')).not.toBeInTheDocument()
+
+    // Fails again: the alert and the focus stay.
+    await act(async () => fail(new ApiRequestError(500, 'internal_error', 'Server error.')))
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'))
+    expect(button).toHaveFocus()
+
+    // Works: the page title takes the focus.
+    answer()
+    await user.click(button)
+    const title = await screen.findByRole('heading', { name: 'Loft' })
+    await waitFor(() => expect(title).toHaveFocus())
+  })
+
   it.each(['draft', 'needs_fix'])('shows the uploader for a %s project', async (status) => {
     answer(status)
     renderPage()
@@ -79,6 +105,7 @@ describe('ProjectPage', () => {
         status = 'ready'
         return Promise.resolve({ id: 'j', status: 'done', error_code: null, files: [] })
       }
+      if (path.endsWith('/files')) return Promise.resolve({ files: [] })
       return Promise.resolve(project(status))
     })
     renderPage()
