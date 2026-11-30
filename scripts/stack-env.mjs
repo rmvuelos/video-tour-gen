@@ -45,3 +45,8 @@ export function webEnv(local, apiUrl) {
     VITE_API_URL: apiUrl,
   }
 }
+
+// Shared by verify-ci.mjs and e2e-stack.mjs; keep the version in sync with the setup-cli step in ci.yml.
+export const SUPABASE_CLI = 'pnpm dlx supabase@3.2.0'
+export const SUPABASE_EXCLUDED =
+  'studio,realtime,edge-runtime,imgproxy,logflare,vector,postgres-meta,supavisor,mailpit'

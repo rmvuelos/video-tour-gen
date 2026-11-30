@@ -2,6 +2,7 @@
 // Python and gitleaks run in Docker (see README). Keep this file in sync with the workflow.
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
+import { SUPABASE_CLI, SUPABASE_EXCLUDED } from './stack-env.mjs'
 
 const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.1'
 const PIP_AUDIT = 'pip-audit==2.10.1'
@@ -11,7 +12,7 @@ const compose =
   'docker compose -p video-tour-gen-ci -f infra/docker-compose.yml -f infra/docker-compose.ci.yml'
 const backend = `${compose} run --rm backend`
 const cwd = process.cwd()
-const supabase = 'pnpm dlx supabase@3.2.0'
+const supabase = SUPABASE_CLI
 
 // Same env as the CI; VITE_* is stripped so the web build runs without secrets.
 const env = { CI: '1', IGNORE_LOCAL_ENV: '1' }
@@ -54,7 +55,7 @@ const jobs = [
   [
     'db',
     [
-      `${supabase} start -x studio,realtime,edge-runtime,imgproxy,logflare,vector,postgres-meta,supavisor,mailpit`,
+      `${supabase} start -x ${SUPABASE_EXCLUDED}`,
       `${supabase} db reset`,
       `${supabase} test db`,
       `node scripts/run-integration.mjs "${supabase}" "${compose}"`,
