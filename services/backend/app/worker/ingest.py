@@ -1,9 +1,10 @@
 """The `ingest(job_id)` task: one job = every `uploaded` file of a project.
 
-Celery prefork only (never threads: pdfium). Each DB step is its own short transaction and no
-network call happens while a connection is held. Only Storage/DB outages are retried; a bad
-file is a result (`invalid` + code), never an error. A failed attempt puts the job back in
-`queued` so the claim can win again, and files already done are skipped on the retry.
+Celery prefork only (never threads: pdfium), apart from the heartbeat's side thread. Each DB
+step is its own short transaction and no network call happens while a connection is held.
+Only Storage/DB outages are retried; a bad file is a result (`invalid` + code), never an error.
+A failed attempt puts the job back in `queued` so the claim can win again, and files already
+done are skipped on the retry.
 """
 
 import functools
@@ -22,6 +23,7 @@ from app.ingest.media import FileKind
 from app.ingest.sandbox import process_file
 from app.storage import DERIVED, ORIGINALS, ObjectStorage, create_storage
 from app.worker import celery_app
+from app.worker.heartbeat import heartbeat
 from app.worker.limits import (
     BACKOFF_SECONDS,
     HARD_TIME_LIMIT,
@@ -43,7 +45,7 @@ RECLAIMABLE = (
     f"now() - make_interval(secs => {STALE_RUNNING_SECONDS})))"
 )
 CLAIM = (
-    "update jobs set status = 'running', claimed_at = now(), "
+    "update jobs set status = 'running', claimed_at = now(), heartbeat_at = now(), "
     "started_at = coalesce(started_at, now()), attempts = attempts + 1 "
     f"where id = %s and attempts < %s and {RECLAIMABLE} returning id, project_id, user_id"
 )
@@ -173,7 +175,8 @@ def ingest(self: Task, job_id: str) -> None:
                 conn.execute(EXHAUST, (job_id, MAX_ATTEMPTS))
         if job is None:  # claimed, finished or unknown: a duplicate message does nothing
             return
-        _process_files(pool, storage, job)
+        with heartbeat(pool, job):  # stops on success, error and SoftTimeLimitExceeded alike
+            _process_files(pool, storage, job)
         _finish(pool, job, "done")
     except TRANSIENT as exc:
         if not _is_transient(exc):
