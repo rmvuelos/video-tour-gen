@@ -9,6 +9,8 @@ export default defineConfig({
   use: {
     // E2E_COLOR_SCHEME=dark renders the specs (and the DESIGN_SHOTS_DIR captures) in the dark theme.
     colorScheme: process.env['E2E_COLOR_SCHEME'] === 'dark' ? 'dark' : 'light',
+    // A trace would record the bearer tokens of the real stack.
+    trace: 'off',
     baseURL: `http://127.0.0.1:${PORT}`,
     // Windows dev machines use the system Edge so no browser download is needed.
     channel: process.platform === 'win32' ? 'msedge' : undefined,
