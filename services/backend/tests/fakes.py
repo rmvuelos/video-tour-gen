@@ -68,6 +68,9 @@ class FakeStorage:
         self.delete_error: Exception | None = None
         self.sizes: dict[str, int] = {}
         self.signed: list[str] = []
+        self.signed_batches: list[tuple[str, list[str], int]] = []
+        self.batch_error: Exception | None = None
+        self.unsigned: set[str] = set()  # paths Storage refuses to sign
         self.deleted: list[tuple[str, list[str]]] = []
         self.prefixes: list[tuple[str, str]] = []
         self.objects: dict[tuple[str, str], bytes] = {}
@@ -84,6 +87,17 @@ class FakeStorage:
             raise self.sign_error
         self.signed.append(path)
         return f"http://public.test/upload/{path}?token=t"
+
+    def signed_urls(self, bucket: str, paths: list[str], ttl: int) -> dict[str, str]:
+        self._note("sign_batch")
+        if self.batch_error:
+            raise self.batch_error
+        self.signed_batches.append((bucket, paths, ttl))
+        return {
+            p: f"http://public.test/sign/{bucket}/{p}?token=t"
+            for p in paths
+            if p not in self.unsigned
+        }
 
     def size(self, path: str) -> int | None:
         self._note("size")

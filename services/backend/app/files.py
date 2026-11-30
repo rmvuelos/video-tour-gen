@@ -21,6 +21,7 @@ from app.validation import not_found, parse_id, printable
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["files"], responses=ERROR_RESPONSES)
 
+THUMB_TTL_SECONDS = 900  # short: a signed URL keeps serving its object until it expires
 MAX_BATCH = 11  # 1 plan + 10 photos
 MB = 1024 * 1024
 # Every query is filtered by user_id: the DB role bypasses RLS (P-5). `for update` serialises
@@ -40,7 +41,8 @@ SELECT_FILE = (
 )
 # Bounded by the per-project caps in input-limits (1 plan + 10 photos): no pagination.
 LIST_FILES = (
-    "select id, kind, original_filename, size_bytes, declared_mime, status, error_code, page_index "
+    "select id, kind, original_filename, size_bytes, declared_mime, status, error_code, "
+    "page_index, thumb_path, original_path "
     "from project_files where project_id = %s and user_id = %s "
     "order by (kind = 'plan') desc, created_at, id"  # same order as jobs.FILES
 )
@@ -94,6 +96,7 @@ class FileItem(BaseModel):
     status: Literal["pending", "uploaded", "valid", "invalid"]
     error_code: str | None
     page_index: int | None
+    thumb_url: str | None  # signed, expires after THUMB_TTL_SECONDS; only for valid files
 
 
 class FileList(BaseModel):
@@ -198,17 +201,26 @@ def register_files(
     return UploadTargets(files=targets)
 
 
+def _is_owned(path: str, user_id: UUID, project_id: UUID) -> bool:
+    """Inside this user's and project's prefix, with plain segments only (no empty, . or ..)."""
+    prefix = f"{user_id}/{project_id}/"
+    if not path.startswith(prefix) or "%" in path:
+        return False
+    return all(part not in ("", ".", "..") for part in path[len(prefix) :].split("/"))
+
+
 def _owned_path(path: str, user_id: UUID, project_id: UUID) -> str:
     """Storage deletes by path: refuse anything outside this user's and project's prefix."""
-    if not path.startswith(f"{user_id}/{project_id}/") or path.endswith("/"):
+    if not _is_owned(path, user_id, project_id):
         logger.error("refusing to delete a path outside the project prefix")
         raise ApiError(500, "internal_error", "Something went wrong.")
     return path
 
 
 def _remove_objects(storage: ObjectStorage, path: str) -> None:
-    # shortcut: best effort. An orphaned object is harmless (private bucket, unreachable path);
-    # a periodic sweep of objects without a row would reclaim the space.
+    # shortcut: best effort. An orphaned object is unreachable without a signed URL (private
+    # bucket), but a URL already signed keeps serving it until its TTL (THUMB_TTL_SECONDS) runs
+    # out, after a delete or a failed cleanup alike. A periodic sweep would reclaim the space.
     try:
         storage.delete(ORIGINALS, [path])
         storage.delete_prefix(DERIVED, path)
@@ -237,13 +249,42 @@ def delete_file(
     return Response(status_code=204)
 
 
+def _thumb_urls(
+    storage: ObjectStorage, rows: list[DictRow], user_id: UUID, project_id: UUID
+) -> dict[str, str]:
+    """Signed thumbnail URLs by path, one batch. Best effort: a listing never fails for them."""
+    paths: list[str] = []
+    for row in rows:
+        path, original = row["thumb_path"], row["original_path"]
+        if row["status"] != "valid" or not path:
+            continue
+        if (
+            original
+            and _is_owned(original, user_id, project_id)
+            and path == f"{original}/thumb.jpg"
+        ):
+            paths.append(path)
+        else:
+            logger.error("not signing a thumbnail that is not its file's own")
+    if not paths:
+        return {}
+    try:
+        return storage.signed_urls(DERIVED, paths, THUMB_TTL_SECONDS)
+    except ApiError:
+        logger.warning("listing files without thumbnails: storage could not sign them")
+        return {}
+
+
 @router.get("/{project_id}/files")
-def list_files(project_id: str, user: CurrentUserDep, pool: PoolDep, _limit: ReadLimit) -> FileList:
+def list_files(
+    project_id: str, user: CurrentUserDep, pool: PoolDep, storage: StorageDep, _limit: ReadLimit
+) -> FileList:
     project_uuid = parse_id(project_id)
     with connection(pool) as conn:  # a read: no lock
         if conn.execute(SELECT_ONE, (project_uuid, user.id)).fetchone() is None:
             raise not_found()
         rows = conn.execute(LIST_FILES, (project_uuid, user.id)).fetchall()
+    urls = _thumb_urls(storage, rows, user.id, project_uuid)  # no connection held
     return FileList(
         files=[
             FileItem(
@@ -255,6 +296,7 @@ def list_files(project_id: str, user: CurrentUserDep, pool: PoolDep, _limit: Rea
                 status=r["status"],
                 error_code=r["error_code"],
                 page_index=r["page_index"],
+                thumb_url=urls.get(r["thumb_path"] or ""),
             )
             for r in rows
         ]

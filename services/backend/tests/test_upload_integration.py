@@ -204,6 +204,7 @@ def test_lists_only_your_files_plan_first(
         "status": "pending",
         "error_code": None,
         "page_index": None,
+        "thumb_url": None,
     }
     assert foreign.status_code == unknown.status_code == 404
     assert foreign.json() == unknown.json()

@@ -4,7 +4,7 @@ import httpx2 as httpx
 import pytest
 
 from app.errors import ApiError
-from app.storage import StorageClient
+from app.storage import SIGN_SECONDS, StorageClient
 
 PATH = "u1/p1/f1"
 
@@ -160,3 +160,80 @@ def test_download_failures_are_a_502() -> None:
         make(transport(500, {}, [])).download("originals", PATH, 10)
 
     assert exc.value.status_code == 502
+
+
+THUMB = "u1/p1/a/thumb.jpg"
+SIGNED = [
+    {"error": None, "path": THUMB, "signedURL": f"/object/sign/derived/{THUMB}?token=t1"},
+    {"error": "not found", "path": "u1/p1/b/thumb.jpg", "signedURL": None},
+]
+
+
+def test_signed_urls_sends_one_batch_and_returns_public_urls_for_the_signed_paths() -> None:
+    calls: list[httpx.Request] = []
+
+    urls = make(transport(200, SIGNED, calls)).signed_urls(
+        "derived", [THUMB, "u1/p1/b/thumb.jpg"], 3600
+    )
+
+    assert len(calls) == 1
+    assert str(calls[0].url) == "http://internal.test/storage/v1/object/sign/derived"
+    assert json.loads(calls[0].content) == {
+        "expiresIn": 3600,
+        "paths": [THUMB, "u1/p1/b/thumb.jpg"],
+    }
+    public = "http://public.test/storage/v1"
+    assert urls == {THUMB: f"{public}/object/sign/derived/{THUMB}?token=t1"}
+
+
+def test_signed_urls_of_nothing_does_not_call_storage() -> None:
+    calls: list[httpx.Request] = []
+
+    assert make(transport(200, [], calls)).signed_urls("derived", [], 3600) == {}
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"path": THUMB},  # no signedURL
+        {"error": None},  # no path
+        {"path": THUMB, "signedURL": 5},  # not a string
+        {"path": THUMB, "signedURL": "/object/sign/originals/x?token=t"},  # other bucket
+        {"path": THUMB, "signedURL": "https://evil.test/x"},  # not a Storage path
+        {"path": "u9/p9/z/thumb.jpg", "signedURL": "/object/sign/derived/u9?token=t"},  # unasked
+        "text",
+    ],
+)
+def test_signed_urls_drops_what_it_did_not_ask_for_or_cannot_trust(item: object) -> None:
+    assert make(transport(200, [item], [])).signed_urls("derived", [THUMB], 900) == {}
+
+
+@pytest.mark.parametrize("body", [{}, "x", None])
+def test_signed_urls_with_a_body_that_is_not_a_list_is_a_502(body: object) -> None:
+    with pytest.raises(ApiError) as caught:
+        make(transport(200, body, [])).signed_urls("derived", [THUMB], 900)
+
+    assert caught.value.status_code == 502
+
+
+def test_signed_urls_answered_404_is_a_502() -> None:
+    with pytest.raises(ApiError) as caught:
+        make(transport(404, {"error": "not_found"}, [])).signed_urls("derived", [THUMB], 900)
+
+    assert caught.value.status_code == 502
+
+
+def test_signing_uses_a_short_timeout() -> None:
+    calls: list[httpx.Request] = []
+
+    make(transport(200, [], calls)).signed_urls("derived", [THUMB], 900)
+
+    assert calls[0].extensions["timeout"]["read"] == SIGN_SECONDS
+
+
+def test_signed_urls_failure_is_a_502() -> None:
+    with pytest.raises(ApiError) as caught:
+        make(transport(500, {"secret": "boom"}, [])).signed_urls("derived", [PATH], 3600)
+
+    assert caught.value.status_code == 502
