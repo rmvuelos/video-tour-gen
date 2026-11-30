@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import psycopg
@@ -196,3 +197,41 @@ def test_the_project_is_untouched_when_the_job_was_not_running_any_more(env: Env
     run()
 
     assert not env.pool.ran("update projects set status")
+
+
+def test_the_claim_starts_the_heartbeat_clock(env: Env) -> None:
+    run()
+
+    claim = next(sql for sql, _ in env.pool.calls if "set status = 'running'" in sql)
+    assert "heartbeat_at = now()" in claim
+
+
+def test_the_heartbeat_wraps_the_file_processing_and_stops_on_any_outcome(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+
+    @contextmanager
+    def fake_heartbeat(pool: Any, job: Any) -> Iterator[None]:
+        events.append("start")
+        try:
+            yield
+        finally:
+            events.append("stop")
+
+    def process(data: bytes, kind: str, page_index: int) -> Derived:
+        events.append("process")
+        if isinstance(env.outcome, Exception):
+            raise env.outcome
+        return env.outcome
+
+    monkeypatch.setattr(job_module, "heartbeat", fake_heartbeat, raising=False)
+    monkeypatch.setattr(job_module, "process_file", process)
+
+    run()
+    assert events == ["start", "process", "stop"]
+
+    events.clear()
+    env.outcome = RuntimeError("bug")
+    run()
+    assert events == ["start", "process", "stop"]
