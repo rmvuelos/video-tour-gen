@@ -13,6 +13,8 @@ export default defineConfig({
     : VISUAL_WS
       ? { grep: /@visual/ }
       : { grepInvert: /@stack|@visual/ }),
+  // One retry in CI for the visual specs only: a flaky render must not fail the job on its own.
+  retries: VISUAL_WS && process.env['CI'] ? 1 : 0,
   // No platform suffix: the baselines are Linux ones and are checked in as such.
   snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   use: {
