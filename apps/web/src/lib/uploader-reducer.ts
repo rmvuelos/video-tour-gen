@@ -14,6 +14,8 @@ export type UploaderItem = {
   pageIndex?: number | undefined
   /** Only for files added in this session (thumbnails); never for items from the server. */
   file?: File
+  /** Signed thumbnail of a processed file from the server; expires, see `thumbs`. */
+  thumbUrl?: string | undefined
 }
 
 export type UploaderState = {
@@ -32,6 +34,7 @@ export type UploaderAction =
   | { type: 'loading' }
   | { type: 'loaded'; items: UploaderItem[] }
   | { type: 'loadFailed'; error: string }
+  | { type: 'thumbs'; urls: Record<string, string> }
   | { type: 'added'; items: UploaderItem[] }
   | { type: 'registering' | 'registerEnded'; kind: FileKind; count: number }
   | { type: 'progress'; id: string; progress: number }
@@ -75,6 +78,13 @@ export function uploaderReducer(state: UploaderState, action: UploaderAction): U
       return { ...state, phase: 'ready', loadError: null, items: action.items }
     case 'loadFailed':
       return { ...state, phase: 'error', loadError: action.error }
+    case 'thumbs':
+      return {
+        ...state,
+        items: state.items.map((i) =>
+          i.id in action.urls ? { ...i, thumbUrl: action.urls[i.id] } : i,
+        ),
+      }
     case 'added':
       return { ...state, error: null, items: [...state.items, ...action.items] }
     case 'progress':

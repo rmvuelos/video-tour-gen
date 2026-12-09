@@ -104,6 +104,34 @@ describe('Uploader', () => {
     ).toBeInTheDocument()
   })
 
+  it('shows the server thumbnail on cards without a local file, and re-signs a dead one', async () => {
+    api.listFiles.mockResolvedValue({
+      files: [
+        serverFile('p1', { thumb_url: 'https://s/old.jpg' }),
+        serverFile('p2', { thumb_url: null }),
+      ],
+    })
+    const { container } = render(
+      <Uploader
+        projectId="p1"
+        projectName="Arles bedroom"
+        onSubmitted={vi.fn()}
+        onNotEditable={vi.fn()}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    const imgs = () => [...container.querySelectorAll<HTMLImageElement>('img[src^="https:"]')]
+    expect(imgs().map((i) => i.getAttribute('src'))).toEqual(['https://s/old.jpg'])
+    api.listFiles.mockResolvedValue({
+      files: [serverFile('p1', { thumb_url: 'https://s/fresh.jpg' }), serverFile('p2')],
+    })
+    fireEvent.error(imgs()[0]!)
+    await waitFor(() =>
+      expect(imgs().map((i) => i.getAttribute('src'))).toEqual(['https://s/fresh.jpg']),
+    )
+    expect(api.listFiles).toHaveBeenCalledTimes(2)
+  })
+
   it('says how to continue, from what is already there', async () => {
     await setup(photos(2))
     expect(screen.getByText('Add the floor plan.')).toBeInTheDocument()

@@ -1,12 +1,12 @@
 import { useId } from 'react'
 import alert from '../../assets/icons/alert.svg'
-import file from '../../assets/icons/file.svg'
 import x from '../../assets/icons/x.svg'
 import { formatBytes } from '../../lib/format-bytes'
 import { useObjectUrl } from '../../lib/use-object-url'
 import { Card } from './Card'
 import { Icon } from './Icon'
 import { ProgressBar } from './ProgressBar'
+import { Thumb } from './Thumb'
 
 type State =
   | { status: 'pending' | 'uploaded' }
@@ -21,6 +21,8 @@ type Props = {
    * creates its own object URL (images only) and revokes it.
    */
   preview?: string
+  /** The thumbnail failed to load (a signed URL may have expired); the icon shows meanwhile. */
+  onPreviewError?: () => void
   onRemove: () => void
   className?: string
 } & State
@@ -28,7 +30,14 @@ type Props = {
 const STATUS_TEXT = { pending: 'Waiting to upload', uploaded: 'Uploaded', error: 'Failed' }
 
 /** State is always text (and the progress bar), never only color. */
-export function FileCard({ file: f, preview, onRemove, className = '', ...state }: Props) {
+export function FileCard({
+  file: f,
+  preview,
+  onPreviewError,
+  onRemove,
+  className = '',
+  ...state
+}: Props) {
   const own = useObjectUrl(!preview && f instanceof File && f.type.startsWith('image/') ? f : null)
   const src = preview ?? own
   const messageId = useId()
@@ -37,11 +46,9 @@ export function FileCard({ file: f, preview, onRemove, className = '', ...state 
   return (
     <Card className={`flex flex-col gap-3 p-4 ${className}`}>
       <div className="flex items-center gap-4">
-        <span className="inline-flex size-thumb shrink-0 items-center justify-center overflow-hidden rounded-control bg-tile text-fg-accent">
-          {src ? <img src={src} alt="" className="size-full object-cover" /> : <Icon src={file} />}
-        </span>
+        <Thumb src={src} onError={preview ? onPreviewError : undefined} />
         <div className="min-w-0 flex-1">
-          <p title={f.name} className="truncate text-body font-medium">
+          <p title={f.name} className="text-body font-medium [overflow-wrap:anywhere]">
             {f.name}
           </p>
           <p className="text-caption text-fg-muted">
