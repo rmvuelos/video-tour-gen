@@ -699,3 +699,78 @@ describe('Uploader PDF plan page', () => {
     expect(sentIndex()).toBe(2)
   })
 })
+
+describe('Uploader replace', () => {
+  const picker = (c: HTMLElement) => c.querySelector<HTMLInputElement>('input[data-replace]')!
+  const bad = serverFile('bad', { status: 'invalid', error_code: 'corrupt_file' })
+  async function setupInvalid(files: object[] = [bad, serverFile('p2'), serverFile('p3')]) {
+    api.listFiles.mockResolvedValue({ files })
+    const view = render(
+      <Uploader
+        projectId="p1"
+        projectName="Arles bedroom"
+        onSubmitted={vi.fn()}
+        onNotEditable={vi.fn()}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    return { ...view, user: userEvent.setup({ applyAccept: false }) }
+  }
+
+  it('offers Replace only on invalid files, named after the file', async () => {
+    await setupInvalid()
+    expect(screen.getByRole('button', { name: 'Replace bad.jpg' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Replace / })).toHaveLength(1)
+  })
+
+  it('opens a picker for the same type of file', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(screen.getByRole('button', { name: 'Replace bad.jpg' }))
+    expect(picker(container).accept).toBe('image/jpeg,image/png,image/webp')
+  })
+
+  it('removes the invalid file, adds the new one and focuses its card', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(screen.getByRole('button', { name: 'Replace bad.jpg' }))
+    await user.upload(picker(container), jpg('good.jpg'))
+    await waitFor(() => expect(api.deleteFile).toHaveBeenCalledWith('p1', 'bad', expect.anything()))
+    expect(api.registerFiles).toHaveBeenCalledWith(
+      'p1',
+      [expect.objectContaining({ kind: 'photo', filename: 'good.jpg' })],
+      expect.anything(),
+    )
+    expect(await screen.findByRole('button', { name: 'Remove good.jpg' })).toHaveFocus()
+    expect(screen.queryByText('bad.jpg')).not.toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Upload status' })).toHaveTextContent(
+      '1 photo uploaded',
+    )
+  })
+
+  it('does not count twice against the photo slots', async () => {
+    const full = [bad, ...Array.from({ length: 9 }, (_, i) => serverFile(`q${i}`))]
+    const { container, user } = await setupInvalid(full)
+    await user.click(screen.getByRole('button', { name: 'Replace bad.jpg' }))
+    await user.upload(picker(container), jpg('good.jpg'))
+    await screen.findByRole('button', { name: 'Remove good.jpg' })
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(10)
+  })
+
+  it('changes nothing when the picker is cancelled', async () => {
+    const { user } = await setupInvalid()
+    await user.click(screen.getByRole('button', { name: 'Replace bad.jpg' }))
+    expect(api.deleteFile).not.toHaveBeenCalled()
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Remove bad.jpg' })).toBeInTheDocument()
+  })
+
+  it('refuses a file of the wrong type and says why, keeping the invalid one', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(screen.getByRole('button', { name: 'Replace bad.jpg' }))
+    await user.upload(picker(container), new File(['x'], 'doc.pdf', { type: 'application/pdf' }))
+    expect(screen.getByRole('status', { name: 'Upload status' })).toHaveTextContent(
+      'doc.pdf is not a supported file type. Use JPG, PNG or WebP.',
+    )
+    expect(api.deleteFile).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Remove bad.jpg' })).toBeInTheDocument()
+  })
+})
