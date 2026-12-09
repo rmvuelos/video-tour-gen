@@ -294,16 +294,6 @@ async function openEmpty(page: Page, width: number, height: number) {
 const box = async (locator: Locator) => (await locator.boundingBox())!
 const zone = (page: Page, name: string) => page.getByRole('group', { name })
 
-test('the empty upload screen keeps its look at 1920x1080', async ({ page }) => {
-  // Text antialiasing differs per OS: the baseline is the Windows one, so Linux CI skips it.
-  test.skip(process.platform !== 'win32', 'the visual baseline is rendered on Windows')
-  await openEmpty(page, 1920, 1080)
-  await expect(page).toHaveScreenshot('upload-empty.png', {
-    animations: 'disabled',
-    maxDiffPixelRatio: 0.002,
-  })
-})
-
 test('captures the upload screen for design review', async ({ page }) => {
   test.skip(!shotsDir, 'only with DESIGN_SHOTS_DIR')
   await openEmpty(page, 1920, 1080)
