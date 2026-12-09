@@ -118,7 +118,7 @@ Archivo: `pending` (registrado) → `uploaded` (el objeto existe) → `valid` o 
 | `pnpm test`                    | Vitest (web) y pytest con cobertura (backend, en Docker)           |
 | `pnpm e2e`                     | Playwright contra `vite preview` con la API simulada, sin Supabase |
 | `pnpm e2e:stack`               | Flujo real con Supabase, api y worker (ver abajo)                  |
-| `pnpm e2e:visual`              | Regresión visual en Linux (ver abajo; PR #64, aún no en `main`)    |
+| `pnpm e2e:visual`              | Regresión visual en Linux (ver abajo)                              |
 | `pnpm verify:ci`               | Reproduce la CI en local; ejecútalo antes de abrir un PR           |
 
 En Windows, Playwright usa el Edge del sistema; en otros sistemas ejecuta antes `pnpm --filter web exec playwright install chromium`.
@@ -137,6 +137,7 @@ Reproduce en local, en orden y parando en el primer fallo, los jobs de `.github/
 | `py-quality`  | ruff, ruff format y mypy, en la imagen Docker del backend                                |
 | `py-test`     | pytest con cobertura mínima del 80 %                                                     |
 | `e2e`         | Playwright con la API simulada                                                           |
+| `visual`      | Las 12 baselines `@visual` en el contenedor Linux de Playwright                          |
 | `db`          | Supabase local: `db reset`, pgTAP (`supabase test db`) y tests `integration` del backend |
 | `e2e-stack`   | Supabase, api, worker y redis reales con el build de producción                          |
 | `security`    | gitleaks sobre todo el historial (Docker), `pnpm audit`, `pip-audit`                     |
@@ -149,8 +150,6 @@ Termina con un resumen de cada job y su duración. Con las imágenes ya descarga
 Arranca Supabase (si no corre ya), api, worker y redis, y ejecuta los specs `@stack`: registro, proyecto, PDF de 3 páginas (elige la 2) y 3 fotos hasta `ready` con miniaturas, y el reemplazo de un archivo inválido. Las claves salen de `supabase status` y viajan solo como variables de entorno del proceso: no se escribe ni se imprime nada. Al terminar lo para y lo borra. El overlay `infra/docker-compose.e2e.yml` impide que api y worker lean `.env.local`.
 
 ### Regresión visual: `pnpm e2e:visual` y `pnpm e2e:visual:update`
-
-> Llegan con la [PR #64](https://github.com/rmvuelos/video-tour-gen/pull/64) (`chore/baselines-linux`); hasta que se mergee, esto describe esa rama.
 
 - Un servidor de Playwright en un contenedor Linux fijado por digest renderiza los specs `@visual` y el runner local lo maneja por websocket: mismos píxeles en cualquier máquina y en la CI (job `visual`). Necesita Docker.
 - Capturas de login, lista, uploader vacío y con archivos, procesando y resultado, en tema claro y oscuro. Las baselines van sin sufijo de plataforma.
@@ -173,7 +172,7 @@ Arranca Supabase (si no corre ya), api, worker y redis, y ejecuta los specs `@st
 La configura el owner del repositorio (Settings, Branches, regla para `main`), según CONTRIBUTING §5:
 
 - Require a pull request before merging, con una aprobación y "Dismiss stale approvals" al llegar commits nuevos.
-- Require status checks to pass y "Require branches to be up to date": `web-quality`, `web-test`, `web-build`, `py-quality`, `py-test`, `e2e`, `db`, `e2e-stack`, `security` y `commits` (y `visual` cuando llegue la PR #64).
+- Require status checks to pass y "Require branches to be up to date": `web-quality`, `web-test`, `web-build`, `py-quality`, `py-test`, `e2e`, `visual`, `db`, `e2e-stack`, `security` y `commits`.
 - Require linear history y solo "Rebase and merge" permitido.
 - Sin force-push ni borrado de `main`.
 
