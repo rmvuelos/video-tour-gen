@@ -52,6 +52,8 @@ const jobs = [
       'pnpm --filter web e2e',
     ],
   ],
+  // Needs Docker: the browser is a Playwright server in a pinned Linux image (scripts/e2e-visual.mjs).
+  ['visual', ['pnpm e2e:visual']],
   [
     'db',
     [

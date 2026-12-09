@@ -1,0 +1,8 @@
+{
+  "name": "visual-server",
+  "private": true,
+  "description": "Playwright server run in the pinned image by scripts/e2e-visual.mjs; the version equals @playwright/test.",
+  "dependencies": {
+    "playwright": "1.65.1"
+  }
+}
