@@ -1,6 +1,16 @@
 # video-tour-gen
 
-A partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se recorre en primera persona y se exporta. Producto: **rooma**. Documentación en `docs/` (vault de Obsidian); convenciones en [CONTRIBUTING.md](CONTRIBUTING.md).
+A partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se recorre en primera persona y se exporta. Producto: **rooma**. Documentación del producto en `docs/` (vault de Obsidian); convenciones en [CONTRIBUTING.md](CONTRIBUTING.md) y reglas de trabajo en [CLAUDE.md](CLAUDE.md).
+
+## Qué cubre esta parte (parte 1)
+
+| Entra                                                                                                         | No entra (partes siguientes)                         |
+| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Login, crear, listar y reabrir proyectos                                                                      | Análisis del plano, fotos a habitación, lienzo 2D    |
+| Subir 1 plano (PDF, PNG o JPG; en un PDF, elegir la página) y 3–10 fotos, con m² y descripción opcionales     | Escena canónica, visor 3D, exportación               |
+| Validación en cliente y servidor, ingesta (originales intactos, derivados sin EXIF/GPS), progreso, miniaturas | Deploy (staging y producción) y HEIC en el navegador |
+
+La UI está en inglés (D-07); la documentación, en español. Las entradas son solo PDF/PNG/JPG y 3–10 fotos, aunque el Figma mencione vídeo o CAD (D-08).
 
 ## Estructura
 
@@ -8,56 +18,230 @@ A partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se r
 | ------------------ | -------------------------------------------------------------------- |
 | `apps/web`         | React + Vite + TypeScript + Tailwind v4                              |
 | `services/backend` | Python (uv): `app.api` (FastAPI) y `app.worker` (Celery)             |
-| `supabase/`        | Config de Supabase local (puertos 554xx)                             |
-| `infra/`           | `docker-compose.yml`: redis, api y worker                            |
+| `supabase/`        | Config de Supabase local (puertos 554xx) y migraciones               |
+| `infra/`           | `docker-compose.yml` (redis, api, worker) y overlays `ci` y `e2e`    |
 | `shared/`          | `input-limits.json`: límites de entrada que leen la web y el backend |
+| `scripts/`         | `verify-ci`, `e2e-stack`, `run-integration` y comprobaciones de CI   |
 
 ## Requisitos
 
-Node 24+, pnpm 12, Docker (con compose) y uv. **El backend Python corre siempre en Docker**: en algunos equipos Windows `pydantic_core` no carga de forma nativa, y Celery no soporta Windows. No hace falta un venv local.
+| Herramienta  | Versión                                                               |
+| ------------ | --------------------------------------------------------------------- |
+| Node         | 24 o superior (`engines`)                                             |
+| pnpm         | 12 (`packageManager`)                                                 |
+| Docker       | Con compose. Redis, API, worker y los comandos de Python corren en él |
+| Supabase CLI | 3.2.0; la lanza `pnpm dlx supabase@3.2.0`, no hace falta instalarla   |
+
+**El backend Python corre siempre en Docker** (D-15, P-9): en algunos equipos Windows `pydantic_core` no carga de forma nativa y Celery no soporta Windows. No hace falta venv ni uv locales.
 
 ## Puesta en marcha
 
-1. `pnpm install` (instala también los hooks de git con lefthook).
-2. Copia los ejemplos de entorno y rellénalos (los reales van solo en `.env.local`, ignorado por git):
-   - `apps/web/.env.example` a `apps/web/.env.local`
-   - `services/backend/.env.example` a `services/backend/.env.local`
-3. `pnpm dev`: arranca Supabase (sin Studio ni servicios innecesarios), el stack de Docker (redis, api en `:58000`, worker) y Vite.
-4. Para parar: `pnpm stack:down` y `pnpm supabase:stop`.
+Setup **manual** (D-26): ningún script escribe los `.env.local`. Están ignorados por git; no los subas ni pegues sus valores en un chat.
 
-El build de la web funciona sin secretos.
+1. `pnpm install` (instala también los hooks de git con lefthook).
+2. Arranca Supabase una vez para tener las claves locales: `pnpm supabase:start`. `pnpm dlx supabase@3.2.0 status` las vuelve a mostrar.
+3. Copia `apps/web/.env.example` a `apps/web/.env.local` y `services/backend/.env.example` a `services/backend/.env.local`, y rellena solo lo que dice la tabla:
+
+| `.env.local`       | Variable                            | De dónde sale                                                                       |
+| ------------------ | ----------------------------------- | ----------------------------------------------------------------------------------- |
+| `apps/web`         | `VITE_SUPABASE_URL`                 | `API URL` de `supabase status` (`http://127.0.0.1:55421`)                           |
+| `apps/web`         | `VITE_SUPABASE_PUBLISHABLE_KEY`     | La clave `Publishable` de `supabase status`                                         |
+| `apps/web`         | `VITE_API_URL`                      | La API del stack: `http://127.0.0.1:58000`                                          |
+| `services/backend` | `SUPABASE_URL`, `SUPABASE_JWKS_URL` | Como el ejemplo: el `API URL` con `host.docker.internal` (lo leen los contenedores) |
+| `services/backend` | `SUPABASE_JWT_ISSUER`               | `API URL` + `/auth/v1`, con `127.0.0.1` (es el `iss` del token)                     |
+| `services/backend` | `SUPABASE_SECRET_KEY`               | La clave `Secret` de `supabase status`                                              |
+| `services/backend` | `DATABASE_URL`                      | `DB URL` de `supabase status`, con `host.docker.internal` en lugar de `127.0.0.1`   |
+| `services/backend` | `REDIS_URL`, `CORS_ORIGINS`         | Déjalos como en el ejemplo                                                          |
+
+4. `pnpm dev`: arranca Supabase (sin Studio ni servicios innecesarios), el stack de Docker (redis, api en `127.0.0.1:58000`, worker) y Vite en `:5173`.
+5. Para parar: `Ctrl+C` en Vite, luego `pnpm stack:down` y `pnpm supabase:stop`.
+
+El build de la web funciona sin secretos. Para comprobar que una variable existe sin imprimirla: `grep -c NOMBRE .env.local`.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  web["Web (React)"] -->|"login"| auth["Supabase Auth"]
+  web -->|"JWT + REST"| api["API (FastAPI)"]
+  web -.->|"PUT por URL firmada"| st[("Supabase Storage")]
+  api -->|"JWKS: verifica el JWT"| auth
+  api --> pg[("Postgres")]
+  api -->|"URLs firmadas: subida y miniaturas"| st
+  api -->|"submit: encola"| redis[("Redis")]
+  redis --> worker["Worker (Celery)"]
+  worker -->|"subproceso sandbox"| child["valida y deriva"]
+  worker -->|"lee originals, escribe derived"| st
+  worker -->|"estado y latido"| pg
+```
+
+- La web solo habla con la API y con Auth; a Storage solo llega con URLs firmadas (P-5). La RLS está activa como defensa adicional.
+- **Subida:** la web registra el archivo en la API, recibe una URL firmada y sube el binario directo a Storage (XHR con progreso). En `submit`, la API comprueba que cada objeto existe y que su tamaño real coincide con el declarado (D-12) y encola el job.
+- **Ingesta:** el worker descarga cada original y lo valida abriéndolo de verdad (Pillow y pypdfium2, P-1 y P-4) en un **subproceso sandbox** con límites de memoria, CPU y tiempo. Sube a `derived` una imagen normalizada de 2048 px de lado largo sin EXIF ni GPS (P-8) y una miniatura. Los originales no se modifican.
+- **Latido y reintento (D-25):** mientras corre, el worker marca `jobs.heartbeat_at` cada 10 s. Un `running` sin latido en 60 s se marca `stale` y la web ofrece reintentar; los archivos ya `valid` se saltan. Los fallos transitorios de Storage o BD se reintentan solos (hasta 3 veces, con backoff).
+- **Progreso:** polling de `GET /projects/{id}/jobs/latest` cada 2 s, con backoff y pausa con la pestaña oculta (P-7).
+- **Miniaturas:** `GET /projects/{id}/files` devuelve una `thumb_url` firmada (TTL de 15 min) para los archivos `valid`.
+
+### Estados
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Proyecto" as P {
+    [*] --> draft
+    draft --> ingesting: submit
+    needs_fix --> ingesting: submit (D-22)
+    ingesting --> ready: todo valid
+    ingesting --> needs_fix: algún archivo invalid
+  }
+  state "Job de ingesta" as J {
+    [*] --> queued
+    queued --> running: el worker lo reclama
+    running --> done
+    running --> failed
+    running --> queued: fallo transitorio
+    failed --> queued: retry del usuario
+  }
+```
+
+Archivo: `pending` (registrado) → `uploaded` (el objeto existe) → `valid` o `invalid`. En `draft` y `needs_fix` se pueden registrar, reemplazar y borrar archivos (D-22); en `needs_fix` los `valid` se conservan.
 
 ## Comandos
 
-| Comando             | Qué hace                                                 |
-| ------------------- | -------------------------------------------------------- |
-| `pnpm lint`         | ESLint (web) y ruff (backend, en Docker)                 |
-| `pnpm typecheck`    | tsc (web) y mypy (backend, en Docker)                    |
-| `pnpm format:check` | prettier y `ruff format --check` (`pnpm format` arregla) |
-| `pnpm test`         | Vitest (web) y pytest con cobertura (backend, en Docker) |
-| `pnpm e2e`          | Playwright (smoke contra `vite preview`)                 |
+| Comando                        | Qué hace                                                           |
+| ------------------------------ | ------------------------------------------------------------------ |
+| `pnpm dev`                     | Supabase + stack de Docker + Vite                                  |
+| `pnpm stack:up` / `stack:down` | Redis, api y worker (`infra/docker-compose.yml`)                   |
+| `pnpm lint`                    | ESLint (web) y ruff (backend, en Docker)                           |
+| `pnpm typecheck`               | tsc (web) y mypy (backend, en Docker)                              |
+| `pnpm format:check`            | prettier y `ruff format --check` (`pnpm format` arregla)           |
+| `pnpm test`                    | Vitest (web) y pytest con cobertura (backend, en Docker)           |
+| `pnpm e2e`                     | Playwright contra `vite preview` con la API simulada, sin Supabase |
+| `pnpm e2e:stack`               | Flujo real con Supabase, api y worker (ver abajo)                  |
+| `pnpm e2e:visual`              | Regresión visual en Linux (ver abajo; PR #64, aún no en `main`)    |
+| `pnpm verify:ci`               | Reproduce la CI en local; ejecútalo antes de abrir un PR           |
 
 En Windows, Playwright usa el Edge del sistema; en otros sistemas ejecuta antes `pnpm --filter web exec playwright install chromium`.
 
 ## Verificación
 
-`pnpm verify:ci` reproduce en local, en orden y parando en el primer fallo, los jobs de `.github/workflows/ci.yml` con el mismo entorno (`CI=1`, `IGNORE_LOCAL_ENV=1`, sin `.env.local` ni `VITE_*`): `web-quality` (eslint, tsc, prettier, knip), `web-test` (vitest con cobertura), `web-build`, `py-quality` y `py-test` (en la imagen Docker del backend), `e2e` (smoke con Playwright), `db` (Supabase local: `db reset`, tests pgTAP con `supabase test db` y los tests `integration` del backend, con tokens reales), `security` (gitleaks sobre todo el historial en Docker, `pnpm audit`, `pip-audit`) y `commits` (commitlint y sin atribución a la IA, contra `origin/main`). Termina con un resumen ✔/✖ y la duración de cada job; con las imágenes ya descargadas tarda cerca de un minuto (más la primera vez). Ejecútalo antes de abrir un PR.
+### `pnpm verify:ci`
 
-Detalles:
+Reproduce en local, en orden y parando en el primer fallo, los jobs de `.github/workflows/ci.yml` con el mismo entorno (`CI=1`, `IGNORE_LOCAL_ENV=1`, sin `.env.local` ni `VITE_*`):
+
+| Job           | Qué corre                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------- |
+| `web-quality` | eslint, tsc, prettier, knip                                                              |
+| `web-test`    | vitest con cobertura                                                                     |
+| `web-build`   | build y que no queden rutas de desarrollo en el bundle                                   |
+| `py-quality`  | ruff, ruff format y mypy, en la imagen Docker del backend                                |
+| `py-test`     | pytest con cobertura mínima del 80 %                                                     |
+| `e2e`         | Playwright con la API simulada                                                           |
+| `db`          | Supabase local: `db reset`, pgTAP (`supabase test db`) y tests `integration` del backend |
+| `e2e-stack`   | Supabase, api, worker y redis reales con el build de producción                          |
+| `security`    | gitleaks sobre todo el historial (Docker), `pnpm audit`, `pip-audit`                     |
+| `commits`     | commitlint y sin atribución a la IA, contra `origin/main`                                |
+
+Termina con un resumen de cada job y su duración. Con las imágenes ya descargadas tarda varios minutos (más la primera vez).
+
+### E2E real: `pnpm e2e:stack`
+
+Arranca Supabase (si no corre ya), api, worker y redis, y ejecuta los specs `@stack`: registro, proyecto, PDF de 3 páginas (elige la 2) y 3 fotos hasta `ready` con miniaturas, y el reemplazo de un archivo inválido. Las claves salen de `supabase status` y viajan solo como variables de entorno del proceso: no se escribe ni se imprime nada. Al terminar lo para y lo borra. El overlay `infra/docker-compose.e2e.yml` impide que api y worker lean `.env.local`.
+
+### Regresión visual: `pnpm e2e:visual` y `pnpm e2e:visual:update`
+
+> Llegan con la [PR #64](https://github.com/rmvuelos/video-tour-gen/pull/64) (`chore/baselines-linux`); hasta que se mergee, esto describe esa rama.
+
+- Un servidor de Playwright en un contenedor Linux fijado por digest renderiza los specs `@visual` y el runner local lo maneja por websocket: mismos píxeles en cualquier máquina y en la CI (job `visual`). Necesita Docker.
+- Capturas de login, lista, uploader vacío y con archivos, procesando y resultado, en tema claro y oscuro. Las baselines van sin sufijo de plataforma.
+- `:update` regenera las baselines. **Solo tras un gate de diseño** aprobado por Matteo: una baseline nueva es una decisión de diseño, no el arreglo de un test. Revisa el diff de las PNG en el PR.
+
+### Backend
+
+- Unitarios: `pnpm test` (pytest en Docker).
+- Integración (marca `integration`, contra el Supabase local y con tokens reales): corren en el job `db`, con `node scripts/run-integration.mjs`.
+
+### Detalles
 
 - La CI ejecuta Python en la misma imagen (`docker compose build` y `run`), no con `setup-python`. `infra/docker-compose.ci.yml` impide que el contenedor lea `services/backend/.env.local`.
-- Cobertura mínima del 80 % en `apps/web/src/lib/**` (líneas, funciones, ramas) y en `services/backend/app`. El umbral de la web se evalúa sobre los archivos que cumplan `coverage.include` en `apps/web/vite.config.ts`: con `src/lib` vacío pasa, y se aplica en cuanto haya archivos.
+- Cobertura mínima del 80 % en `apps/web/src/lib/**` (líneas, funciones, ramas) y en `services/backend/app`. El umbral de la web se evalúa sobre los archivos que cumplan `coverage.include` en `apps/web/vite.config.ts`.
 - knip se configura en `knip.jsonc`; las excepciones llevan su motivo.
 - Las acciones de terceros están fijadas por SHA de commit (el tag va en un comentario) y gitleaks por versión de imagen; se actualizan a mano.
-- El e2e de la CI solo cubre la web. Supabase, api y worker se añaden en la fase 3.
 
 ### Protección de `main`
 
 La configura el owner del repositorio (Settings, Branches, regla para `main`), según CONTRIBUTING §5:
 
 - Require a pull request before merging, con una aprobación y "Dismiss stale approvals" al llegar commits nuevos.
-- Require status checks to pass y "Require branches to be up to date": `web-quality`, `web-test`, `web-build`, `py-quality`, `py-test`, `e2e`, `db`, `security` y `commits`.
+- Require status checks to pass y "Require branches to be up to date": `web-quality`, `web-test`, `web-build`, `py-quality`, `py-test`, `e2e`, `db`, `e2e-stack`, `security` y `commits` (y `visual` cuando llegue la PR #64).
 - Require linear history y solo "Rebase and merge" permitido.
 - Sin force-push ni borrado de `main`.
 
 Cualquier cambio en `.github/`, `scripts/` o la configuración de gitleaks necesita la revisión del otro miembro del equipo. No usamos CODEOWNERS: somos dos y la aprobación ya es obligatoria.
+
+## Decisiones vigentes
+
+Viven en `decisions.md` del planning (`../video-tour-gen-planning/`, fuera del repo). Las que afectan a quien trabaja aquí:
+
+| Id         | Qué implica                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------- |
+| D-01, D-03 | Login con Supabase Auth; API (FastAPI) y worker de ingesta (Celery/Redis) desde esta parte                 |
+| D-05       | Mandan las Convenciones del equipo: `feature/`, ámbitos, rebase-merge por el autor tras la aprobación      |
+| D-07, D-08 | UI en inglés; entradas según el PRD (sin vídeo ni CAD)                                                     |
+| D-09       | Lo que aún no existe en la sidebar se pinta deshabilitado con tooltip "Coming soon"                        |
+| D-12       | Límites por bucket en `config.toml` y comprobación del tamaño real tras subir                              |
+| D-13       | JWT verificado con JWKS (ES256), lista cerrada de algoritmos, `SUPABASE_JWKS_URL` aparte de `SUPABASE_URL` |
+| D-14       | Supabase local con `project_id` y puertos 554xx propios, sin los servicios que sobran                      |
+| D-15       | Backend Python solo en Docker                                                                              |
+| D-18       | HEIC se rechaza ("Export as JPG"); la conversión en el navegador queda para una PR propia                  |
+| D-19       | Texto más oscuro que el Figma (`fg-muted`, `fg-accent`) para cumplir AA                                    |
+| D-22       | `needs_fix` es editable como `draft`; los `valid` se conservan                                             |
+| D-23       | PRs sin tope fijo de líneas: una unidad coherente y revisable                                              |
+| D-24       | Tema claro y oscuro; el oscuro se deriva de los tokens por `prefers-color-scheme`, sin conmutador          |
+| D-25       | Latido del worker: un `running` sin latido en ~1 min es `stale` y se puede reintentar                      |
+| D-26       | Sin script que escriba `.env.local`                                                                        |
+| D-27       | Firefox solo en el recorrido manual de la DoD; los e2e, en Chromium/Edge                                   |
+| P-1, P-4   | pypdfium2 (no PyMuPDF, AGPL); tipo real con Pillow + pypdfium2, sin python-magic                           |
+| P-2, P-3   | Un solo proyecto Python con dos entrypoints; límites en `shared/input-limits.json`                         |
+| P-5, P-6   | La web solo habla con la API y Storage con URLs firmadas; un plano por proyecto                            |
+| P-7, P-8   | Progreso por polling; derivados de 2048 px sin EXIF/GPS                                                    |
+
+## Riesgos aceptados y limitaciones conocidas
+
+### Antes del primer deploy
+
+Pendiente de la parte de deploy (viene de las reviews):
+
+- **Cabeceras del frontend:** CSP (`default-src 'self'`, `connect-src` solo Supabase y API, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` y `Referrer-Policy: strict-origin-when-cross-origin`. La sesión vive en localStorage, así que la CSP es la defensa ante un XSS. Por pdf.js: `worker-src 'self'` (más `blob:` si los assets salen de otro origen), `font-src 'self' data:`, sin `'unsafe-eval'` (`'wasm-unsafe-eval'` solo si se autoalojan los decodificadores JPX/JBIG2). Por las miniaturas: `img-src` con el origen de Supabase.
+- **Rate limit:** hoy es por usuario, en memoria y por proceso. Falta el límite por IP y por usuario en el borde, y uno compartido (Redis) con varias réplicas; un usuario autenticado puede saturar el pool de 10 conexiones.
+- **Base de datos:** `DATABASE_URL` de producción con `sslmode=require` o `verify-full`, exigido al arrancar.
+- **Imágenes y dependencias:** Docker fijado por digest, Dependabot (actions, docker, npm, pip) e imagen de producción multi-stage sin dependencias de dev.
+- **Proxy:** tope de tamaño del body (~64 KB para la API JSON).
+- **Storage:** barrido de objetos huérfanos (borrados con Storage caído y subidas a URLs firmadas ya borradas; el token dura 2 h y no se revoca).
+- **Supabase Auth en producción:** `enable_confirmations = true`, captcha y contraseña ≥ 8; mantener sincronizado el mínimo del front.
+- **Aislamiento del subproceso de ingesta:** comparte uid con el worker; falta contenedor o uid propio sin red ni acceso a `/proc` del padre.
+
+### Fases 4 y 6
+
+- **m² y descripción:** el backend no puede vaciarlos una vez guardados (`coalesce`).
+- **Miniatura del PDF:** sin alternativa en texto.
+- **Sidebar:** no reflota a 320 px.
+- **Dropzone:** su borde es decorativo.
+- **Borrado:** las URLs firmadas de miniaturas siguen sirviendo el objeto hasta su TTL (15 min) aunque el archivo se haya borrado.
+- **Regresión visual:** el `npm ci` del contenedor de `e2e:visual` depende del registro de npm (lockfile y `--ignore-scripts`), y la imagen se descarga la primera vez.
+- **`verify:ci` en local:** el paso `db` imprime las claves del Supabase local (`supabase start`). Son de desarrollo, pero no pegues esa salida en ningún sitio.
+- **Firefox:** solo se prueba a mano (D-27).
+- **Redis de desarrollo:** sin contraseña ni persistencia; solo es alcanzable desde la red de compose (no publica puerto). No lo expongas.
+- **Job `db`:** a veces falla por la red del Supabase local compartido; se reintenta.
+
+## Lo no diseñado en Figma
+
+El Figma solo tiene el frame 01 (Uploader). Esto se **derivó de los tokens** y no tiene frame que lo respalde:
+
+- Login y registro.
+- Lista de proyectos.
+- Selector de página del PDF.
+- Estados de error, de carga y de archivo (rechazado, subiendo, reintento).
+- Vista "ready" (resultado de la ingesta, con miniaturas).
+- Tema oscuro (D-24): derivado de los tokens, con el mismo test de contraste (AA).
+- Lo deshabilitado de la sidebar y el botón "Check my files" (D-09).
