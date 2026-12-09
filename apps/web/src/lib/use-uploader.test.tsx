@@ -314,6 +314,131 @@ describe('useUploader remove', () => {
   })
 })
 
+describe('useUploader replace', () => {
+  const bad = serverFile('bad', { status: 'invalid', error_code: 'corrupt_file' })
+  const ten = () => [bad, ...Array.from({ length: 9 }, (_, i) => serverFile(`q${i}`))]
+  /** Makes the next deleteFile wait until the returned function is called. */
+  function holdNextDelete() {
+    const gate: { release?: () => void } = {}
+    api.deleteFile.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (gate.release = resolve)),
+    )
+    return async () => {
+      await waitFor(() => expect(gate.release).toBeDefined())
+      await act(async () => gate.release!())
+    }
+  }
+
+  it('deletes the invalid file, then registers and uploads the new one', async () => {
+    const { result } = await setup([bad, serverFile('b')])
+    const onAdded = vi.fn()
+    let outcome: unknown
+    await act(async () => {
+      outcome = result.current.replace('bad', photo('new.jpg'), { onAdded })
+    })
+    await act(async () => puts[0]!.resolve())
+    expect(await outcome).toBe('replaced')
+    expect(api.deleteFile).toHaveBeenCalledWith('p1', 'bad', expect.any(AbortSignal))
+    expect(result.current.items.map((i) => i.id)).toEqual(['b', 'n1'])
+    expect(onAdded).toHaveBeenCalledWith('n1')
+    expect(result.current.announcement).toBe('1 photo uploaded')
+  })
+
+  it('does not register before a slow delete ends, even with ten photos', async () => {
+    const release = holdNextDelete()
+    const { result } = await setup(ten())
+    // The registration endpoint enforces the cap of ten.
+    api.registerFiles.mockImplementation(async (_p: string, files: object[]) => {
+      if (result.current.items.length + files.length > 10) {
+        throw new ApiRequestError(422, 'too_many_files', 'x')
+      }
+      return {
+        files: [{ file_id: 'n1', kind: 'photo', mime: 'image/jpeg', upload_url: 'u', headers: {} }],
+      }
+    })
+    await act(async () => {
+      void result.current.replace('bad', photo('new.jpg'))
+    })
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    await release()
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledTimes(1))
+    await act(async () => puts[0]!.resolve())
+    expect(result.current.items).toHaveLength(10)
+    expect(result.current.error).toBeNull()
+  })
+
+  it('adds nothing and keeps the old card with an error when the delete fails', async () => {
+    api.deleteFile.mockRejectedValue(new ApiRequestError(500, 'internal_error', 'x'))
+    const { result } = await setup([bad])
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.replace('bad', photo('new.jpg'))
+    })
+    expect(outcome).toBe('failed')
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    expect(result.current.items.map((i) => i.id)).toEqual(['bad'])
+    expect(result.current.error).toBe('Something went wrong. Try again.')
+    expect(result.current.announcement).toBe('Could not replace bad.jpg.')
+  })
+
+  it('treats an already deleted invalid file as removed', async () => {
+    api.deleteFile.mockRejectedValue(new ApiRequestError(404, 'not_found', 'x'))
+    const { result } = await setup([bad])
+    await act(async () => {
+      void result.current.replace('bad', photo('new.jpg'))
+    })
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalled())
+    expect(result.current.items.map((i) => i.id)).not.toContain('bad')
+  })
+
+  it('reports a failed registration after the delete, and frees the slot', async () => {
+    api.registerFiles.mockRejectedValue(new ApiRequestError(500, 'internal_error', 'x'))
+    const { result } = await setup([bad])
+    const onRemoved = vi.fn()
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.replace('bad', photo('new.jpg'), { onRemoved })
+    })
+    expect(outcome).toBe('failed')
+    expect(onRemoved).toHaveBeenCalled()
+    expect(result.current.items).toEqual([])
+    expect(result.current.error).toBe('Something went wrong. Try again.')
+    expect(result.current.announcement).toBe('Could not replace bad.jpg.')
+  })
+
+  it('announces that the new file failed to upload', async () => {
+    const { result } = await setup([bad])
+    await act(async () => {
+      void result.current.replace('bad', photo('new.jpg'))
+    })
+    await act(async () => puts[0]!.reject(new PutUploadError('network_error', 'x')))
+    expect(result.current.announcement).toBe('new.jpg failed to upload. Retry or remove it.')
+  })
+
+  it('ignores a second replace of the same file while the first runs', async () => {
+    const release = holdNextDelete()
+    const { result } = await setup([bad])
+    let second: unknown
+    await act(async () => {
+      void result.current.replace('bad', photo('one.jpg'))
+      second = result.current.replace('bad', photo('two.jpg'))
+    })
+    expect(await second).toBe('busy')
+    await release()
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledTimes(1))
+  })
+
+  it('says the file is gone when it no longer exists', async () => {
+    const { result } = await setup([])
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.replace('missing', photo('new.jpg'))
+    })
+    expect(outcome).toBe('gone')
+    expect(api.deleteFile).not.toHaveBeenCalled()
+  })
+})
+
 const expire = () => new PutUploadError('http_error', 'x', 403)
 
 /** Makes the next registerFiles wait until the returned function is called. */
