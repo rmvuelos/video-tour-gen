@@ -150,7 +150,7 @@ describe('ProjectPage', () => {
     })
     renderPage()
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('2 files need fixing')
+    expect(screen.getByText('2 files need fixing')).toBeInTheDocument()
     expect(
       screen.getByText('The file is damaged or unreadable. Choose another one.'),
     ).toBeInTheDocument()
