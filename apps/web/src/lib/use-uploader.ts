@@ -224,7 +224,13 @@ export function useUploader(projectId: string) {
 
   /** Registers a whole drop in one request; returns the new items (none on error). */
   const registerDrop = useCallback(
-    async (kind: FileKind, files: File[], scope: AbortController, send: Send) => {
+    async (
+      kind: FileKind,
+      files: File[],
+      scope: AbortController,
+      send: Send,
+      onAdded?: (ids: string[]) => void,
+    ) => {
       const count = files.length
       send({ type: 'error', error: null })
       send({ type: 'registering', kind, count })
@@ -250,6 +256,7 @@ export function useUploader(projectId: string) {
             file,
           }
         })
+        onAdded?.(items.map((i) => i.id))
         send({ type: 'added', items })
         return items
       } catch (e) {
@@ -263,10 +270,10 @@ export function useUploader(projectId: string) {
   )
 
   const add = useCallback(
-    async (kind: FileKind, files: File[]) => {
+    async (kind: FileKind, files: File[], onAdded?: (ids: string[]) => void) => {
       if (files.length === 0) return
       const { scope, send } = startOperation()
-      const items = await registerDrop(kind, files, scope, send)
+      const items = await registerDrop(kind, files, scope, send, onAdded)
       const results = await Promise.all(
         items.map((i) => schedule(() => upload(i.id, false, scope, send), 'failed' as Result)),
       )

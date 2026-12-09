@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import type { FileRejection } from 'react-dropzone'
 import limits from '../../../../shared/input-limits.json'
 import gridIcon from '../assets/icons/grid.svg'
@@ -94,6 +94,8 @@ export function Uploader({
   // What to focus once a removed card is gone: a file id, or a kind for its dropzone button.
   const focusNext = useRef<{ file: string } | { zone: FileKind } | { invalid: string } | null>(null)
   const seeded = useRef(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const replacing = useRef<UploaderItem | null>(null)
   // Kept here, not in the form: a reload of the files must not lose what was typed.
   const [details, setDetails] = useState<Details>({
     area: initial?.area_m2 == null ? '' : String(initial.area_m2),
@@ -143,6 +145,36 @@ export function Uploader({
     const near = list[at + 1] ?? list[at - 1]
     if (!up.remove(item.id)) return
     focusNext.current = near ? { file: near.id } : { zone: item.kind }
+  }
+
+  /** Opens the file picker for the kind of the invalid file; `replaced` takes it from there. */
+  function replace(item: UploaderItem) {
+    const input = picker.current
+    if (!input) return
+    replacing.current = item
+    input.accept = Object.keys(SECTIONS[item.kind].accept).join(',')
+    input.click()
+  }
+
+  function replaced(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    const old = replacing.current
+    replacing.current = null
+    event.target.value = '' // so choosing the same file again fires change
+    if (!file || !old) return
+    const rules = SECTIONS[old.kind]
+    const reason = !Object.hasOwn(rules.accept, file.type)
+      ? 'type'
+      : file.size > rules.maxSize
+        ? 'size'
+        : null
+    if (reason) return up.announce(rejectionMessage(file, old.kind, reason))
+    // shortcut: remove then add, as the user would; if the delete fails the old card comes back.
+    if (!up.remove(old.id)) return
+    up.announce(`Replacing ${old.filename} with ${file.name}.`)
+    void up.add(old.kind, [file], ([id]) => {
+      if (id) focusNext.current = { file: id }
+    })
   }
 
   /** The server refused some files on submit: mark them and move focus to the first on screen. */
@@ -268,6 +300,9 @@ export function Uploader({
                               onPreviewError={up.onThumbError}
                               onRemove={() => remove(item)}
                               {...cardState(item, () => void up.retry(item.id))}
+                              {...(item.status === 'invalid' && {
+                                action: { label: 'Replace', onClick: () => replace(item) },
+                              })}
                             />
                           </li>
                         ))}
@@ -297,6 +332,16 @@ export function Uploader({
           </div>
         </div>
       </SubmitForm>
+      {/* After the dropzone inputs, which stay the first two file inputs of the page. */}
+      <input
+        ref={picker}
+        type="file"
+        data-replace=""
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={replaced}
+      />
     </div>
   )
 }
