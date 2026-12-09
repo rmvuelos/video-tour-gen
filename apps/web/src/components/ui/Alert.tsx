@@ -12,16 +12,18 @@ const TONES = {
 
 type Props = Omit<ComponentProps<'div'>, 'role' | 'children'> & {
   tone: keyof typeof TONES
+  /** A summary that must not interrupt: no live role (the tone stays in the text). */
+  quiet?: boolean
   children: ReactNode
   action?: { label: string; ariaLabel?: string; busy?: boolean; onClick: () => void }
 }
 
 /** Errors interrupt (`alert`); info and success wait their turn (`status`). The tone is also text. */
-export function Alert({ tone, action, children, className = '', ...rest }: Props) {
+export function Alert({ tone, quiet, action, children, className = '', ...rest }: Props) {
   const { icon, color, border, label } = TONES[tone]
   return (
     <div
-      role={tone === 'error' ? 'alert' : 'status'}
+      {...(!quiet && { role: tone === 'error' ? 'alert' : 'status' })}
       className={`flex items-start gap-3 rounded-panel border bg-surface-subtle p-4 text-body text-fg ${border} ${className}`}
       {...rest}
     >
