@@ -236,7 +236,7 @@ Pendiente de la parte de deploy (viene de las reviews):
 
 ## Lo no diseñado en Figma
 
-El Figma solo tiene el frame 01 (Uploader). Esto se **derivó de los tokens** y no tiene frame que lo respalde:
+El Figma tiene los frames 01 Uploader, 02 AI Preflight y 03 3D Generation & Export; para esta parte solo aplica el 01. Esto se **derivó de los tokens** y no tiene frame que lo respalde:
 
 - Login y registro.
 - Lista de proyectos.
