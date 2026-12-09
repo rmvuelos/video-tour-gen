@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import { ApiRequestError } from '../lib/api'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({ getLatestJob: vi.fn(), retryIngest: vi.fn() }))
@@ -178,5 +179,75 @@ describe('IngestStatus', () => {
     await tick(0)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Checking your files' })).toHaveFocus()
+  })
+
+  it('blocks a second press on a stuck job while the retry is pending', async () => {
+    api.getLatestJob.mockResolvedValue(job('running', { stale: true }))
+    api.retryIngest.mockReturnValue(new Promise(() => undefined))
+    render(<IngestStatus projectId="p1" onSettled={vi.fn()} />)
+    await tick(0)
+    const button = screen.getByRole('button', { name: 'Try again' })
+    await act(async () => fireEvent.click(button))
+    await act(async () => fireEvent.click(button))
+    expect(api.retryIngest).toHaveBeenCalledTimes(1)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('leaves the focus alone when the job beats again and the user is elsewhere', async () => {
+    api.getLatestJob
+      .mockResolvedValueOnce(job('running', { stale: true }))
+      .mockResolvedValue(job('running', { stale: false }))
+    render(
+      <>
+        <button>Elsewhere</button>
+        <IngestStatus projectId="p1" onSettled={vi.fn()} />
+      </>,
+    )
+    await tick(0)
+    screen.getByRole('button', { name: 'Elsewhere' }).focus()
+    await tick(2000)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Elsewhere' })).toHaveFocus()
+  })
+
+  it('moves the focus to the heading when it was on the stuck alert that went away', async () => {
+    api.getLatestJob
+      .mockResolvedValueOnce(job('running', { stale: true }))
+      .mockResolvedValue(job('running', { stale: false }))
+    render(<IngestStatus projectId="p1" onSettled={vi.fn()} />)
+    await tick(0)
+    screen.getByRole('button', { name: 'Try again' }).focus()
+    await tick(2000)
+    expect(screen.getByRole('heading', { name: 'Checking your files' })).toHaveFocus()
+  })
+
+  it('speaks a lost job over the stuck alert', async () => {
+    api.getLatestJob
+      .mockResolvedValueOnce(job('running', { stale: true }))
+      .mockRejectedValue(new ApiRequestError(404, 'not_found', 'x'))
+    render(<IngestStatus projectId="p1" onSettled={vi.fn()} />)
+    await tick(0)
+    await tick(2000)
+    expect(live()).toHaveTextContent("We can't find this job any more. Reload the page.")
+  })
+
+  it('speaks poll failures over the stuck alert', async () => {
+    api.getLatestJob
+      .mockResolvedValueOnce(job('running', { stale: true }))
+      .mockRejectedValue(new Error('x'))
+    render(<IngestStatus projectId="p1" onSettled={vi.fn()} />)
+    await tick(0)
+    await tick(2000)
+    await tick(4000)
+    expect(live()).toHaveTextContent(/Can't check the progress right now/)
+  })
+
+  it('shows a visible focus ring on the heading', async () => {
+    api.getLatestJob.mockResolvedValue(job('running'))
+    render(<IngestStatus projectId="p1" onSettled={vi.fn()} />)
+    await tick(0)
+    expect(screen.getByRole('heading', { name: 'Checking your files' }).className).not.toMatch(
+      /outline-none/,
+    )
   })
 })
