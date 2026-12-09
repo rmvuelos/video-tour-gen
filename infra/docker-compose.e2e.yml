@@ -1,0 +1,23 @@
+# Overlay for `pnpm e2e:stack` (scripts/e2e-stack.mjs): api and worker read no .env.local, only
+# the process env that script exports (names without a value are passed through from it).
+x-stack-env: &stack-env
+  IGNORE_LOCAL_ENV: '1'
+  DATABASE_URL:
+  SUPABASE_URL:
+  SUPABASE_JWKS_URL:
+  SUPABASE_JWT_ISSUER:
+  SUPABASE_SECRET_KEY:
+  SUPABASE_PUBLISHABLE_KEY:
+
+services:
+  api:
+    env_file: !reset []
+    environment:
+      <<: *stack-env
+      CORS_ORIGINS: http://127.0.0.1:4173 # the web preview Playwright serves
+    # Linux runners: reach the Supabase ports published on the host.
+    extra_hosts: ['host.docker.internal:host-gateway']
+  worker:
+    env_file: !reset []
+    environment: *stack-env
+    extra_hosts: ['host.docker.internal:host-gateway']

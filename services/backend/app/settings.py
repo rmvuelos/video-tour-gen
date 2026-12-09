@@ -56,7 +56,9 @@ Origins = Annotated[
 class Settings(BaseSettings):
     # IGNORE_LOCAL_ENV=1 (CI, verify:ci) keeps tests from reading a developer's .env.local.
     model_config = SettingsConfigDict(
-        env_file=None if os.environ.get("IGNORE_LOCAL_ENV") else ".env.local", extra="ignore"
+        env_file=None if os.environ.get("IGNORE_LOCAL_ENV") else ".env.local",
+        extra="ignore",
+        hide_input_in_errors=True,  # a bad value may be a key: errors must not echo it
     )
 
     supabase_url: str

@@ -101,3 +101,12 @@ def test_cors_origins_reject_wildcards_and_non_origins(
 def test_cors_origins_accept_plain_origins(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     monkeypatch.setenv("CORS_ORIGINS", value)
     assert Settings(_env_file=None).cors_origins == [value]
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_validation_errors_do_not_echo_the_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPABASE_JWKS_URL", "marker-not-a-url")
+    with pytest.raises(ValidationError) as error:
+        Settings(_env_file=None)
+
+    assert "marker-not-a-url" not in str(error.value)

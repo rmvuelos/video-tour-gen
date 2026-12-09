@@ -1,0 +1,84 @@
+import { expect, test, type Page } from '@playwright/test'
+import { makeImage } from './fixtures/make-image'
+import { makePdf } from './fixtures/make-pdf'
+
+// Real Supabase, api, worker and redis (`pnpm e2e:stack`): nothing is mocked.
+const PROJECT_NAME = 'Stack e2e flat'
+
+/** The file list, fetched inside the browser so the bearer token never reaches Playwright's call log. */
+async function listFiles(page: Page, projectId: string) {
+  // Checked here, not at load: the normal e2e loads this file too (and skips the test).
+  const apiUrl = process.env['VITE_API_URL']
+  if (!apiUrl) throw new Error('VITE_API_URL is missing: run this spec through `pnpm e2e:stack`')
+  return page.evaluate(
+    async ([api, id]) => {
+      const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))
+      const token = (
+        JSON.parse(localStorage.getItem(key ?? '') ?? '{}') as { access_token?: string }
+      ).access_token
+      const response = await fetch(`${api}/projects/${id}/files`, {
+        headers: { authorization: `Bearer ${token}` },
+      })
+      return { ok: response.ok, body: (await response.json()) as unknown }
+    },
+    [apiUrl, projectId],
+  )
+}
+
+test('@stack signs up, uploads a plan page and photos, and the worker leaves them ready', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  const email = `e2e-${crypto.randomUUID()}@example.test`
+  await page.goto('/signup')
+  await page.getByLabel(/Email/).fill(email)
+  await page.getByLabel(/Password/).fill('e2e-password-1')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  await expect(page.getByRole('heading', { name: 'My projects' })).toBeVisible()
+
+  await page.getByLabel(/Project name/).fill(PROJECT_NAME)
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await expect(page.getByRole('heading', { name: PROJECT_NAME })).toBeVisible()
+  const projectId = new URL(page.url()).pathname.split('/').pop()!
+
+  await page
+    .locator('input[type=file]')
+    .nth(0)
+    .setInputFiles({
+      name: 'plan.pdf',
+      mimeType: 'application/pdf',
+      buffer: makePdf([60, 120, 180]),
+    })
+  await page.getByRole('radio', { name: 'Page 2' }).click()
+  await page
+    .locator('input[type=file]')
+    .nth(1)
+    .setInputFiles([
+      { name: 'a.png', mimeType: 'image/png', buffer: await makeImage(page, 'image/png', '#c33') },
+      {
+        name: 'b.jpg',
+        mimeType: 'image/jpeg',
+        buffer: await makeImage(page, 'image/jpeg', '#3c3'),
+      },
+      {
+        name: 'c.jpg',
+        mimeType: 'image/jpeg',
+        buffer: await makeImage(page, 'image/jpeg', '#33c'),
+      },
+    ])
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })
+
+  await page.getByRole('button', { name: 'Check my files' }).click()
+  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+    timeout: 120_000,
+  })
+
+  const listed = await listFiles(page, projectId)
+  expect(listed.ok).toBe(true)
+  const { files } = listed.body as {
+    files: { kind: string; status: string; page_index: number | null }[]
+  }
+  expect(files.map((f) => f.status)).toEqual(Array(4).fill('valid'))
+  expect(files.find((f) => f.kind === 'plan')?.page_index).toBe(1)
+  expect(files.filter((f) => f.kind === 'photo')).toHaveLength(3)
+})

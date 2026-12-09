@@ -13,12 +13,10 @@ test('the sign-in page renders and links to signup', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible()
 })
 
-// Needs the local Supabase and a build with VITE_* set (see apps/web/.env.example); CI does not run it yet.
+// Runs only in `pnpm e2e:stack` (real Supabase, api and worker), which CI runs as the e2e-stack job.
 test.describe('against the local Supabase', () => {
-  test.skip(!process.env['E2E_SUPABASE'], 'set E2E_SUPABASE=1 with Supabase running')
-
-  test('signup, protected route, logout and login', async ({ page }) => {
-    const email = `e2e-${Date.now()}@example.test`
+  test('@stack signup, protected route, logout and login', async ({ page }) => {
+    const email = `e2e-${crypto.randomUUID()}@example.test`
     const password = 'e2e-password-1'
     await page.goto('/signup')
     await page.getByLabel(/Email/).fill(email)
