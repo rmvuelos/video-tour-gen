@@ -166,11 +166,11 @@ export function Uploader({
     if (!file || !old) return
     const reason = validateFile(file, old.kind)
     if (reason) return up.announce(rejectionMessage(file, old.kind, reason))
-    // shortcut: remove then add, as the user would; if the delete fails the old card comes back.
-    if (!up.remove(old.id)) return
     up.announce(`Replacing ${old.filename} with ${file.name}.`)
-    void up.add(old.kind, [file], ([id]) => {
-      if (id) focusNext.current = { file: id }
+    void up.replace(old.id, file, {
+      onAdded: (id) => {
+        focusNext.current = { file: id }
+      },
     })
   }
 

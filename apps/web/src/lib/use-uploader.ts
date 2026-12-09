@@ -61,8 +61,21 @@ function createQueue(limit: number) {
 }
 
 type Send = (action: UploaderAction) => void
+type ReplaceHooks = { onRemoved?: () => void; onAdded?: (id: string) => void }
 type PutResult = { kind: 'done' | 'aborted' } | { kind: 'failed' | 'expired'; message: string }
 type Result = 'done' | 'failed' | 'aborted'
+
+/** One announcement for a batch: all uploaded, or how many failed (one failure names itself). */
+function announceUploads(kind: FileKind, count: number, results: Result[], send: Send) {
+  const done = results.filter((r) => r === 'done').length
+  const failed = results.filter((r) => r === 'failed').length
+  if (count > 0 && done === count) {
+    const noun = kind === 'photo' ? `photo${done === 1 ? '' : 's'}` : 'plan'
+    send({ type: 'announce', text: `${done} ${noun} uploaded` })
+  } else if (failed > 1) {
+    send({ type: 'announce', text: `${failed} files failed to upload.` })
+  }
+}
 
 /** `target` is null once the row was deleted and the file still has to be registered again. */
 type Local = { ctl: AbortController; file: File; kind: FileKind; target: UploadTarget | null }
@@ -79,6 +92,7 @@ export function useUploader(projectId: string) {
   const scopeRef = useRef<AbortController | null>(null)
   const locals = useRef(new Map<string, Local>())
   const itemsRef = useRef(state.items)
+  const replacing = useRef(new Set<string>())
   const [schedule] = useState(() => createQueue(MAX_PARALLEL))
 
   useEffect(() => {
@@ -270,23 +284,63 @@ export function useUploader(projectId: string) {
   )
 
   const add = useCallback(
-    async (kind: FileKind, files: File[], onAdded?: (ids: string[]) => void) => {
+    async (kind: FileKind, files: File[]) => {
       if (files.length === 0) return
       const { scope, send } = startOperation()
-      const items = await registerDrop(kind, files, scope, send, onAdded)
+      const items = await registerDrop(kind, files, scope, send)
       const results = await Promise.all(
         items.map((i) => schedule(() => upload(i.id, false, scope, send), 'failed' as Result)),
       )
-      const done = results.filter((r) => r === 'done').length
-      const failed = results.filter((r) => r === 'failed').length
-      if (items.length > 0 && done === items.length) {
-        const noun = kind === 'photo' ? `photo${done === 1 ? '' : 's'}` : 'plan'
-        send({ type: 'announce', text: `${done} ${noun} uploaded` })
-      } else if (failed > 1) {
-        send({ type: 'announce', text: `${failed} files failed to upload.` })
-      }
+      announceUploads(kind, items.length, results, send)
     },
     [registerDrop, schedule, startOperation, upload],
+  )
+
+  /**
+   * Replaces an invalid file: the delete must finish first (a 404 counts), so the new file never
+   * competes with it for a slot; only then is the new one registered and uploaded.
+   */
+  const replace = useCallback(
+    async (
+      id: string,
+      file: File,
+      { onRemoved, onAdded }: ReplaceHooks = {},
+    ): Promise<'replaced' | 'failed' | 'gone' | 'busy'> => {
+      const item = itemsRef.current.find((i) => i.id === id)
+      if (!item) return 'gone'
+      if (replacing.current.has(id)) return 'busy'
+      replacing.current.add(id)
+      const { scope, send } = startOperation()
+      try {
+        send({ type: 'error', error: null })
+        try {
+          await deleteFile(projectId, id, scope.signal)
+        } catch (e) {
+          if (!isAbort(e) && !isNotFound(e)) {
+            send({ type: 'error', error: messageFor(e) })
+            send({ type: 'announce', text: `Could not replace ${item.filename}.` })
+            return 'failed'
+          }
+        }
+        onRemoved?.()
+        send({ type: 'removed', id })
+        const added = await registerDrop(item.kind, [file], scope, send, ([fresh]) =>
+          onAdded?.(fresh!),
+        )
+        if (added.length === 0) {
+          send({ type: 'announce', text: `Could not replace ${item.filename}.` })
+          return 'failed'
+        }
+        const results = await Promise.all(
+          added.map((i) => schedule(() => upload(i.id, false, scope, send), 'failed' as Result)),
+        )
+        announceUploads(item.kind, added.length, results, send)
+        return 'replaced'
+      } finally {
+        replacing.current.delete(id)
+      }
+    },
+    [projectId, registerDrop, schedule, startOperation, upload],
   )
 
   const retry = useCallback(
@@ -369,6 +423,7 @@ export function useUploader(projectId: string) {
     markInvalid,
     announce,
     add,
+    replace,
     retry,
     remove,
   }

@@ -317,11 +317,19 @@ describe('useUploader remove', () => {
 describe('useUploader replace', () => {
   const bad = serverFile('bad', { status: 'invalid', error_code: 'corrupt_file' })
   const ten = () => [bad, ...Array.from({ length: 9 }, (_, i) => serverFile(`q${i}`))]
+  let deleted = 0
   /** Makes the next deleteFile wait until the returned function is called. */
   function holdNextDelete() {
+    deleted = 0
     const gate: { release?: () => void } = {}
     api.deleteFile.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (gate.release = resolve)),
+      () =>
+        new Promise<void>((resolve) => {
+          gate.release = () => {
+            deleted += 1
+            resolve()
+          }
+        }),
     )
     return async () => {
       await waitFor(() => expect(gate.release).toBeDefined())
@@ -349,7 +357,7 @@ describe('useUploader replace', () => {
     const { result } = await setup(ten())
     // The registration endpoint enforces the cap of ten.
     api.registerFiles.mockImplementation(async (_p: string, files: object[]) => {
-      if (result.current.items.length + files.length > 10) {
+      if (10 - deleted + files.length > 10) {
         throw new ApiRequestError(422, 'too_many_files', 'x')
       }
       return {
@@ -361,7 +369,7 @@ describe('useUploader replace', () => {
     })
     expect(api.registerFiles).not.toHaveBeenCalled()
     await release()
-    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(puts).toHaveLength(1))
     await act(async () => puts[0]!.resolve())
     expect(result.current.items).toHaveLength(10)
     expect(result.current.error).toBeNull()
