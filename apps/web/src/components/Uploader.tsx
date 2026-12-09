@@ -80,31 +80,34 @@ type FocusTarget =
   | { invalid: string }
 
 /** Moves the focus to a target; never to a destructive control (Enter on Remove would delete). */
-function focusTarget(root: HTMLElement, target: FocusTarget) {
+function focusTarget(root: HTMLElement, target: FocusTarget): HTMLElement | null {
+  let element: HTMLElement | null | undefined
   if ('zone' in target) {
     const zone = root.querySelector<HTMLElement>(`[data-zone="${target.zone}"]`)
     const button = zone?.querySelector<HTMLElement>('button')
     // A full section keeps its button aria-disabled: land on its heading instead.
     const full =
       button?.getAttribute('aria-disabled') === 'true' || button?.hasAttribute('disabled')
-    ;(full ? zone?.querySelector<HTMLElement>('h2') : button)?.focus()
-    return
+    element = full ? zone?.querySelector<HTMLElement>('h2') : button
+  } else {
+    const id = 'file' in target ? target.file : 'item' in target ? target.item : target.invalid
+    const holder = [...root.querySelectorAll<HTMLElement>('[data-file-id]')].find(
+      (el) => el.dataset.fileId === id,
+    )
+    const control = 'invalid' in target ? '[data-file-error]' : 'button[aria-label^="Remove"]'
+    element = 'item' in target ? holder : holder?.querySelector<HTMLElement>(control)
   }
-  const id = 'file' in target ? target.file : 'item' in target ? target.item : target.invalid
-  const holder = [...root.querySelectorAll<HTMLElement>('[data-file-id]')].find(
-    (el) => el.dataset.fileId === id,
-  )
-  if ('item' in target) return holder?.focus()
-  const control = 'invalid' in target ? '[data-file-error]' : 'button[aria-label^="Remove"]'
-  holder?.querySelector<HTMLElement>(control)?.focus()
+  element?.focus()
+  return element ?? null
 }
 
 /** True when the focus is nowhere (or on the card being replaced), so moving it takes nothing. */
-function focusIsFree(cardId: string) {
+function focusIsFree(cardId: string, ours: Element | null) {
   const active = document.activeElement
   return (
     !active ||
     active === document.body ||
+    active === ours || // where this same replace put it a moment ago
     active.matches('input[data-replace]') || // the picker itself
     active.closest('[data-file-id]')?.getAttribute('data-file-id') === cardId
   )
@@ -135,6 +138,8 @@ export function Uploader({
   const root = useRef<HTMLDivElement>(null)
   // What to focus once a removed card is gone: a file id, or a kind for its dropzone button.
   const focusNext = useRef<FocusTarget | null>(null)
+  // Where a running replace parked the focus (the dropzone button) until the new card exists.
+  const parked = useRef<Element | null>(null)
   const seeded = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const replacing = useRef<UploaderItem | null>(null)
@@ -171,8 +176,9 @@ export function Uploader({
     const target = focusNext.current
     if (!target || !root.current) return
     focusNext.current = null
-    if ('from' in target && target.from && !focusIsFree(target.from)) return
-    focusTarget(root.current, target)
+    if ('from' in target && target.from && !focusIsFree(target.from, parked.current)) return
+    const moved = focusTarget(root.current, target)
+    parked.current = 'from' in target ? moved : null
   }, [up.items, up.phase])
 
   // A cancelled picker fires `cancel`, not `change`: forget which card it was opened for.
