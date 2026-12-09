@@ -114,6 +114,7 @@ async function mockBackend(
       seen.submits += 1
       seen.submit = request.postDataJSON()
       status = 'ingesting'
+      seen.polls = 0
       return json(202, { id: 'j1', project_id: 'p1', status: 'queued', created_at: '' })
     }
     if (pathname === '/projects/p1/jobs/ingest/retry' && method === 'POST') {
@@ -139,13 +140,15 @@ async function mockBackend(
     if (pathname === '/projects/p1/jobs/latest') {
       const finished = (seen.polls += 1) > 1
       if (finished) {
-        status = outcome
+        // Only the first ingest finds the bad photo: after a replace the second one is clean.
+        const final = outcome === 'needs_fix' && seen.submits > 1 ? 'ready' : outcome
+        status = final
         // The ingest processed every file: it is valid and has a signed thumbnail.
         for (const r of rows) {
           r.status = 'valid'
           r.thumb_url = `${SUPABASE_URL}/storage/v1/object/sign/thumbs/${r.id}/thumb.jpg?token=t`
         }
-        if (outcome === 'needs_fix') {
+        if (final === 'needs_fix') {
           Object.assign(
             rows.find((r) => r.kind === 'photo')!,
             {
@@ -400,7 +403,9 @@ test('replaces the invalid photo from its card and sends again', async ({ page }
   ).toHaveCount(0)
   await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true')
   await send(page).click()
-  await expect(page.getByRole('heading', { name: 'Checking your files' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+    timeout: 15_000,
+  })
   expect(seen.submits).toBe(2)
 })
 
