@@ -316,7 +316,9 @@ export function useUploader(projectId: string) {
         try {
           await deleteFile(projectId, id, scope.signal)
         } catch (e) {
-          if (!isAbort(e) && !isNotFound(e)) {
+          // Leaving the project (abort) ends the replace; a 404 means it is gone already.
+          if (isAbort(e)) return 'failed'
+          if (!isNotFound(e)) {
             send({ type: 'error', error: messageFor(e) })
             send({ type: 'announce', text: `Could not replace ${item.filename}.` })
             return 'failed'

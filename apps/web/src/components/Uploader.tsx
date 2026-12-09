@@ -72,7 +72,12 @@ function cardState(item: UploaderItem, retry: () => void, note: string): CardSta
   return { status: 'uploaded' }
 }
 
-type FocusTarget = { file: string } | { item: string } | { zone: FileKind } | { invalid: string }
+// `from`: the card being replaced; its late focus moves are dropped if the user went elsewhere.
+type FocusTarget =
+  | { file: string }
+  | { item: string; from?: string }
+  | { zone: FileKind; from?: string }
+  | { invalid: string }
 
 /** Moves the focus to a target; never to a destructive control (Enter on Remove would delete). */
 function focusTarget(root: HTMLElement, target: FocusTarget) {
@@ -92,6 +97,17 @@ function focusTarget(root: HTMLElement, target: FocusTarget) {
   if ('item' in target) return holder?.focus()
   const control = 'invalid' in target ? '[data-file-error]' : 'button[aria-label^="Remove"]'
   holder?.querySelector<HTMLElement>(control)?.focus()
+}
+
+/** True when the focus is nowhere (or on the card being replaced), so moving it takes nothing. */
+function focusIsFree(cardId: string) {
+  const active = document.activeElement
+  return (
+    !active ||
+    active === document.body ||
+    active.matches('input[data-replace]') || // the picker itself
+    active.closest('[data-file-id]')?.getAttribute('data-file-id') === cardId
+  )
 }
 
 /** The order the lists appear on screen: the plan first, then the photos. */
@@ -123,6 +139,8 @@ export function Uploader({
   const picker = useRef<HTMLInputElement>(null)
   const replacing = useRef<UploaderItem | null>(null)
   // Why the file chosen for an invalid card was refused; shown on that card until the next try.
+  // Cards whose replace is running: their Replace and Remove wait for it.
+  const [replacingIds, setReplacing] = useState<string[]>([])
   const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
   // Kept here, not in the form: a reload of the files must not lose what was typed.
   const [details, setDetails] = useState<Details>({
@@ -153,6 +171,7 @@ export function Uploader({
     const target = focusNext.current
     if (!target || !root.current) return
     focusNext.current = null
+    if ('from' in target && target.from && !focusIsFree(target.from)) return
     focusTarget(root.current, target)
   }, [up.items, up.phase])
 
@@ -191,25 +210,30 @@ export function Uploader({
     replacing.current = null
     event.target.value = '' // so choosing the same file again fires change
     if (!file || !old) return
-    if (!up.items.some((i) => i.id === old.id)) {
-      return up.announce(`Could not replace ${old.filename}: it is no longer in the list.`)
-    }
     const reason = validateFile(file, old.kind)
     if (reason) {
       const text = rejectionMessage(file, old.kind, reason)
       setRefused({ id: old.id, text })
       return up.announce(text)
     }
-    up.announce(`Replacing ${old.filename} with ${file.name}.`)
-    void up.replace(old.id, file, {
-      // The delete went through: if nothing is added, the focus waits at the dropzone button.
-      onRemoved: () => {
-        focusNext.current = { zone: old.kind }
-      },
-      onAdded: (id) => {
-        focusNext.current = { item: id }
-      },
-    })
+    setReplacing((ids) => [...ids, old.id])
+    void up
+      .replace(old.id, file, {
+        // The delete went through: if nothing is added, the focus waits at the dropzone button.
+        onRemoved: () => {
+          focusNext.current = { zone: old.kind, from: old.id }
+        },
+        onAdded: (id) => {
+          focusNext.current = { item: id, from: old.id }
+        },
+      })
+      .then((outcome) => {
+        if (outcome === 'busy') up.announce(`${old.filename} is already being replaced.`)
+        if (outcome === 'gone') {
+          up.announce(`Could not replace ${old.filename}: it is no longer in the list.`)
+        }
+      })
+      .finally(() => setReplacing((ids) => ids.filter((id) => id !== old.id)))
   }
 
   /** The server refused some files on submit: mark them and move focus to the first on screen. */
@@ -344,7 +368,10 @@ export function Uploader({
                               {...(item.thumbUrl && { preview: item.thumbUrl })}
                               onPreviewError={up.onThumbError}
                               onRemove={() => remove(item)}
-                              {...(sending && { locked: sending })}
+                              {...((replacingIds.includes(item.id) && {
+                                locked: 'Replacing this file…',
+                              }) ||
+                                (sending && { locked: sending }))}
                               {...cardState(
                                 item,
                                 () => void up.retry(item.id),
