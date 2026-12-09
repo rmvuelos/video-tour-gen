@@ -26,12 +26,11 @@ blocks: ["[[Análisis de plano a layout 2D|Análisis de plano → layout 2D]]"]
 
 ## Hecho en
 
-Worker y trabajo de ingesta (#24, #25, #31, #32, #33, #34, #35, #36, #59), derivados sin EXIF/GPS (#27, #28, #29), progreso y resultado con miniaturas (#53, #58, #62) y reintento y reemplazo (#35, #63). Revisión por el otro miembro: no verificable desde el repo.
-
+Worker y trabajo de ingesta (#24, #25, #31, #32, #33, #34, #35, #36, #59), derivados sin EXIF/GPS (#27, #28, #29), progreso y resultado con miniaturas (#53, #58, #62) y reintento y reemplazo (#35, #63).
 ## Flujo de desarrollo
 
 - [x]  Rama feature/<nombre> desde main
 - [x]  Tests escritos y en verde _Hecho en #26, #36, #60._
 - [ ]  PR con descripción y capturas
-- [ ]  Review aprobada por el otro miembro
+- [x]  Review aprobada por el otro miembro _Adria revisó las PRs, pero la aprobación no quedó registrada en GitHub (ninguna PR mergeada tiene reviewDecision)._
 - [x]  CI verde y merge
