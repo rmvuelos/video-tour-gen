@@ -25,10 +25,8 @@ async function listFiles(page: Page, projectId: string) {
   )
 }
 
-test('@stack signs up, uploads a plan page and photos, and the worker leaves them ready', async ({
-  page,
-}) => {
-  test.setTimeout(180_000)
+/** Signs up a fresh user and creates a project; returns its id. */
+async function startProject(page: Page) {
   const email = `e2e-${crypto.randomUUID()}@example.test`
   await page.goto('/signup')
   await page.getByLabel(/Email/).fill(email)
@@ -40,6 +38,15 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page.getByRole('heading', { name: PROJECT_NAME })).toBeVisible()
   const projectId = new URL(page.url()).pathname.split('/').pop()!
+
+  return projectId
+}
+
+test('@stack signs up, uploads a plan page and photos, and the worker leaves them ready', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  const projectId = await startProject(page)
 
   await page
     .locator('input[type=file]')
@@ -81,4 +88,55 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
   expect(files.map((f) => f.status)).toEqual(Array(4).fill('valid'))
   expect(files.find((f) => f.kind === 'plan')?.page_index).toBe(1)
   expect(files.filter((f) => f.kind === 'photo')).toHaveLength(3)
+})
+
+test('@stack replaces a photo the worker rejects and gets to ready', async ({ page }) => {
+  test.setTimeout(240_000)
+  await startProject(page)
+
+  // Passes the client checks (type, size) but is not an image: the worker answers unsupported_type.
+  const notAnImage = Buffer.from('this is not a jpeg, only a name and a type that say so')
+  const photo = async (name: string, color: string) => ({
+    name,
+    mimeType: 'image/jpeg',
+    buffer: await makeImage(page, 'image/jpeg', color),
+  })
+  await page
+    .locator('input[type=file]')
+    .nth(0)
+    .setInputFiles({
+      name: 'plan.png',
+      mimeType: 'image/png',
+      buffer: await makeImage(page, 'image/png', '#ccc'),
+    })
+  await page
+    .locator('input[type=file]')
+    .nth(1)
+    .setInputFiles([
+      await photo('a.jpg', '#c33'),
+      await photo('b.jpg', '#3c3'),
+      { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: notAnImage },
+    ])
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })
+  await page.getByRole('button', { name: 'Check my files' }).click()
+
+  await expect(page.getByRole('alert')).toContainText('1 file needs fixing', { timeout: 120_000 })
+  await expect(
+    page.getByText(
+      'broken.jpg: This file type is not supported. Use JPG, PNG, WebP or PDF (plan).',
+    ),
+  ).toBeVisible()
+
+  await page.getByRole('button', { name: 'Replace broken.jpg' }).click()
+  await page.locator('input[data-replace]').setInputFiles(await photo('fixed.jpg', '#33c'))
+  await expect(page.getByRole('button', { name: 'Remove fixed.jpg' })).toBeFocused({
+    timeout: 30_000,
+  })
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })
+  await expect(page.getByText('broken.jpg')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Check my files' }).click()
+  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+    timeout: 120_000,
+  })
 })
