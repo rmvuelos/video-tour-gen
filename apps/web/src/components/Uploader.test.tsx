@@ -371,7 +371,7 @@ describe('Uploader details and submit', () => {
     ).toBeVisible()
     expect(within(list).getByText(/does not match the chosen one/)).toBeVisible()
     expect(screen.getByText('2 files need fixing')).toBeInTheDocument()
-    // One announcement only: the alert, not the live region too.
+    // The count is a quiet banner: the live region does not repeat it.
     expect(status()).not.toHaveTextContent('need fixing')
     // Focus lands on the error text of the first card, never on Remove (Enter would delete).
     await waitFor(() => {
@@ -871,6 +871,37 @@ describe('Uploader replace', () => {
     expect(picker(container).accept).toBe('application/pdf,image/png,image/jpeg')
     await user.upload(picker(container), new File(['x'], 'new.pdf', { type: 'application/pdf' }))
     expect(await screen.findByRole('radiogroup', { name: 'Plan page' })).toBeInTheDocument()
+  })
+
+  it('does not steal the focus when the user moved on while the replace runs', async () => {
+    let release: () => void = () => undefined
+    api.deleteFile.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    await user.click(screen.getByRole('button', { name: 'Add description' }))
+    await user.click(screen.getByLabelText('Description'))
+    release()
+    await screen.findByRole('listitem', { name: 'good.jpg' })
+    await waitFor(() => expect(api.putUpload).toHaveBeenCalled())
+    expect(screen.getByLabelText('Description')).toHaveFocus()
+  })
+
+  it('locks Replace and Remove of a card while its replace runs', async () => {
+    let release: () => void = () => undefined
+    api.deleteFile.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    for (const name of ['Replace bad.jpg', 'Remove bad.jpg']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription(/Replacing/)
+    }
+    await user.click(screen.getByRole('button', { name: 'Remove bad.jpg' }))
+    expect(api.deleteFile).toHaveBeenCalledTimes(1)
+    release()
+    await screen.findByRole('listitem', { name: 'good.jpg' })
   })
 
   it('locks Remove while the files are being sent', async () => {

@@ -436,6 +436,50 @@ describe('useUploader replace', () => {
     await waitFor(() => expect(api.registerFiles).toHaveBeenCalledTimes(1))
   })
 
+  it('does not register when the delete is aborted by leaving the project', async () => {
+    api.deleteFile.mockImplementationOnce(
+      (_p: string, _id: string, signal: AbortSignal) =>
+        new Promise<void>((_, reject) =>
+          signal.addEventListener('abort', () => reject(abortError())),
+        ),
+    )
+    const { result, unmount } = await setup([bad])
+    let outcome: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      outcome = result.current.replace('bad', photo('new.jpg'))
+    })
+    unmount()
+    expect(await outcome).toBe('failed')
+    expect(api.registerFiles).not.toHaveBeenCalled()
+  })
+
+  it('frees the new row and uploads nothing when unmounted during the registration', async () => {
+    const release = holdNextRegister()
+    const { result, unmount } = await setup([bad])
+    let outcome: Promise<unknown> = Promise.resolve()
+    await act(async () => {
+      outcome = result.current.replace('bad', photo('new.jpg'))
+    })
+    unmount()
+    await release()
+    expect(await outcome).toBe('failed')
+    expect(api.deleteFile).toHaveBeenCalledWith('p1', 'n1')
+    expect(api.putUpload).not.toHaveBeenCalled()
+  })
+
+  it('runs two replaces of different files at once', async () => {
+    const other = serverFile('bad2', { status: 'invalid', error_code: 'corrupt_file' })
+    const { result } = await setup([bad, other])
+    await act(async () => {
+      void result.current.replace('bad', photo('one.jpg'))
+      void result.current.replace('bad2', photo('two.jpg'))
+    })
+    await waitFor(() => expect(puts).toHaveLength(2))
+    await act(async () => puts.forEach((p) => p.resolve()))
+    expect(result.current.items.map((i) => i.filename).sort()).toEqual(['one.jpg', 'two.jpg'])
+    expect(api.deleteFile).toHaveBeenCalledTimes(2)
+  })
+
   it('says the file is gone when it no longer exists', async () => {
     const { result } = await setup([])
     let outcome: unknown
