@@ -7,3 +7,4 @@ services
 supabase
 pnpm-lock.yaml
 CLAUDE.md
+scripts/visual-server/package-lock.json
