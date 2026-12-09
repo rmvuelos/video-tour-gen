@@ -120,16 +120,17 @@ test('@stack replaces a photo the worker rejects and gets to ready', async ({ pa
   await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })
   await page.getByRole('button', { name: 'Check my files' }).click()
 
-  await expect(page.getByRole('alert')).toContainText('1 file needs fixing', { timeout: 120_000 })
+  await expect(page.getByText('1 file needs fixing')).toBeVisible({ timeout: 120_000 })
   await expect(
     page.getByText(
       'broken.jpg: This file type is not supported. Use JPG, PNG, WebP or PDF (plan).',
     ),
   ).toBeVisible()
 
+  const chooser = page.waitForEvent('filechooser')
   await page.getByRole('button', { name: 'Replace broken.jpg' }).click()
-  await page.locator('input[data-replace]').setInputFiles(await photo('fixed.jpg', '#33c'))
-  await expect(page.getByRole('button', { name: 'Remove fixed.jpg' })).toBeFocused({
+  await (await chooser).setFiles(await photo('fixed.jpg', '#33c'))
+  await expect(page.getByRole('listitem', { name: 'fixed.jpg' })).toBeFocused({
     timeout: 30_000,
   })
   await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })

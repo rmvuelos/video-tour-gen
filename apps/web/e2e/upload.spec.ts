@@ -44,6 +44,8 @@ type Options = {
   outcome?: 'ready' | 'needs_fix'
   /** Where the signed URLs point; the default is a path on the mocked Supabase origin. */
   uploadBase?: string
+  /** The delete of a file answers 500, so a replace cannot go through. */
+  deleteFails?: boolean
   /** The worker never beats: jobs/latest says `running` and `stale` until the ingest is retried. */
   stuck?: boolean
   /** The project name (the upload screen shows it in the overview card). */
@@ -53,7 +55,13 @@ type Options = {
 /** A tiny stateful backend: the files registered, the project status and the ingest job. */
 async function mockBackend(
   page: Page,
-  { outcome = 'ready', uploadBase, name = 'Arles bedroom', stuck = false }: Options = {},
+  {
+    outcome = 'ready',
+    uploadBase,
+    name = 'Arles bedroom',
+    stuck = false,
+    deleteFails = false,
+  }: Options = {},
 ) {
   await page.addInitScript(
     ([key, session]) => localStorage.setItem(key as string, JSON.stringify(session)),
@@ -122,6 +130,7 @@ async function mockBackend(
       return json(202, { id: 'j2', project_id: 'p1', status: 'queued', created_at: '' })
     }
     if (method === 'DELETE' && pathname.startsWith('/projects/p1/files/')) {
+      if (deleteFails) return json(500, { error: { code: 'internal_error', message: 'x' } })
       const at = rows.findIndex((r) => pathname.endsWith(`/${r.id}`))
       if (at >= 0) rows.splice(at, 1)
       return json(204)
@@ -185,6 +194,13 @@ async function addAll(page: Page) {
   await planInput(page).setInputFiles(file('plan.png'))
   await photoInput(page).setInputFiles(['a', 'b', 'c'].map((n) => file(`${n}.png`)))
   await expect(page.getByText(/Uploaded$/)).toHaveCount(4)
+}
+
+/** Presses Replace and answers the file picker the way a user would. */
+async function replaceWith(page: Page, chosen: ReturnType<typeof file>) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: /^Replace / }).click()
+  await (await chooser).setFiles(chosen)
 }
 
 const send = (page: Page) => page.getByRole('button', { name: 'Check my files' })
@@ -379,7 +395,7 @@ test('returns to the uploader with the invalid file marked after the ingest', as
   await page.goto('/projects/p1')
   await addAll(page)
   await send(page).click()
-  await expect(page.getByRole('alert')).toContainText('1 file needs fixing', { timeout: 15_000 })
+  await expect(page.getByText('1 file needs fixing')).toBeVisible({ timeout: 15_000 })
   await expect(
     page.getByText('The file is damaged or unreadable. Choose another one.'),
   ).toBeVisible()
@@ -393,11 +409,10 @@ test('replaces the invalid photo from its card and sends again', async ({ page }
   await page.goto('/projects/p1')
   await addAll(page)
   await send(page).click()
-  await expect(page.getByRole('alert')).toContainText('1 file needs fixing', { timeout: 15_000 })
+  await expect(page.getByText('1 file needs fixing')).toBeVisible({ timeout: 15_000 })
   if (shotsDir) await page.screenshot({ path: `${shotsDir}/replace.png` })
-  await page.getByRole('button', { name: /^Replace / }).click()
-  await page.locator('input[data-replace]').setInputFiles(file('fixed.png'))
-  await expect(page.getByRole('button', { name: 'Remove fixed.png' })).toBeFocused()
+  await replaceWith(page, file('fixed.png'))
+  await expect(page.getByRole('listitem', { name: 'fixed.png' })).toBeFocused()
   await expect(
     page.getByText('The file is damaged or unreadable. Choose another one.'),
   ).toHaveCount(0)
@@ -407,6 +422,21 @@ test('replaces the invalid photo from its card and sends again', async ({ page }
     timeout: 15_000,
   })
   expect(seen.submits).toBe(2)
+})
+
+test('keeps the invalid photo and says so when its delete fails', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  const { seen } = await mockBackend(page, { outcome: 'needs_fix', deleteFails: true })
+  await page.goto('/projects/p1')
+  await addAll(page)
+  await send(page).click()
+  await expect(page.getByText('1 file needs fixing')).toBeVisible({ timeout: 15_000 })
+  const registers = seen.registers
+  await replaceWith(page, file('fixed.png'))
+  await expect(page.getByRole('alert')).toContainText('Something went wrong. Try again.')
+  await expect(page.getByRole('button', { name: /^Replace / })).toBeVisible()
+  await expect(page.getByText('fixed.png')).toHaveCount(0)
+  expect(seen.registers).toBe(registers)
 })
 
 test('shows a stuck job with Try again, and follows the new job after it', async ({ page }) => {
