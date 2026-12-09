@@ -57,6 +57,16 @@ describe('Dropzone', () => {
     expect(click).toHaveBeenCalled()
   })
 
+  it('rejects through the validator with one message, not two', async () => {
+    const { input, onFilesAccepted, onFilesRejected } = setup({
+      validate: () => ({ code: 'file-invalid-type', message: 'no' }),
+    })
+    await userEvent.setup().upload(input, jpg('x.jpg'))
+    await waitFor(() => expect(onFilesRejected).toHaveBeenCalled())
+    expect(onFilesAccepted).not.toHaveBeenCalled()
+    expect(screen.getAllByText(/x\.jpg is not a supported file type/)).toHaveLength(1)
+  })
+
   it('reports accepted files', async () => {
     const { input, onFilesAccepted, onFilesRejected } = setup()
     const file = jpg()

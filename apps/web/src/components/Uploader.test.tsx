@@ -370,8 +370,8 @@ describe('Uploader details and submit', () => {
       within(list).getByText('The upload did not finish. Upload the file again.'),
     ).toBeVisible()
     expect(within(list).getByText(/does not match the chosen one/)).toBeVisible()
-    expect(screen.getByRole('alert')).toHaveTextContent('2 files need fixing')
-    // One announcement only: the alert, not the live region too.
+    expect(screen.getByText('2 files need fixing')).toBeInTheDocument()
+    // The count is a quiet banner: the live region does not repeat it.
     expect(status()).not.toHaveTextContent('need fixing')
     // Focus lands on the error text of the first card, never on Remove (Enter would delete).
     await waitFor(() => {
@@ -461,7 +461,8 @@ describe('Uploader details and submit', () => {
         onNotEditable={vi.fn()}
       />,
     )
-    expect(await screen.findByRole('alert')).toHaveTextContent('1 file needs fixing')
+    expect(await screen.findByText('1 file needs fixing')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('The file is damaged or unreadable. Choose another one.')).toBeVisible()
     // The first invalid card takes the focus on its message, not on Remove.
     await waitFor(() => {
@@ -697,5 +698,220 @@ describe('Uploader PDF plan page', () => {
     await userEvent.click(sendButton())
     await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
     expect(sentIndex()).toBe(2)
+  })
+})
+
+describe('Uploader replace', () => {
+  const picker = (c: HTMLElement) => c.querySelector<HTMLInputElement>('input[data-replace]')!
+  const bad = serverFile('bad', { status: 'invalid', error_code: 'corrupt_file' })
+  const card = (id: string) =>
+    document.querySelector<HTMLElement>(`[data-file-id="${id}"]`) as HTMLElement
+  const status = () => screen.getByRole('status', { name: 'Upload status' })
+  async function setupInvalid(files: object[] = [bad, serverFile('p2'), serverFile('p3')]) {
+    api.listFiles.mockResolvedValue({ files })
+    const view = render(
+      <Uploader
+        projectId="p1"
+        projectName="Arles bedroom"
+        onSubmitted={vi.fn()}
+        onNotEditable={vi.fn()}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Photos' })
+    return { ...view, user: userEvent.setup({ applyAccept: false }) }
+  }
+  const replaceButton = (name = 'bad.jpg') =>
+    screen.getByRole('button', { name: `Replace ${name}` })
+
+  it('offers Replace only on invalid files, named after the file', async () => {
+    await setupInvalid()
+    expect(replaceButton()).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /^Replace / })).toHaveLength(1)
+  })
+
+  it('opens a picker for the same type of file', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    expect(picker(container).accept).toBe('image/jpeg,image/png,image/webp')
+  })
+
+  it('removes the invalid file, adds the new one and focuses its card, not Remove', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    await waitFor(() => expect(api.deleteFile).toHaveBeenCalledWith('p1', 'bad', expect.anything()))
+    expect(api.registerFiles).toHaveBeenCalledWith(
+      'p1',
+      [expect.objectContaining({ kind: 'photo', filename: 'good.jpg' })],
+      expect.anything(),
+    )
+    const added = await screen.findByRole('listitem', { name: 'good.jpg' })
+    await waitFor(() => expect(added).toHaveFocus())
+    expect(screen.queryByText('bad.jpg')).not.toBeInTheDocument()
+    expect(status()).toHaveTextContent('1 photo uploaded')
+  })
+
+  it('does not count twice against the photo slots', async () => {
+    const full = [bad, ...Array.from({ length: 9 }, (_, i) => serverFile(`q${i}`))]
+    const { container, user } = await setupInvalid(full)
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    await screen.findByRole('button', { name: 'Remove good.jpg' })
+    expect(screen.getAllByRole('button', { name: /^Remove / })).toHaveLength(10)
+  })
+
+  it('does not register before a slow delete ends, with ten photos', async () => {
+    const full = [bad, ...Array.from({ length: 9 }, (_, i) => serverFile(`q${i}`))]
+    let release: () => void = () => undefined
+    api.deleteFile.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    const { container, user } = await setupInvalid(full)
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    release()
+    await screen.findByRole('button', { name: 'Remove good.jpg' })
+    expect(api.registerFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('changes nothing when the picker is cancelled, and ignores a late file', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    fireEvent(picker(container), new Event('cancel'))
+    await user.upload(picker(container), jpg('late.jpg'))
+    expect(api.deleteFile).not.toHaveBeenCalled()
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Remove bad.jpg' })).toBeInTheDocument()
+  })
+
+  it('shows why a wrong type was refused on the card itself, and announces it', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), new File(['x'], 'doc.pdf', { type: 'application/pdf' }))
+    const message = 'doc.pdf is not a supported file type. Use JPG, PNG or WebP.'
+    expect(status()).toHaveTextContent(message)
+    const text = within(card('bad')).getByText(new RegExp(message))
+    expect(text.closest('[data-file-error]')).not.toBeNull()
+    expect(replaceButton()).toHaveAccessibleDescription(new RegExp(message))
+    expect(api.deleteFile).not.toHaveBeenCalled()
+    // The next Replace clears it.
+    await user.click(replaceButton())
+    expect(within(card('bad')).queryByText(new RegExp(message))).not.toBeInTheDocument()
+  })
+
+  it('refuses a file over the size limit with the size message', async () => {
+    const { container, user } = await setupInvalid()
+    const big = jpg('big.jpg')
+    Object.defineProperty(big, 'size', { value: 13 * 1024 * 1024 })
+    await user.click(replaceButton())
+    await user.upload(picker(container), big)
+    expect(within(card('bad')).getByText(/big\.jpg is 13 MB; the maximum is 12 MB/)).toBeVisible()
+    expect(api.deleteFile).not.toHaveBeenCalled()
+  })
+
+  it('resets the input so the same file can be chosen again', async () => {
+    const { container, user } = await setupInvalid()
+    const pdf = new File(['x'], 'doc.pdf', { type: 'application/pdf' })
+    await user.click(replaceButton())
+    await user.upload(picker(container), pdf)
+    expect(picker(container).files).toHaveLength(0)
+    await user.click(replaceButton())
+    await user.upload(picker(container), pdf)
+    expect(within(card('bad')).getByText(/doc\.pdf is not a supported/)).toBeVisible()
+  })
+
+  it('treats a double click on Replace as one replacement', async () => {
+    const { container, user } = await setupInvalid()
+    await user.dblClick(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    await screen.findByRole('button', { name: 'Remove good.jpg' })
+    expect(api.deleteFile).toHaveBeenCalledTimes(1)
+    expect(api.registerFiles).toHaveBeenCalledTimes(1)
+  })
+
+  it('says it could not replace a file that is gone when the choice arrives', async () => {
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.click(screen.getByRole('button', { name: 'Remove bad.jpg' }))
+    await user.upload(picker(container), jpg('good.jpg'))
+    expect(status()).toHaveTextContent('Could not replace bad.jpg')
+    expect(api.registerFiles).not.toHaveBeenCalled()
+  })
+
+  it('keeps the old card and shows an error when the delete fails', async () => {
+    api.deleteFile.mockRejectedValue(new ApiRequestError(500, 'internal_error', 'x'))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Try again.')
+    expect(status()).toHaveTextContent('Could not replace bad.jpg.')
+    expect(screen.getByRole('button', { name: 'Remove bad.jpg' })).toBeInTheDocument()
+    expect(api.registerFiles).not.toHaveBeenCalled()
+  })
+
+  it('sends the focus to the dropzone button when the registration fails', async () => {
+    api.registerFiles.mockRejectedValue(new ApiRequestError(500, 'internal_error', 'x'))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose photos' })).toHaveFocus())
+    expect(status()).toHaveTextContent('Could not replace bad.jpg.')
+  })
+
+  it('shows the page picker again when a PDF plan is replaced', async () => {
+    const plan = serverFile('pl', {
+      kind: 'plan',
+      filename: 'plan.pdf',
+      mime: 'application/pdf',
+      status: 'invalid',
+      error_code: 'corrupt_file',
+    })
+    const { container, user } = await setupInvalid([plan, ...photos(3)])
+    await user.click(screen.getByRole('button', { name: 'Replace plan.pdf' }))
+    expect(picker(container).accept).toBe('application/pdf,image/png,image/jpeg')
+    await user.upload(picker(container), new File(['x'], 'new.pdf', { type: 'application/pdf' }))
+    expect(await screen.findByRole('radiogroup', { name: 'Plan page' })).toBeInTheDocument()
+  })
+
+  it('does not steal the focus when the user moved on while the replace runs', async () => {
+    let release: () => void = () => undefined
+    api.deleteFile.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    await user.click(screen.getByRole('button', { name: 'Add description' }))
+    await user.click(screen.getByLabelText('Description'))
+    release()
+    await screen.findByRole('listitem', { name: 'good.jpg' })
+    await waitFor(() => expect(api.putUpload).toHaveBeenCalled())
+    expect(screen.getByLabelText('Description')).toHaveFocus()
+  })
+
+  it('locks Replace and Remove of a card while its replace runs', async () => {
+    let release: () => void = () => undefined
+    api.deleteFile.mockImplementationOnce(() => new Promise<void>((r) => (release = r)))
+    const { container, user } = await setupInvalid()
+    await user.click(replaceButton())
+    await user.upload(picker(container), jpg('good.jpg'))
+    for (const name of ['Replace bad.jpg', 'Remove bad.jpg']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      expect(button).toHaveAccessibleDescription(/Replacing/)
+    }
+    await user.click(screen.getByRole('button', { name: 'Remove bad.jpg' }))
+    expect(api.deleteFile).toHaveBeenCalledTimes(1)
+    release()
+    await screen.findByRole('listitem', { name: 'good.jpg' })
+  })
+
+  it('locks Remove while the files are being sent', async () => {
+    api.submitProject.mockReturnValue(new Promise(() => undefined))
+    const { user } = await setupReady()
+    await user.click(sendButton())
+    const remove = screen.getByRole('button', { name: 'Remove p1.jpg' })
+    expect(remove).toHaveAttribute('aria-disabled', 'true')
+    expect(remove).toHaveAccessibleDescription(/Sending your files/)
+    await user.click(remove)
+    expect(api.deleteFile).not.toHaveBeenCalled()
   })
 })

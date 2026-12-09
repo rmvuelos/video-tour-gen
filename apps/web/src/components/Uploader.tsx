@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import type { FileRejection } from 'react-dropzone'
 import limits from '../../../../shared/input-limits.json'
 import gridIcon from '../assets/icons/grid.svg'
@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/format-bytes'
 import { planPageIndex } from '../lib/pdf-pages'
 import {
   fullMessage,
+  validateFile,
   rejectionMessage,
   sourceProgress,
   type FileKind,
@@ -47,6 +48,7 @@ const SECTIONS = {
   },
 } as const
 
+const CODES = { type: 'file-invalid-type', size: 'file-too-large' } as const
 const REASONS: Record<string, RejectionReason> = {
   'file-too-large': 'size',
   'too-many-files': 'count',
@@ -57,15 +59,58 @@ type CardState =
   | { status: 'uploading'; progress: number }
   | { status: 'error'; error: string; action?: { label: string; onClick: () => void } }
 
-function cardState(item: UploaderItem, retry: () => void): CardState {
+function cardState(item: UploaderItem, retry: () => void, note: string): CardState {
   if (item.status === 'uploading')
     return { status: 'uploading', progress: (item.progress ?? 0) * 100 }
   if (item.status === 'failed') {
     return { status: 'error', error: item.error ?? '', action: { label: 'Retry', onClick: retry } }
   }
-  if (item.status === 'invalid') return { status: 'error', error: item.error ?? '' }
+  if (item.status === 'invalid') {
+    return { status: 'error', error: [note, item.error].filter(Boolean).join(' ') }
+  }
   // `pending` is a finished PUT as far as this screen knows; submit verifies the objects.
   return { status: 'uploaded' }
+}
+
+// `from`: the card being replaced; its late focus moves are dropped if the user went elsewhere.
+type FocusTarget =
+  | { file: string }
+  | { item: string; from?: string }
+  | { zone: FileKind; from?: string }
+  | { invalid: string }
+
+/** Moves the focus to a target; never to a destructive control (Enter on Remove would delete). */
+function focusTarget(root: HTMLElement, target: FocusTarget): HTMLElement | null {
+  let element: HTMLElement | null | undefined
+  if ('zone' in target) {
+    const zone = root.querySelector<HTMLElement>(`[data-zone="${target.zone}"]`)
+    const button = zone?.querySelector<HTMLElement>('button')
+    // A full section keeps its button aria-disabled: land on its heading instead.
+    const full =
+      button?.getAttribute('aria-disabled') === 'true' || button?.hasAttribute('disabled')
+    element = full ? zone?.querySelector<HTMLElement>('h2') : button
+  } else {
+    const id = 'file' in target ? target.file : 'item' in target ? target.item : target.invalid
+    const holder = [...root.querySelectorAll<HTMLElement>('[data-file-id]')].find(
+      (el) => el.dataset.fileId === id,
+    )
+    const control = 'invalid' in target ? '[data-file-error]' : 'button[aria-label^="Remove"]'
+    element = 'item' in target ? holder : holder?.querySelector<HTMLElement>(control)
+  }
+  element?.focus()
+  return element ?? null
+}
+
+/** True when the focus is nowhere (or on the card being replaced), so moving it takes nothing. */
+function focusIsFree(cardId: string, ours: Element | null) {
+  const active = document.activeElement
+  return (
+    !active ||
+    active === document.body ||
+    active === ours || // where this same replace put it a moment ago
+    active.matches('input[data-replace]') || // the picker itself
+    active.closest('[data-file-id]')?.getAttribute('data-file-id') === cardId
+  )
 }
 
 /** The order the lists appear on screen: the plan first, then the photos. */
@@ -92,8 +137,16 @@ export function Uploader({
   const up = useUploader(projectId)
   const root = useRef<HTMLDivElement>(null)
   // What to focus once a removed card is gone: a file id, or a kind for its dropzone button.
-  const focusNext = useRef<{ file: string } | { zone: FileKind } | { invalid: string } | null>(null)
+  const focusNext = useRef<FocusTarget | null>(null)
+  // Where a running replace parked the focus (the dropzone button) until the new card exists.
+  const parked = useRef<Element | null>(null)
   const seeded = useRef(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const replacing = useRef<UploaderItem | null>(null)
+  // Why the file chosen for an invalid card was refused; shown on that card until the next try.
+  // Cards whose replace is running: their Replace and Remove wait for it.
+  const [replacingIds, setReplacing] = useState<string[]>([])
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
   // Kept here, not in the form: a reload of the files must not lose what was typed.
   const [details, setDetails] = useState<Details>({
     area: initial?.area_m2 == null ? '' : String(initial.area_m2),
@@ -123,26 +176,70 @@ export function Uploader({
     const target = focusNext.current
     if (!target || !root.current) return
     focusNext.current = null
-    const id = 'file' in target ? target.file : 'invalid' in target ? target.invalid : null
-    const selector = id ? '[data-file-id]' : `[data-zone="${'zone' in target ? target.zone : ''}"]`
-    const holder = [...root.current.querySelectorAll<HTMLElement>(selector)].find(
-      (el) => !id || el.dataset.fileId === id,
-    )
-    // The error text, not Remove, for invalid files: Enter on Remove would delete the file.
-    const control = !id
-      ? 'button'
-      : 'invalid' in target
-        ? '[data-file-error]'
-        : 'button[aria-label^="Remove"]'
-    holder?.querySelector<HTMLElement>(control)?.focus()
+    if ('from' in target && target.from && !focusIsFree(target.from, parked.current)) return
+    const moved = focusTarget(root.current, target)
+    parked.current = 'from' in target ? moved : null
   }, [up.items, up.phase])
+
+  // A cancelled picker fires `cancel`, not `change`: forget which card it was opened for.
+  useEffect(() => {
+    const input = picker.current
+    const forget = () => {
+      replacing.current = null
+    }
+    input?.addEventListener('cancel', forget)
+    return () => input?.removeEventListener('cancel', forget)
+  }, [up.phase])
 
   function remove(item: UploaderItem) {
     const list = up.items.filter((i) => i.kind === item.kind)
     const at = list.findIndex((i) => i.id === item.id)
     const near = list[at + 1] ?? list[at - 1]
+    setRefused(null)
     if (!up.remove(item.id)) return
     focusNext.current = near ? { file: near.id } : { zone: item.kind }
+  }
+
+  /** Opens the file picker for the kind of the invalid file; `replaced` takes it from there. */
+  function replace(item: UploaderItem) {
+    const input = picker.current
+    if (!input) return
+    setRefused(null)
+    replacing.current = item
+    input.accept = Object.keys(SECTIONS[item.kind].accept).join(',')
+    input.click()
+  }
+
+  function replaced(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    const old = replacing.current
+    replacing.current = null
+    event.target.value = '' // so choosing the same file again fires change
+    if (!file || !old) return
+    const reason = validateFile(file, old.kind)
+    if (reason) {
+      const text = rejectionMessage(file, old.kind, reason)
+      setRefused({ id: old.id, text })
+      return up.announce(text)
+    }
+    setReplacing((ids) => [...ids, old.id])
+    void up
+      .replace(old.id, file, {
+        // The delete went through: if nothing is added, the focus waits at the dropzone button.
+        onRemoved: () => {
+          focusNext.current = { zone: old.kind, from: old.id }
+        },
+        onAdded: (id) => {
+          focusNext.current = { item: id, from: old.id }
+        },
+      })
+      .then((outcome) => {
+        if (outcome === 'busy') up.announce(`${old.filename} is already being replaced.`)
+        if (outcome === 'gone') {
+          up.announce(`Could not replace ${old.filename}: it is no longer in the list.`)
+        }
+      })
+      .finally(() => setReplacing((ids) => ids.filter((id) => id !== old.id)))
   }
 
   /** The server refused some files on submit: mark them and move focus to the first on screen. */
@@ -167,6 +264,7 @@ export function Uploader({
   const submitError = send.error && <Alert tone="error">{send.error}</Alert>
   const progress = sourceProgress(up.items)
   const invalid = up.items.filter((i) => i.status === 'invalid').length
+  const sending = send.submitting ? 'Sending your files…' : undefined
 
   // One live region for the upload messages, mounted from the start so announcements are heard
   // (the Textarea's character counter is a separate one).
@@ -201,7 +299,7 @@ export function Uploader({
     <div ref={root} className="flex flex-col gap-card-gap">
       {status}
       {invalid > 0 && (
-        <Alert tone="error">
+        <Alert tone="error" quiet>
           {invalid} {invalid === 1 ? 'file needs' : 'files need'} fixing
         </Alert>
       )}
@@ -245,6 +343,10 @@ export function Uploader({
                     maxFiles={slots}
                     disabled={slots === 0}
                     {...(slots === 0 && { disabledReason: fullMessage(kind) })}
+                    validate={(file) => {
+                      const why = validateFile(file, kind)
+                      return why && { code: CODES[why], message: why }
+                    }}
                     onFilesAccepted={(files) => void up.add(kind, files)}
                     rejectionText={({ file, errors }: FileRejection) =>
                       rejectionMessage(file, kind, REASONS[errors[0]?.code ?? ''] ?? 'type', slots)
@@ -255,7 +357,12 @@ export function Uploader({
                       {up.items
                         .filter((i) => i.kind === kind)
                         .map((item) => (
-                          <li key={item.id} data-file-id={item.id}>
+                          <li
+                            key={item.id}
+                            data-file-id={item.id}
+                            tabIndex={-1}
+                            aria-label={item.filename}
+                          >
                             <FileCard
                               file={
                                 item.file ?? {
@@ -267,7 +374,18 @@ export function Uploader({
                               {...(item.thumbUrl && { preview: item.thumbUrl })}
                               onPreviewError={up.onThumbError}
                               onRemove={() => remove(item)}
-                              {...cardState(item, () => void up.retry(item.id))}
+                              {...((replacingIds.includes(item.id) && {
+                                locked: 'Replacing this file…',
+                              }) ||
+                                (sending && { locked: sending }))}
+                              {...cardState(
+                                item,
+                                () => void up.retry(item.id),
+                                refused?.id === item.id ? refused.text : '',
+                              )}
+                              {...(item.status === 'invalid' && {
+                                action: { label: 'Replace', onClick: () => replace(item) },
+                              })}
                             />
                           </li>
                         ))}
@@ -297,6 +415,16 @@ export function Uploader({
           </div>
         </div>
       </SubmitForm>
+      {/* After the dropzone inputs, which stay the first two file inputs of the page. */}
+      <input
+        ref={picker}
+        type="file"
+        data-replace=""
+        aria-hidden="true"
+        tabIndex={-1}
+        className="hidden"
+        onChange={replaced}
+      />
     </div>
   )
 }

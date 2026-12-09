@@ -24,6 +24,8 @@ type Props = {
   /** The thumbnail failed to load (a signed URL may have expired); the icon shows meanwhile. */
   onPreviewError?: () => void
   onRemove: () => void
+  /** Why Remove and the action do nothing right now (e.g. the files are being sent). */
+  locked?: string
   className?: string
 } & State
 
@@ -35,12 +37,14 @@ export function FileCard({
   preview,
   onPreviewError,
   onRemove,
+  locked,
   className = '',
   ...state
 }: Props) {
   const own = useObjectUrl(!preview && f instanceof File && f.type.startsWith('image/') ? f : null)
   const src = preview ?? own
   const messageId = useId()
+  const lockedId = useId()
   const percent =
     state.status === 'uploading' ? Math.round(Math.min(100, Math.max(0, state.progress ?? 0))) : 0
   return (
@@ -59,13 +63,22 @@ export function FileCard({
         <button
           type="button"
           aria-label={`Remove ${f.name}`}
-          aria-describedby={state.status === 'error' ? messageId : undefined}
-          onClick={onRemove}
+          aria-describedby={
+            [state.status === 'error' && messageId, locked && lockedId].filter(Boolean).join(' ') ||
+            undefined
+          }
+          aria-disabled={locked ? true : undefined}
+          onClick={locked ? undefined : onRemove}
           className="cursor-pointer rounded-pill p-2 text-fg"
         >
           <Icon src={x} size="sm" />
         </button>
       </div>
+      {locked && (
+        <span id={lockedId} className="sr-only">
+          {locked}
+        </span>
+      )}
       {state.status === 'uploading' && (
         <ProgressBar label={`Uploading ${f.name}`} value={percent} />
       )}
@@ -73,7 +86,7 @@ export function FileCard({
         <div
           tabIndex={-1}
           data-file-error=""
-          className="flex items-start gap-3 rounded-panel border border-danger bg-surface-subtle p-4 text-body outline-none"
+          className="flex items-start gap-3 rounded-panel border border-danger bg-surface-subtle p-4 text-body"
         >
           <Icon src={alert} className="text-danger" />
           <p id={messageId} className="flex-1">
@@ -83,8 +96,9 @@ export function FileCard({
             <button
               type="button"
               aria-label={`${state.action.label} ${f.name}`}
-              aria-describedby={messageId}
-              onClick={state.action.onClick}
+              aria-describedby={locked ? `${messageId} ${lockedId}` : messageId}
+              aria-disabled={locked ? true : undefined}
+              onClick={locked ? undefined : state.action.onClick}
               className="min-h-6 cursor-pointer px-2 text-label font-medium underline"
             >
               {state.action.label}

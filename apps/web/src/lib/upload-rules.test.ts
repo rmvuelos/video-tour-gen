@@ -4,6 +4,7 @@ import {
   canSubmit,
   errorCodeMessage,
   rejectionMessage,
+  validateFile,
   remainingSlots,
   sourceProgress,
 } from './upload-rules'
@@ -219,5 +220,21 @@ describe('sourceProgress', () => {
   it('counts pending (a finished PUT) and valid files as done', () => {
     const files = [state('plan', 'pending'), ...photos(3, 'valid')]
     expect(sourceProgress(files).met).toBe(2)
+  })
+})
+
+describe('validateFile', () => {
+  const file = (type: string, size = 1) => ({ name: 'x', type, size })
+  it('accepts what the kind allows', () => {
+    expect(validateFile(file('image/webp'), 'photo')).toBeNull()
+    expect(validateFile(file('application/pdf'), 'plan')).toBeNull()
+  })
+  it('refuses a type the kind does not allow', () => {
+    expect(validateFile(file('image/webp'), 'plan')).toBe('type')
+    expect(validateFile(file('application/pdf'), 'photo')).toBe('type')
+  })
+  it('refuses a file over the limit of its kind', () => {
+    expect(validateFile(file('image/jpeg', 12 * 1024 * 1024 + 1), 'photo')).toBe('size')
+    expect(validateFile(file('image/jpeg', 12 * 1024 * 1024), 'photo')).toBeNull()
   })
 })
