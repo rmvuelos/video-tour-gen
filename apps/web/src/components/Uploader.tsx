@@ -7,6 +7,7 @@ import { formatBytes } from '../lib/format-bytes'
 import { planPageIndex } from '../lib/pdf-pages'
 import {
   fullMessage,
+  validateFile,
   rejectionMessage,
   sourceProgress,
   type FileKind,
@@ -47,6 +48,7 @@ const SECTIONS = {
   },
 } as const
 
+const CODES = { type: 'file-invalid-type', size: 'file-too-large' } as const
 const REASONS: Record<string, RejectionReason> = {
   'file-too-large': 'size',
   'too-many-files': 'count',
@@ -162,12 +164,7 @@ export function Uploader({
     replacing.current = null
     event.target.value = '' // so choosing the same file again fires change
     if (!file || !old) return
-    const rules = SECTIONS[old.kind]
-    const reason = !Object.hasOwn(rules.accept, file.type)
-      ? 'type'
-      : file.size > rules.maxSize
-        ? 'size'
-        : null
+    const reason = validateFile(file, old.kind)
     if (reason) return up.announce(rejectionMessage(file, old.kind, reason))
     // shortcut: remove then add, as the user would; if the delete fails the old card comes back.
     if (!up.remove(old.id)) return
@@ -277,6 +274,10 @@ export function Uploader({
                     maxFiles={slots}
                     disabled={slots === 0}
                     {...(slots === 0 && { disabledReason: fullMessage(kind) })}
+                    validate={(file) => {
+                      const why = validateFile(file, kind)
+                      return why && { code: CODES[why], message: why }
+                    }}
                     onFilesAccepted={(files) => void up.add(kind, files)}
                     rejectionText={({ file, errors }: FileRejection) =>
                       rejectionMessage(file, kind, REASONS[errors[0]?.code ?? ''] ?? 'type', slots)

@@ -52,6 +52,17 @@ export function rejectionMessage(
   return `${file.name} is not a supported file type. Use ${formats}.`
 }
 
+/** Type and size of one file against the limits of its kind; null when it is fine. */
+export function validateFile(
+  file: { size: number; type: string },
+  kind: FileKind,
+): Exclude<RejectionReason, 'count'> | null {
+  const mimes: readonly string[] =
+    kind === 'plan' ? limits.floorPlan.mimeTypes : limits.photos.mimeTypes
+  if (!mimes.includes(file.type)) return 'type'
+  return file.size > RULES[kind].bytes ? 'size' : null
+}
+
 /** How many more files of this kind fit, counting those already in the project. */
 export const remainingSlots = (kind: FileKind, existingCount: number) =>
   Math.max(0, RULES[kind].max - existingCount)

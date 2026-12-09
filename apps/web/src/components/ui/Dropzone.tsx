@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps } from 'react'
-import { useDropzone, type Accept, type FileRejection } from 'react-dropzone'
+import { useDropzone, type Accept, type FileError, type FileRejection } from 'react-dropzone'
 import { formatBytes } from '../../lib/format-bytes'
 import { Button } from './Button'
 import { Card } from './Card'
@@ -19,6 +19,8 @@ type Props = Omit<ComponentProps<'div'>, 'title' | 'children' | 'role'> & {
   disabled?: boolean
   /** Visible text for why it is disabled; the button is described by it. */
   disabledReason?: string
+  /** The same check other entry points use; runs after the type and size of `accept`. */
+  validate?: (file: File) => FileError | null
   onFilesAccepted: (files: File[]) => void
   onFilesRejected?: (rejections: FileRejection[]) => void
   /** Replaces the built-in text for one rejected file (e.g. to mention HEIC). */
@@ -61,6 +63,7 @@ export function Dropzone(props: Props) {
     maxFiles,
     disabled,
     disabledReason,
+    validate,
     onFilesAccepted,
     onFilesRejected,
     rejectionText,
@@ -74,6 +77,7 @@ export function Dropzone(props: Props) {
     accept,
     maxSize,
     maxFiles,
+    ...(validate && { validator: validate }),
     disabled: disabled ?? false,
     noClick: true,
     noKeyboard: true,
