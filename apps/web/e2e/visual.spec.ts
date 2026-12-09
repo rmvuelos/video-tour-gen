@@ -157,6 +157,7 @@ async function mockBackend(page: Page, { status = 'draft', rows = [], checked = 
         status: 'running',
         error_code: null,
         attempts: 1,
+        stale: false,
         files: rows.map((r, i) => ({
           id: r.id,
           kind: r.kind,
