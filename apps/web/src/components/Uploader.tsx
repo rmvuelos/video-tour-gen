@@ -59,15 +59,39 @@ type CardState =
   | { status: 'uploading'; progress: number }
   | { status: 'error'; error: string; action?: { label: string; onClick: () => void } }
 
-function cardState(item: UploaderItem, retry: () => void): CardState {
+function cardState(item: UploaderItem, retry: () => void, note: string): CardState {
   if (item.status === 'uploading')
     return { status: 'uploading', progress: (item.progress ?? 0) * 100 }
   if (item.status === 'failed') {
     return { status: 'error', error: item.error ?? '', action: { label: 'Retry', onClick: retry } }
   }
-  if (item.status === 'invalid') return { status: 'error', error: item.error ?? '' }
+  if (item.status === 'invalid') {
+    return { status: 'error', error: [note, item.error].filter(Boolean).join(' ') }
+  }
   // `pending` is a finished PUT as far as this screen knows; submit verifies the objects.
   return { status: 'uploaded' }
+}
+
+type FocusTarget = { file: string } | { item: string } | { zone: FileKind } | { invalid: string }
+
+/** Moves the focus to a target; never to a destructive control (Enter on Remove would delete). */
+function focusTarget(root: HTMLElement, target: FocusTarget) {
+  if ('zone' in target) {
+    const zone = root.querySelector<HTMLElement>(`[data-zone="${target.zone}"]`)
+    const button = zone?.querySelector<HTMLElement>('button')
+    // A full section keeps its button aria-disabled: land on its heading instead.
+    const full =
+      button?.getAttribute('aria-disabled') === 'true' || button?.hasAttribute('disabled')
+    ;(full ? zone?.querySelector<HTMLElement>('h2') : button)?.focus()
+    return
+  }
+  const id = 'file' in target ? target.file : 'item' in target ? target.item : target.invalid
+  const holder = [...root.querySelectorAll<HTMLElement>('[data-file-id]')].find(
+    (el) => el.dataset.fileId === id,
+  )
+  if ('item' in target) return holder?.focus()
+  const control = 'invalid' in target ? '[data-file-error]' : 'button[aria-label^="Remove"]'
+  holder?.querySelector<HTMLElement>(control)?.focus()
 }
 
 /** The order the lists appear on screen: the plan first, then the photos. */
@@ -94,10 +118,12 @@ export function Uploader({
   const up = useUploader(projectId)
   const root = useRef<HTMLDivElement>(null)
   // What to focus once a removed card is gone: a file id, or a kind for its dropzone button.
-  const focusNext = useRef<{ file: string } | { zone: FileKind } | { invalid: string } | null>(null)
+  const focusNext = useRef<FocusTarget | null>(null)
   const seeded = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const replacing = useRef<UploaderItem | null>(null)
+  // Why the file chosen for an invalid card was refused; shown on that card until the next try.
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
   // Kept here, not in the form: a reload of the files must not lose what was typed.
   const [details, setDetails] = useState<Details>({
     area: initial?.area_m2 == null ? '' : String(initial.area_m2),
@@ -127,24 +153,24 @@ export function Uploader({
     const target = focusNext.current
     if (!target || !root.current) return
     focusNext.current = null
-    const id = 'file' in target ? target.file : 'invalid' in target ? target.invalid : null
-    const selector = id ? '[data-file-id]' : `[data-zone="${'zone' in target ? target.zone : ''}"]`
-    const holder = [...root.current.querySelectorAll<HTMLElement>(selector)].find(
-      (el) => !id || el.dataset.fileId === id,
-    )
-    // The error text, not Remove, for invalid files: Enter on Remove would delete the file.
-    const control = !id
-      ? 'button'
-      : 'invalid' in target
-        ? '[data-file-error]'
-        : 'button[aria-label^="Remove"]'
-    holder?.querySelector<HTMLElement>(control)?.focus()
+    focusTarget(root.current, target)
   }, [up.items, up.phase])
+
+  // A cancelled picker fires `cancel`, not `change`: forget which card it was opened for.
+  useEffect(() => {
+    const input = picker.current
+    const forget = () => {
+      replacing.current = null
+    }
+    input?.addEventListener('cancel', forget)
+    return () => input?.removeEventListener('cancel', forget)
+  }, [up.phase])
 
   function remove(item: UploaderItem) {
     const list = up.items.filter((i) => i.kind === item.kind)
     const at = list.findIndex((i) => i.id === item.id)
     const near = list[at + 1] ?? list[at - 1]
+    setRefused(null)
     if (!up.remove(item.id)) return
     focusNext.current = near ? { file: near.id } : { zone: item.kind }
   }
@@ -153,6 +179,7 @@ export function Uploader({
   function replace(item: UploaderItem) {
     const input = picker.current
     if (!input) return
+    setRefused(null)
     replacing.current = item
     input.accept = Object.keys(SECTIONS[item.kind].accept).join(',')
     input.click()
@@ -164,12 +191,23 @@ export function Uploader({
     replacing.current = null
     event.target.value = '' // so choosing the same file again fires change
     if (!file || !old) return
+    if (!up.items.some((i) => i.id === old.id)) {
+      return up.announce(`Could not replace ${old.filename}: it is no longer in the list.`)
+    }
     const reason = validateFile(file, old.kind)
-    if (reason) return up.announce(rejectionMessage(file, old.kind, reason))
+    if (reason) {
+      const text = rejectionMessage(file, old.kind, reason)
+      setRefused({ id: old.id, text })
+      return up.announce(text)
+    }
     up.announce(`Replacing ${old.filename} with ${file.name}.`)
     void up.replace(old.id, file, {
+      // The delete went through: if nothing is added, the focus waits at the dropzone button.
+      onRemoved: () => {
+        focusNext.current = { zone: old.kind }
+      },
       onAdded: (id) => {
-        focusNext.current = { file: id }
+        focusNext.current = { item: id }
       },
     })
   }
@@ -196,6 +234,7 @@ export function Uploader({
   const submitError = send.error && <Alert tone="error">{send.error}</Alert>
   const progress = sourceProgress(up.items)
   const invalid = up.items.filter((i) => i.status === 'invalid').length
+  const sending = send.submitting ? 'Sending your files…' : undefined
 
   // One live region for the upload messages, mounted from the start so announcements are heard
   // (the Textarea's character counter is a separate one).
@@ -230,7 +269,7 @@ export function Uploader({
     <div ref={root} className="flex flex-col gap-card-gap">
       {status}
       {invalid > 0 && (
-        <Alert tone="error">
+        <Alert tone="error" quiet>
           {invalid} {invalid === 1 ? 'file needs' : 'files need'} fixing
         </Alert>
       )}
@@ -288,7 +327,12 @@ export function Uploader({
                       {up.items
                         .filter((i) => i.kind === kind)
                         .map((item) => (
-                          <li key={item.id} data-file-id={item.id}>
+                          <li
+                            key={item.id}
+                            data-file-id={item.id}
+                            tabIndex={-1}
+                            aria-label={item.filename}
+                          >
                             <FileCard
                               file={
                                 item.file ?? {
@@ -300,7 +344,12 @@ export function Uploader({
                               {...(item.thumbUrl && { preview: item.thumbUrl })}
                               onPreviewError={up.onThumbError}
                               onRemove={() => remove(item)}
-                              {...cardState(item, () => void up.retry(item.id))}
+                              {...(sending && { locked: sending })}
+                              {...cardState(
+                                item,
+                                () => void up.retry(item.id),
+                                refused?.id === item.id ? refused.text : '',
+                              )}
                               {...(item.status === 'invalid' && {
                                 action: { label: 'Replace', onClick: () => replace(item) },
                               })}
