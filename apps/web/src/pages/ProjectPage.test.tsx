@@ -92,8 +92,9 @@ describe('ProjectPage', () => {
   it('says a ready project is ready, with no next step yet', async () => {
     answer('ready')
     renderPage()
-    expect(await screen.findByRole('heading', { name: 'Your files are ready' })).toHaveFocus()
-    expect(await screen.findByRole('heading', { name: 'Your files are ready' })).toBeInTheDocument()
+    const heading = await screen.findByRole('heading', { name: 'Your files are ready' })
+    // The heading renders before the effect that focuses it runs.
+    await waitFor(() => expect(heading).toHaveFocus())
     expect(screen.queryByRole('link', { name: /preflight/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
   })
