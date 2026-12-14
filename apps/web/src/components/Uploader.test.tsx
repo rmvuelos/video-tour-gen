@@ -571,7 +571,7 @@ describe('Uploader PDF plan page', () => {
     api.submitProject.mockResolvedValue(job)
     const user = await addPlan(pdf())
     await waitFor(() =>
-      expect(screen.queryByText('Reading the PDF pages�')).not.toBeInTheDocument(),
+      expect(screen.queryByText('Reading the PDF pages…')).not.toBeInTheDocument(),
     )
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
     await user.click(sendButton())

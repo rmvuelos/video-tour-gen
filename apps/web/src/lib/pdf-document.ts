@@ -59,7 +59,7 @@ export async function openPdf(file: File): Promise<PdfDoc> {
       const page = await pdf.getPage(index + 1)
       try {
         const natural = page.getViewport({ scale: 1 })
-        // max(�, 1): a degenerate MediaBox of 0 must not divide by zero.
+        // max(…, 1): a degenerate MediaBox of 0 must not divide by zero.
         const scale = box / Math.max(natural.width, natural.height, 1)
         const viewport = page.getViewport({ scale })
         canvas.width = Math.max(1, Math.round(viewport.width))

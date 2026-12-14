@@ -147,7 +147,7 @@ export function PdfPagePicker({
         </p>
         <p id={helpId} className="text-caption text-fg-muted">
           This PDF has {pages} pages. Choose the one with the floor plan; page 1 is used if you
-          don�t choose.
+          don’t choose.
         </p>
       </div>
       <div

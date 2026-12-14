@@ -5,14 +5,17 @@ import { Icon } from './Icon'
 /**
  * Fixed-size thumbnail tile. The image is decoration (the file name always sits next to it);
  * without a URL, or when it fails to load (a signed URL may have expired), the file icon shows.
- * A new URL is tried again.
+ * A new URL is tried again. `contain` shows the whole image: a floor plan cropped to its centre
+ * is unreadable.
  */
 export function Thumb({
   src,
   onError,
+  contain = false,
 }: {
   src?: string | undefined
   onError?: (() => void) | undefined
+  contain?: boolean
 }) {
   const [failed, setFailed] = useState<string>()
   const shown = src && failed !== src ? src : undefined
@@ -24,7 +27,7 @@ export function Thumb({
           alt=""
           loading="lazy"
           decoding="async"
-          className="size-full object-cover"
+          className={`size-full ${contain ? 'object-contain' : 'object-cover'}`}
           onError={() => {
             setFailed(shown)
             onError?.()
