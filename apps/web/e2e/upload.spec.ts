@@ -3,6 +3,13 @@ import type { AddressInfo } from 'node:net'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { makePdf } from './fixtures/make-pdf'
 import { makePng } from './fixtures/make-png'
+import {
+  expectButtonTargets,
+  expectNavFor,
+  expectNoHorizontalScroll,
+  SCHEMES,
+  WIDTHS,
+} from './fixtures/responsive'
 
 // Same approach as projects.spec.ts: the API, Supabase auth and the signed-URL storage PUT are
 // mocked in the browser (the e2e job runs neither), against the production build.
@@ -532,4 +539,73 @@ test('shows no page picker for a one-page PDF', async ({ page }) => {
   await addPdfPlan(page, 1)
   await expect(page.getByText('Reading the PDF pages…')).toHaveCount(0)
   await expect(page.getByRole('radiogroup')).toHaveCount(0)
+})
+
+for (const scheme of SCHEMES) {
+  test.describe(`responsive, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme })
+    for (const width of WIDTHS) {
+      test(`the upload screen fits ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await mockBackend(page, {
+          name: 'A very long project name that has to wrap by words and never overflow the screen',
+        })
+        await page.goto('/projects/p1')
+        await expect(page.getByText('0 of 2 required sources')).toBeVisible()
+        await planInput(page).setInputFiles(
+          file('the-floor-plan-of-the-whole-apartment-final-version-2.png'),
+        )
+        await photoInput(page).setInputFiles(
+          file('living-room-with-the-big-window-facing-south-west.png'),
+        )
+        await expect(page.getByText(/Uploaded$/)).toHaveCount(2)
+        await expectNoHorizontalScroll(page)
+        await expectButtonTargets(page)
+        if (shotsDir)
+          await page.screenshot({ path: `${shotsDir}/responsive/upload-${scheme}-${width}.png` })
+        await expectNavFor(page, width)
+      })
+    }
+  })
+}
+
+for (const width of [1024, 1920]) {
+  test(`keeps the stepper in one row at ${width} px`, async ({ page }) => {
+    await openEmpty(page, width, 900)
+    const steps = page.getByRole('list', { name: 'Progress' })
+    const tops = await steps
+      .getByRole('listitem')
+      .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)))
+    expect(new Set(tops).size).toBe(1)
+    // Nothing of the row is cut: the list is as wide as its content.
+    const { scrollWidth, clientWidth } = await steps.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }))
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+  })
+}
+
+test('fits 320 px with the text at 200%', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mockBackend(page, { name: 'The Arles bedroom' })
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '200%'
+    })
+  })
+  await page.goto('/projects/p1')
+  await expect(page.getByText(/of 2 required sources/)).toBeVisible()
+  await planInput(page).setInputFiles(file('plan.png'))
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(1)
+  await expectNoHorizontalScroll(page)
+  // The last crumb keeps room to be read (it wraps under the others instead of vanishing).
+  const crumb = await box(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).locator('[aria-current]'),
+  )
+  expect(crumb.width).toBeGreaterThan(48)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  const panel = await box(page.getByRole('dialog', { name: 'Main menu' }))
+  expect(panel.x).toBeGreaterThanOrEqual(0)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(320)
 })

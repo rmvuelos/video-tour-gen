@@ -2,7 +2,7 @@
 
 ## Proyecto
 
-Qué es: a partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se recorre en primera persona y se exporta (GLB o web en un ZIP). MVP solo de escritorio.
+Qué es: a partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se recorre en primera persona y se exporta (GLB o web en un ZIP). Web adaptable a cualquier tamaño de pantalla, de móvil a escritorio (D-28); el diseño de 1920 del Figma no cambia.
 
 Stack:
 - Web: React + Vite + TypeScript, Tailwind v4, Zustand, zod, react-dropzone, pdfjs-dist, supabase-js; R3F en partes posteriores.

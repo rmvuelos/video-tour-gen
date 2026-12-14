@@ -155,16 +155,16 @@ function CreateProject() {
 function ProjectRow({ project }: { project: Project }) {
   return (
     <li>
-      <Card className="flex items-center justify-between gap-4 px-card py-5">
+      <Card className="flex flex-col items-start gap-2 px-card py-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <Link
           id={`project-${project.id}`}
           to={`/projects/${project.id}`}
           title={project.name}
-          className="min-w-0 truncate text-subtitle font-semibold"
+          className="max-w-full min-w-0 truncate text-subtitle font-semibold"
         >
           {project.name}
         </Link>
-        <div className="flex shrink-0 items-center gap-6 text-label text-fg-muted">
+        <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1 text-label text-fg-muted">
           <span>{STATUS_TEXT[project.status]}</span>
           <time dateTime={project.created_at}>
             {formatDate.format(new Date(project.created_at))}

@@ -1,4 +1,10 @@
 import { expect, test } from '@playwright/test'
+import {
+  expectButtonTargets,
+  expectNoHorizontalScroll,
+  SCHEMES,
+  WIDTHS,
+} from './fixtures/responsive'
 
 test('the sign-in page renders and links to signup', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
@@ -35,3 +41,18 @@ test.describe('against the local Supabase', () => {
     await expect(page.getByRole('heading', { name: 'My projects' })).toBeVisible()
   })
 })
+
+for (const scheme of SCHEMES) {
+  test.describe(`responsive, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme })
+    for (const width of WIDTHS) {
+      test(`the sign-in page fits ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await page.goto('/login')
+        await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+        await expectNoHorizontalScroll(page)
+        await expectButtonTargets(page)
+      })
+    }
+  })
+}

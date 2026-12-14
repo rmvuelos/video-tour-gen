@@ -3,6 +3,7 @@ import {
   useId,
   useState,
   type ComponentProps,
+  type ElementType,
   type MouseEvent,
   type ReactNode,
 } from 'react'
@@ -20,6 +21,8 @@ type Props = Omit<ComponentProps<'aside'>, 'children'> & {
   current: Section
   hrefs: Record<Section, string>
   user: { name: string; initials: string }
+  /** A `div` inside the mobile menu, which is already the container: no extra landmark. */
+  as?: 'aside' | 'div'
   /** Receives the click so a router can `preventDefault` and navigate on its own. */
   onNavigate?: (id: Section, event: MouseEvent<HTMLAnchorElement>) => void
 }
@@ -47,12 +50,19 @@ function ComingSoon({ className = '', children }: { className?: string; children
   const [dismissed, setDismissed] = useState(false)
   const shown = (hovered || focused) && !dismissed
 
-  // Escape works from anywhere while it is visible, also when it came from hover alone.
+  // Escape works from anywhere while it is visible, also when it came from hover alone. It runs
+  // in the capture phase and consumes the key, so inside the mobile menu the first Escape only
+  // dismisses the tooltip and the second closes the menu.
   useEffect(() => {
     if (!shown) return
-    const onKeyDown = (e: KeyboardEvent) => e.key === 'Escape' && setDismissed(true)
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setDismissed(true)
+    }
+    document.addEventListener('keydown', onKeyDown, true)
+    return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [shown])
 
   return (
@@ -77,7 +87,7 @@ function ComingSoon({ className = '', children }: { className?: string; children
         role="tooltip"
         id={id}
         hidden={!shown}
-        className="absolute top-1/2 left-full z-10 -translate-y-1/2 pl-2"
+        className="absolute top-1/2 left-full z-10 -translate-y-1/2 pl-2 max-nav:top-full max-nav:left-3 max-nav:translate-y-0 max-nav:pt-1 max-nav:pl-0"
       >
         <span className="block forced-outline rounded-control bg-action px-3 py-1.5 text-caption whitespace-nowrap text-fg-on-action">
           Coming soon
@@ -88,7 +98,7 @@ function ComingSoon({ className = '', children }: { className?: string; children
 }
 
 const STEP_ROW = 'h-15 gap-1 rounded-control px-3.25'
-const LINK_ROW = 'min-h-6.5 gap-4.25 px-3.5'
+const LINK_ROW = 'min-h-6.5 gap-4.25 px-3.5 max-nav:min-h-touch'
 
 function StepContent({ n, label, active }: { n: string; label: string; active: boolean }) {
   return (
@@ -107,10 +117,18 @@ function StepContent({ n, label, active }: { n: string; label: string; active: b
 }
 
 /**
- * Fixed 273 px, as in Figma. shortcut: desktop only (MVP, min 1024 px), no collapsed or drawer
- * variant; make it responsive when tablet or mobile enters scope.
+ * Fixed 273 px, as in Figma. Below the nav breakpoint the AppShell shows it inside a Drawer (D-28).
  */
-export function Sidebar({ current, hrefs, user, onNavigate, className = '', ...rest }: Props) {
+export function Sidebar({
+  current,
+  hrefs,
+  user,
+  onNavigate,
+  as = 'aside',
+  className = '',
+  ...rest
+}: Props) {
+  const Root = as as ElementType<ComponentProps<'aside'>>
   const createId = useId()
   const libraryId = useId()
   const link = (id: Section, row: string, children: ReactNode) => (
@@ -124,7 +142,7 @@ export function Sidebar({ current, hrefs, user, onNavigate, className = '', ...r
     </a>
   )
   return (
-    <aside
+    <Root
       className={`flex w-sidebar shrink-0 flex-col bg-surface pr-5.25 pl-5.75 pt-8 pb-13.5 ${className}`}
       {...rest}
     >
@@ -180,7 +198,7 @@ export function Sidebar({ current, hrefs, user, onNavigate, className = '', ...r
         </ul>
       </nav>
       {/* Decorative (D-09): no behavior yet, so plain text rather than a disabled control. */}
-      <div className="mt-auto flex h-plan-card flex-col items-start gap-1.5 rounded-panel bg-surface-subtle px-4.75 pt-5.5 text-fg-muted">
+      <div className="mt-auto flex min-h-plan-card flex-col items-start gap-1.5 rounded-panel bg-surface-subtle px-4.75 pt-5.5 text-fg-muted">
         <Eyebrow tone="accent">Your plan</Eyebrow>
         <span className="text-subtitle font-semibold text-fg">Studio / Free</span>
       </div>
@@ -194,6 +212,6 @@ export function Sidebar({ current, hrefs, user, onNavigate, className = '', ...r
           <span className="text-eyebrow text-fg-muted">Personal workspace</span>
         </div>
       </div>
-    </aside>
+    </Root>
   )
 }

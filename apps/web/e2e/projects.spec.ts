@@ -1,4 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
+import {
+  expectButtonTargets,
+  expectNavFor,
+  expectNoHorizontalScroll,
+  SCHEMES,
+  WIDTHS,
+} from './fixtures/responsive'
 
 // The API and Supabase are mocked in the browser (the e2e job runs neither): the build points
 // at these fake origins (see playwright.config.ts) and the session is seeded in localStorage.
@@ -117,3 +124,27 @@ test('is usable at 1024 px without horizontal scroll', async ({ page }) => {
   )
   expect(overflow).toBe(0)
 })
+
+for (const scheme of SCHEMES) {
+  test.describe(`responsive, ${scheme} theme`, () => {
+    test.use({ colorScheme: scheme })
+    for (const width of WIDTHS) {
+      test(`the project list fits ${width} px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 })
+        await mockApi(page, [
+          {
+            ...project(1, 'needs_fix'),
+            name: 'An apartment with an extremely long name '.repeat(3),
+          },
+        ])
+        await page.goto('/projects')
+        await expect(page.getByRole('link', { name: /An apartment/ })).toBeVisible()
+        await expectNoHorizontalScroll(page)
+        await expectButtonTargets(page)
+        if (shotsDir)
+          await page.screenshot({ path: `${shotsDir}/responsive/projects-${scheme}-${width}.png` })
+        await expectNavFor(page, width)
+      })
+    }
+  })
+}
