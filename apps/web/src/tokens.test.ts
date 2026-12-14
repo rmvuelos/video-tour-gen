@@ -105,6 +105,27 @@ const GRAPHIC_PAIRS = GRAPHICS.flatMap((fg) =>
   ),
 )
 
+/** The page behind the mobile menu: canvas under the scrim (a color-mix with transparent, or rgb with alpha). */
+function dimmedCanvas(): string {
+  const value = tokens.get('color-scrim') ?? ''
+  const mix = /^color-mix\(in srgb, var\(--([\w-]+)\) (\d+)%, transparent\)$/.exec(value)
+  const flat = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/.exec(value)
+  const [color, alpha] = mix
+    ? [rgb(resolve(mix[1]!)), Number(mix[2]) / 100]
+    : [[1, 2, 3].map((i) => Number(flat![i])), Number(flat![4])]
+  const canvas = rgb(resolve('color-canvas'))
+  return (
+    '#' +
+    color
+      .map((v, i) =>
+        Math.round(v! * alpha! + canvas[i]! * (1 - alpha!))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('')
+  )
+}
+
 describe.each([
   ['light', lightTokens],
   ['dark', darkTokens],
@@ -119,6 +140,19 @@ describe.each([
 
   it.each(GRAPHIC_PAIRS)('%s on %s reaches 3:1 for graphics', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(3)
+  })
+
+  // WCAG 1.4.11: the edge of the menu panel (its field-border border, on the surface) must stand
+  // out from the dimmed page; the page is canvas under the scrim.
+  it('the menu panel edge stands out from the page under the scrim', () => {
+    const dimmed = dimmedCanvas()
+    const against = (name: string) => {
+      const [hi, lo] = [luminance(resolve(name)), luminance(dimmed)].sort((a, b) => b - a)
+      return (hi! + 0.05) / (lo! + 0.05)
+    }
+    expect(
+      Math.max(against('color-surface'), against('color-field-border')),
+    ).toBeGreaterThanOrEqual(3)
   })
 })
 
