@@ -568,3 +568,44 @@ for (const scheme of SCHEMES) {
     }
   })
 }
+
+for (const width of [1024, 1920]) {
+  test(`keeps the stepper in one row at ${width} px`, async ({ page }) => {
+    await openEmpty(page, width, 900)
+    const steps = page.getByRole('list', { name: 'Progress' })
+    const tops = await steps
+      .getByRole('listitem')
+      .evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)))
+    expect(new Set(tops).size).toBe(1)
+    // Nothing of the row is cut: the list is as wide as its content.
+    const { scrollWidth, clientWidth } = await steps.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }))
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth)
+  })
+}
+
+test('fits 320 px with the text at 200%', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 })
+  await mockBackend(page, { name: 'The Arles bedroom' })
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      document.documentElement.style.fontSize = '200%'
+    })
+  })
+  await page.goto('/projects/p1')
+  await expect(page.getByText(/of 2 required sources/)).toBeVisible()
+  await planInput(page).setInputFiles(file('plan.png'))
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(1)
+  await expectNoHorizontalScroll(page)
+  // The last crumb keeps room to be read (it wraps under the others instead of vanishing).
+  const crumb = await box(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).locator('[aria-current]'),
+  )
+  expect(crumb.width).toBeGreaterThan(48)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  const panel = await box(page.getByRole('dialog', { name: 'Main menu' }))
+  expect(panel.x).toBeGreaterThanOrEqual(0)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(320)
+})
