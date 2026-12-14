@@ -21,7 +21,7 @@ function Requirement({
   missing: string
 }) {
   return (
-    <li className="flex min-h-icon items-center gap-3 text-body font-medium">
+    <li className="flex min-h-icon flex-wrap items-center gap-x-3 gap-y-1 text-body font-medium">
       {/* The state is also text (sr-only), so the marker is never the only cue. */}
       <span
         aria-hidden="true"

@@ -140,7 +140,7 @@
   /* Touch target of the menu and close buttons. */
   --spacing-touch: 2.75rem;
   /* Width of the stepper container from which its steps sit in a row. */
-  --container-stepper: 45rem;
+  --container-stepper: 40rem;
 
   /* Layout and dashed dropzone border (drawn as 2x10 rectangles in Figma, inset 10px). */
   --spacing-sidebar: 273px;

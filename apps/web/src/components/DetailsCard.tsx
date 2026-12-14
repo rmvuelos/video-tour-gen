@@ -19,8 +19,10 @@ export function DetailsCard({ open, onToggle, children }: Props) {
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
         <Icon src={editIcon} className="text-fg-accent" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <h2 className="text-title-sm font-semibold">Add optional project details</h2>
-          <p id={hintId} className="text-body text-fg-muted">
+          <h2 className="text-title-sm font-semibold [overflow-wrap:anywhere]">
+            Add optional project details
+          </h2>
+          <p id={hintId} className="text-body text-fg-muted [overflow-wrap:anywhere]">
             Dimensions, descriptions, materials, lighting or renovation notes.
           </p>
         </div>

@@ -198,7 +198,7 @@ export function Sidebar({
         </ul>
       </nav>
       {/* Decorative (D-09): no behavior yet, so plain text rather than a disabled control. */}
-      <div className="mt-auto flex h-plan-card flex-col items-start gap-1.5 rounded-panel bg-surface-subtle px-4.75 pt-5.5 text-fg-muted">
+      <div className="mt-auto flex min-h-plan-card flex-col items-start gap-1.5 rounded-panel bg-surface-subtle px-4.75 pt-5.5 text-fg-muted">
         <Eyebrow tone="accent">Your plan</Eyebrow>
         <span className="text-subtitle font-semibold text-fg">Studio / Free</span>
       </div>

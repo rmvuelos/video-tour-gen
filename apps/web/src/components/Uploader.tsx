@@ -319,13 +319,13 @@ export function Uploader({
         announce={up.announce}
       >
         <div className="flex flex-col gap-5">
-          <div className="flex items-baseline justify-between gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <Eyebrow>Your materials</Eyebrow>
             <Eyebrow>
               {progress.met} of {progress.total} required sources
             </Eyebrow>
           </div>
-          <div className="grid items-start gap-card-gap @min-dropzones:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-card-gap @min-dropzones:grid-cols-2">
             {(Object.keys(SECTIONS) as FileKind[]).map((kind) => {
               const s = SECTIONS[kind]
               const slots = up.slots[kind]

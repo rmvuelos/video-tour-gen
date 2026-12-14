@@ -72,8 +72,9 @@ export function AppShell() {
         inert={open}
         className="flex min-w-0 flex-1 flex-col px-gutter-sm sm:px-gutter-md nav:pr-10 nav:pl-gutter"
       >
-        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line nav:h-25 nav:gap-6">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line py-2 nav:h-25 nav:flex-nowrap nav:gap-x-6 nav:py-0">
+          {/* min-w-24: with larger text the actions drop to a second line instead of crushing the crumbs */}
+          <div className="flex min-w-24 flex-1 items-center gap-3 nav:min-w-0">
             {collapsed && (
               <button
                 type="button"
@@ -90,7 +91,7 @@ export function AppShell() {
             )}
             <Breadcrumb items={crumbsFor(pathname, projectName)} className="min-w-0" />
           </div>
-          <div className="flex shrink-0 items-center gap-3 sm:gap-6">
+          <div className="ml-auto flex shrink-0 items-center gap-3 sm:gap-6">
             <button
               type="button"
               onClick={() => void getSupabase().auth.signOut({ scope: 'local' })}

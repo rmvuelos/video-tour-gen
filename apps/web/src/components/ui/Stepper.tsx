@@ -8,9 +8,11 @@ type Props = Omit<ComponentProps<'ol'>, 'children'> & { steps: string[]; current
 const STATE_TEXT = { done: ', completed', current: '', pending: ', not started' }
 
 /**
- * Below `--container-stepper` the steps are stacked, one per line. The Figma sizes (label 240, connector 164) are maxima: a step is as wide as its label and the
- * connector shrinks down to a minimum, so the row fits a 750px container. State is in text and in
- * the circle, so color is never the only cue.
+ * The Figma sizes (label 240, connector 164) are maxima: a step is as wide as its label and the
+ * connector shrinks down to a minimum. Below `--container-dropzones` the gap after a connector
+ * equals the one before it, so the row fits the 650 px of a 1024 px viewport; below
+ * `--container-stepper` the steps stack, one per line. State is in text and in the circle, so
+ * color is never the only cue.
  */
 export function Stepper({ steps, current, className = '', ...rest }: Props) {
   return (
@@ -48,7 +50,7 @@ export function Stepper({ steps, current, className = '', ...rest }: Props) {
               {i < steps.length - 1 && (
                 <span
                   aria-hidden="true"
-                  className="hidden @min-stepper:block mr-step-track-trail ml-step-track-lead h-0.5 min-w-step-track-min max-w-step-track flex-[0_1_var(--spacing-step-track)] bg-line-track"
+                  className="hidden @min-stepper:block mr-step-track-lead @min-dropzones:mr-step-track-trail ml-step-track-lead h-0.5 min-w-step-track-min max-w-step-track flex-[0_1_var(--spacing-step-track)] bg-line-track"
                 />
               )}
             </li>
