@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Link, MemoryRouter, Route, Routes, useParams } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mock = vi.hoisted(() => ({ signOut: vi.fn(), session: undefined as unknown }))
 vi.mock('../lib/supabase', () => ({ getSupabase: () => ({ auth: { signOut: mock.signOut } }) }))
@@ -148,5 +148,91 @@ describe('AppShell project crumb', () => {
     await userEvent.click(screen.getByRole('link', { name: 'to list' }))
     expect(crumbs().queryByText('Arles bedroom')).not.toBeInTheDocument()
     expect(crumbs().queryByText('Project')).not.toBeInTheDocument()
+  })
+})
+
+describe('AppShell below the nav breakpoint', () => {
+  beforeEach(() => {
+    // jsdom has no CSS: the token and matchMedia stand in for the stylesheet and the viewport.
+    document.documentElement.style.setProperty('--breakpoint-nav', '64rem')
+    window.matchMedia = vi.fn((media: string) => ({
+      matches: true,
+      media,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia
+  })
+  afterEach(() => {
+    document.documentElement.style.removeProperty('--breakpoint-nav')
+    // @ts-expect-error jsdom does not define it, so it is removed to leave it that way
+    delete window.matchMedia
+  })
+
+  const menuButton = () => screen.getByRole('button', { name: 'Open menu' })
+
+  it('hides the sidebar behind a collapsed menu button', () => {
+    renderAt('/projects')
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('opens a modal menu, moves the focus into it and makes the page inert', async () => {
+    renderAt('/projects')
+    await userEvent.click(menuButton())
+    const dialog = screen.getByRole('dialog', { name: 'Main menu' })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(within(dialog).getByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Close menu' })).toHaveFocus()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'true')
+    expect(menuButton()).toHaveAttribute('aria-controls', dialog.id)
+    expect(screen.getByRole('main').closest('[inert]')).not.toBeNull()
+  })
+
+  it('closes with Escape and gives the focus back to the menu button', async () => {
+    renderAt('/projects')
+    await userEvent.click(menuButton())
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+    expect(menuButton()).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('main').closest('[inert]')).toBeNull()
+  })
+
+  it('closes with its close button', async () => {
+    renderAt('/projects')
+    await userEvent.click(menuButton())
+    await userEvent.click(screen.getByRole('button', { name: 'Close menu' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(menuButton()).toHaveFocus()
+  })
+
+  it('closes when the page behind it is clicked', async () => {
+    renderAt('/projects')
+    await userEvent.click(menuButton())
+    await userEvent.click(document.querySelector('[data-drawer-scrim]')!)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the Tab focus inside the menu', async () => {
+    renderAt('/projects')
+    await userEvent.click(menuButton())
+    const dialog = screen.getByRole('dialog')
+    const stops = within(dialog).getAllByRole('button').concat(within(dialog).getAllByRole('link'))
+    stops.at(-1)?.focus()
+    const last = document.activeElement as HTMLElement
+    await userEvent.tab()
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+    expect(document.activeElement).not.toBe(last)
+    await userEvent.tab({ shift: true })
+    await userEvent.tab({ shift: true })
+    expect(dialog).toContainElement(document.activeElement as HTMLElement)
+  })
+
+  it('closes after choosing a page and leaves the focus on its heading', async () => {
+    renderAt('/projects/abc')
+    await userEvent.click(menuButton())
+    await userEvent.click(screen.getByRole('link', { name: 'My projects' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'List page' })).toHaveFocus()
   })
 })
