@@ -77,7 +77,7 @@ function ComingSoon({ className = '', children }: { className?: string; children
         role="tooltip"
         id={id}
         hidden={!shown}
-        className="absolute top-1/2 left-full z-10 -translate-y-1/2 pl-2"
+        className="absolute top-1/2 left-full z-10 -translate-y-1/2 pl-2 max-nav:top-full max-nav:left-3 max-nav:translate-y-0 max-nav:pt-1 max-nav:pl-0"
       >
         <span className="block forced-outline rounded-control bg-action px-3 py-1.5 text-caption whitespace-nowrap text-fg-on-action">
           Coming soon
@@ -107,8 +107,7 @@ function StepContent({ n, label, active }: { n: string; label: string; active: b
 }
 
 /**
- * Fixed 273 px, as in Figma. shortcut: desktop only (MVP, min 1024 px), no collapsed or drawer
- * variant; make it responsive when tablet or mobile enters scope.
+ * Fixed 273 px, as in Figma. Below the nav breakpoint the AppShell shows it inside a Drawer (D-28).
  */
 export function Sidebar({ current, hrefs, user, onNavigate, className = '', ...rest }: Props) {
   const createId = useId()

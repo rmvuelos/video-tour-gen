@@ -12,10 +12,13 @@ export function Breadcrumb({ items, ...rest }: Props) {
           return (
             <li
               key={`${i}-${label}`}
-              className={`flex items-center gap-2 ${last ? 'min-w-0' : 'shrink-0'}`}
+              className={`flex items-center gap-2 ${last ? 'min-w-0' : 'shrink-0'} ${!last && !href ? 'max-sm:hidden' : ''}`}
             >
               {href && !last ? (
-                <a href={href} className="rounded-control hover:text-fg">
+                <a
+                  href={href}
+                  className="inline-flex min-h-6 items-center rounded-control hover:text-fg"
+                >
                   {label}
                 </a>
               ) : (

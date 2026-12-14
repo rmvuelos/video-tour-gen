@@ -86,6 +86,8 @@
   --color-action: var(--color-ink);
   --color-action-hover: color-mix(in srgb, var(--color-ink) 85%, var(--color-white));
   --color-focus: var(--color-ink);
+  /* Dims the page behind the mobile menu. */
+  --color-scrim: color-mix(in srgb, var(--color-ink) 50%, transparent);
   /* A percentage: it serves `opacity` and the color-mix of dimmed (aria-disabled) buttons. */
   --opacity-disabled: 50%;
 
@@ -116,6 +118,9 @@
   --text-brand--line-height: 1.3;
   --text-display: 3.4375rem;
   --text-display--line-height: 1.3;
+  /* Derived (D-28): the hero below the nav breakpoint. */
+  --text-display-sm: 2.25rem;
+  --text-display-sm--line-height: 1.3;
 
   --radius-*: initial;
   --radius-control: 13px;
@@ -126,6 +131,16 @@
   --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
   --shadow-*: initial;
   --shadow-card: 0 8px 24px -4px color-mix(in srgb, var(--color-umber) 12%, transparent);
+
+  /* Responsive (D-28, derived: Figma only has 1920). Below --breakpoint-nav the sidebar is a menu
+     and the gutters shrink (small below 40rem, medium up to the breakpoint, then --spacing-gutter). */
+  --breakpoint-nav: 64rem;
+  --spacing-gutter-sm: 1rem;
+  --spacing-gutter-md: 2.5rem;
+  /* Touch target of the menu and close buttons. */
+  --spacing-touch: 2.75rem;
+  /* Width of the stepper container from which its steps sit in a row. */
+  --container-stepper: 45rem;
 
   /* Layout and dashed dropzone border (drawn as 2x10 rectangles in Figma, inset 10px). */
   --spacing-sidebar: 273px;
@@ -222,6 +237,7 @@
     --color-action: var(--color-cream);
     --color-action-hover: color-mix(in srgb, var(--color-cream) 85%, var(--color-canvas));
     --color-focus: var(--color-cream);
+    --color-scrim: rgb(0 0 0 / 0.6);
     --shadow-card: 0 8px 24px -4px rgb(0 0 0 / 0.4);
   }
 }
