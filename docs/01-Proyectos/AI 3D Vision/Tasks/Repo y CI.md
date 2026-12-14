@@ -1,10 +1,10 @@
 ---
 title: "Repo + CI"
 aliases: ["Repo y CI"]
-tags: ["project", "ai-3d-vision", "task", "implementacion", "not-started"]
+tags: ["project", "ai-3d-vision", "task", "implementacion", "in-progress"]
 type: task
 project: "[[AI 3D Vision]]"
-status: "Not started"
+status: "In progress"
 phase: "Implementación"
 priority: "High"
 effort: "Small"
@@ -20,14 +20,14 @@ blocks: ["[[Ingesta y validación de archivos]]", "[[Estrategia y setup de tests
 
 ## Criterios de aceptación
 
-- [ ]  Repo creado con README y estructura base
-- [ ]  CI ejecuta lint + tests + build en cada PR
-- [ ]  main protegida (PR + review + CI verde obligatorios)
+- [x]  Repo creado con README y estructura base _Hecho en #1 (monorepo) y #65 (README de la parte 1, en review)._
+- [x]  CI ejecuta lint + tests + build en cada PR _Hecho en #2, #48, #60, #64: gates de calidad, hooks (lefthook), e2e con la pila real y baselines visuales._
+- [ ]  main protegida (PR + review + CI verde obligatorios) _Pendiente: lo configura rmvuelos en GitHub; no verificable desde el repo._
 
 ## Flujo de desarrollo
 
 - [ ]  Rama feature/<nombre> desde main
-- [ ]  Tests escritos y en verde
+- [x]  Tests escritos y en verde
 - [ ]  PR con descripción y capturas
 - [ ]  Review aprobada por el otro miembro
-- [ ]  CI verde y merge
+- [x]  CI verde y merge

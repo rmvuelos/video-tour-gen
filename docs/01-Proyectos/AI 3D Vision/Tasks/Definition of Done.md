@@ -22,6 +22,9 @@ depends_on: ["[[Convenciones git y PRs]]"]
 - [ ]  DoD escrito y enlazado desde el proyecto
 - [ ]  Aplicado a todas las tareas de implementación
 
+> [!note] Estado parte 1
+> No aplica todavía: «desplegado en staging» (hasta la fase de deploy) y el recorrido manual en Chrome y Firefox de escritorio (D-27; pendiente de Matteo). La revisión por el otro miembro no es verificable desde el repo. Por eso esos puntos siguen sin marcar.
+
 ## [[Definition of Done]]
 
 Una tarea pasa a **Done** solo si cumple la parte común y la de su tipo. Si algo no aplica, se indica en la tarea o en el PR.

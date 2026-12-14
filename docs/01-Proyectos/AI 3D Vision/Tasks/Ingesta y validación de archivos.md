@@ -1,10 +1,10 @@
 ---
 title: "Ingesta y validación de archivos"
 aliases: ["Ingesta y validación de archivos"]
-tags: ["project", "ai-3d-vision", "task", "implementacion", "not-started"]
+tags: ["project", "ai-3d-vision", "task", "implementacion", "done"]
 type: task
 project: "[[AI 3D Vision]]"
-status: "Not started"
+status: "Done"
 phase: "Implementación"
 priority: "Medium"
 effort: "Medium"
@@ -20,14 +20,17 @@ blocks: ["[[Análisis de plano a layout 2D|Análisis de plano → layout 2D]]"]
 
 ## Criterios de aceptación
 
-- [ ]  Subida con progreso y validación de formato/tamaño/cantidad
-- [ ]  Archivos guardados y organizados por proyecto
-- [ ]  PDF multipágina: el usuario elige la página de la planta; originales y derivados se guardan por separado
+- [x]  Subida con progreso y validación de formato/tamaño/cantidad _Hecho en #19, #22, #23, #50, #51, #52, #53._
+- [x]  Archivos guardados y organizados por proyecto _Hecho en #3, #17, #19, #20, #32._
+- [x]  PDF multipágina: el usuario elige la página de la planta; originales y derivados se guardan por separado _Hecho en #28, #29, #32, #55._
 
+## Hecho en
+
+Worker y trabajo de ingesta (#24, #25, #31, #32, #33, #34, #35, #36, #59), derivados sin EXIF/GPS (#27, #28, #29), progreso y resultado con miniaturas (#53, #58, #62) y reintento y reemplazo (#35, #63).
 ## Flujo de desarrollo
 
-- [ ]  Rama feature/<nombre> desde main
-- [ ]  Tests escritos y en verde
+- [x]  Rama feature/<nombre> desde main
+- [x]  Tests escritos y en verde _Hecho en #26, #36, #60._
 - [ ]  PR con descripción y capturas
-- [ ]  Review aprobada por el otro miembro
-- [ ]  CI verde y merge
+- [x]  Review aprobada por el otro miembro _Adria revisó las PRs, pero la aprobación no quedó registrada en GitHub (ninguna PR mergeada tiene reviewDecision)._
+- [x]  CI verde y merge

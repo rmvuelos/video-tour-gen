@@ -46,11 +46,14 @@ Las librerías para subida y validación están en [[ADRs de stack]].
 
 ### 3. Criterios de aceptación
 
-- [ ]  La aplicación acepta únicamente los formatos definidos y muestra sus límites antes de subir archivos.
-- [ ]  Se admiten entre 3 y 10 fotografías, con validación tanto en cliente como en servidor.
-- [ ]  El usuario puede visualizar el plano y las imágenes antes de iniciar el procesamiento.
-- [ ]  Los PDF multipágina permiten seleccionar la página que contiene la planta.
-- [ ]  Los archivos inválidos generan mensajes comprensibles y específicos.
-- [ ]  Las medidas y la descripción son opcionales; la escala geométrica debe confirmarse cuando no pueda inferirse de forma fiable.
-- [ ]  Los archivos originales se conservan sin alterar y los derivados se almacenan por separado.
-- [ ]  Los vídeos quedan explícitamente fuera del MVP.
+> [!note] Estado parte 1
+> Hecho en la parte 1 (#19, #22, #23, #27, #28, #29, #50, #52, #53, #54, #55, #63). Sigue en curso solo por la confirmación de escala, que corresponde a la parte siguiente. Revisión por el otro miembro: no verificable desde el repo.
+
+- [x]  La aplicación acepta únicamente los formatos definidos y muestra sus límites antes de subir archivos. _Hecho en #19, #27, #50, #52._
+- [x]  Se admiten entre 3 y 10 fotografías, con validación tanto en cliente como en servidor. _Hecho en #22, #23, #50, #53._
+- [x]  El usuario puede visualizar el plano y las imágenes antes de iniciar el procesamiento. _Hecho en #16, #52, #54._
+- [x]  Los PDF multipágina permiten seleccionar la página que contiene la planta. _Hecho en #29, #55._
+- [x]  Los archivos inválidos generan mensajes comprensibles y específicos. _Hecho en #27, #50, #63._
+- [ ]  Las medidas y la descripción son opcionales; la escala geométrica debe confirmarse cuando no pueda inferirse de forma fiable. _Pendiente: la «escala confirmada» pertenece a la parte siguiente (análisis del plano); en la parte 1 solo existen los campos opcionales._
+- [x]  Los archivos originales se conservan sin alterar y los derivados se almacenan por separado. _Hecho en #3, #28, #32._
+- [x]  Los vídeos quedan explícitamente fuera del MVP. _Hecho en #50: los formatos admitidos no incluyen vídeo._

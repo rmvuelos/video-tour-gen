@@ -1,10 +1,10 @@
 ---
 title: "Guardar y reabrir proyectos"
 aliases: ["Guardar y reabrir proyectos"]
-tags: ["project", "ai-3d-vision", "task", "implementacion", "not-started"]
+tags: ["project", "ai-3d-vision", "task", "implementacion", "in-progress"]
 type: task
 project: "[[AI 3D Vision]]"
-status: "Not started"
+status: "In progress"
 phase: "Implementación"
 priority: "Medium"
 effort: "Medium"
@@ -20,9 +20,9 @@ blocks: ["[[Aprobación y escena validada]]"]
 
 ## Criterios de aceptación
 
-- [ ]  Lista de proyectos del usuario y reapertura en el punto donde se dejó
-- [ ]  Las ediciones del pre-flight se guardan automáticamente
-- [ ]  Un job fallido se puede reintentar sin perder el proyecto
+- [x]  Lista de proyectos del usuario y reapertura en el punto donde se dejó _Hecho en #5, #46, #53, #62, #63: la página del proyecto muestra la vista según el estado._
+- [ ]  Las ediciones del pre-flight se guardan automáticamente _Pendiente: no aplica hasta la parte siguiente (editor pre-flight)._
+- [x]  Un job fallido se puede reintentar sin perder el proyecto _Hecho en #35, #42, #59, #63._
 
 ## Flujo de desarrollo
 
