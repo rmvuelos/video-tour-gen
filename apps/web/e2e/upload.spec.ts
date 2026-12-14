@@ -530,6 +530,6 @@ test('shows no page picker for a one-page PDF', async ({ page }) => {
   await mockBackend(page)
   await page.goto('/projects/p1')
   await addPdfPlan(page, 1)
-  await expect(page.getByText('Reading the PDF pages�')).toHaveCount(0)
+  await expect(page.getByText('Reading the PDF pages…')).toHaveCount(0)
   await expect(page.getByRole('radiogroup')).toHaveCount(0)
 })

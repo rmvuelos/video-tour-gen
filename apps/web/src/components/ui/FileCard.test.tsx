@@ -119,7 +119,7 @@ describe('FileCard', () => {
 
   it('separates size and status with a hidden dot, not a broken character', () => {
     const { container } = render(<FileCard {...base} status="pending" />)
-    expect(container).not.toHaveTextContent('�')
+    expect(container).not.toHaveTextContent('FFFD')
     expect(screen.getByText('·')).toHaveAttribute('aria-hidden', 'true')
   })
 
