@@ -99,7 +99,11 @@ export function ReadyView({ projectId }: { projectId: string }) {
             {inScreenOrder(state.files).map((f) => (
               <li key={f.id}>
                 <Card className="flex items-center gap-4 p-4">
-                  <Thumb src={f.thumb_url ?? undefined} onError={onThumbError} />
+                  <Thumb
+                    src={f.thumb_url ?? undefined}
+                    onError={onThumbError}
+                    contain={f.kind === 'plan'}
+                  />
                   <div className="min-w-0 flex-1">
                     <p
                       title={f.filename}

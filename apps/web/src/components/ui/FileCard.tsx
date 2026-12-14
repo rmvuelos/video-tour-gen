@@ -23,6 +23,8 @@ type Props = {
   preview?: string
   /** The thumbnail failed to load (a signed URL may have expired); the icon shows meanwhile. */
   onPreviewError?: () => void
+  /** Show the whole thumbnail (floor plans) instead of cropping it to fill the tile. */
+  containPreview?: boolean
   onRemove: () => void
   /** Why Remove and the action do nothing right now (e.g. the files are being sent). */
   locked?: string
@@ -36,6 +38,7 @@ export function FileCard({
   file: f,
   preview,
   onPreviewError,
+  containPreview = false,
   onRemove,
   locked,
   className = '',
@@ -50,7 +53,7 @@ export function FileCard({
   return (
     <Card className={`flex flex-col gap-3 p-4 ${className}`}>
       <div className="flex items-center gap-4">
-        <Thumb src={src} onError={preview ? onPreviewError : undefined} />
+        <Thumb src={src} onError={preview ? onPreviewError : undefined} contain={containPreview} />
         <div className="min-w-0 flex-1">
           <p title={f.name} className="text-body font-medium [overflow-wrap:anywhere]">
             {f.name}

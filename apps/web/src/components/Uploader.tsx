@@ -373,6 +373,7 @@ export function Uploader({
                               }
                               {...(item.thumbUrl && { preview: item.thumbUrl })}
                               onPreviewError={up.onThumbError}
+                              containPreview={item.kind === 'plan'}
                               onRemove={() => remove(item)}
                               {...((replacingIds.includes(item.id) && {
                                 locked: 'Replacing this file…',
