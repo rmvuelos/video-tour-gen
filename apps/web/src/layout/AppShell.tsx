@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState } from 'react'
+import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useSession } from '../auth/session'
 import menu from '../assets/icons/menu.svg'
@@ -43,9 +43,14 @@ export function AppShell() {
   const menuId = useId()
   const open = collapsed && menuPath === pathname
   const closeMenu = useCallback(() => setMenuPath(undefined), [])
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const main = useRef<HTMLElement>(null)
+  // Back to a wide screen the menu is gone for good: crossing again must not reopen it.
+  if (!collapsed && menuPath !== undefined) setMenuPath(undefined)
 
-  const sidebar = (
+  const sidebar = (as: 'aside' | 'div') => (
     <Sidebar
+      as={as}
       current="projects"
       hrefs={HREFS}
       user={user}
@@ -62,7 +67,7 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-canvas text-fg">
-      {!collapsed && sidebar}
+      {!collapsed && sidebar('aside')}
       <div
         inert={open}
         className="flex min-w-0 flex-1 flex-col px-gutter-sm sm:px-gutter-md nav:pr-10 nav:pl-gutter"
@@ -74,7 +79,8 @@ export function AppShell() {
                 type="button"
                 aria-label="Open menu"
                 aria-expanded={open}
-                aria-controls={menuId}
+                ref={menuButton}
+                aria-controls={open ? menuId : undefined}
                 aria-haspopup="dialog"
                 onClick={() => setMenuPath(pathname)}
                 className="inline-flex size-touch shrink-0 cursor-pointer items-center justify-center rounded-control bg-control text-fg hover:bg-control-hover"
@@ -88,7 +94,7 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => void getSupabase().auth.signOut({ scope: 'local' })}
-              className="min-h-6 cursor-pointer rounded-control px-2 text-label font-medium text-fg underline"
+              className="min-h-touch cursor-pointer rounded-control px-2 text-label font-medium text-fg underline nav:min-h-6"
             >
               Sign out
             </button>
@@ -100,14 +106,20 @@ export function AppShell() {
             />
           </div>
         </header>
-        <main className="flex-1 py-6 nav:py-10">
+        <main ref={main} tabIndex={-1} className="flex-1 py-6 outline-none nav:py-10">
           {/* key: a new route remounts the page, so its heading takes focus again */}
           <Outlet key={pathname} context={outletContext} />
         </main>
       </div>
       {open && (
-        <Drawer id={menuId} label="Main menu" onClose={closeMenu}>
-          {sidebar}
+        <Drawer
+          id={menuId}
+          label="Main menu"
+          onClose={closeMenu}
+          returnFocus={menuButton}
+          fallbackFocus={main}
+        >
+          {sidebar('div')}
         </Drawer>
       )}
     </div>
