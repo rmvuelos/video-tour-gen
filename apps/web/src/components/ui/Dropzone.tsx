@@ -115,7 +115,7 @@ export function Dropzone(props: Props) {
       }}
     >
       <input {...getInputProps()} />
-      <Card className="relative flex min-h-dropzone flex-col items-center justify-center gap-4 p-card text-center">
+      <Card className="relative flex flex-col sm:min-h-dropzone items-center justify-center gap-4 p-card text-center">
         <span aria-hidden="true" data-dash={dash} className="dash-border" />
         <span className="inline-flex size-tile items-center justify-center rounded-card-lg bg-tile text-fg-accent">
           <Icon src={icon} size="lg" />

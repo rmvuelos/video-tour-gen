@@ -16,7 +16,7 @@ export function DetailsCard({ open, onToggle, children }: Props) {
   const [hintId, panelId] = [useId(), useId()]
   return (
     <Card className="flex min-h-spec-card flex-1 flex-col justify-center gap-6 p-card">
-      <div className="flex items-center gap-4">
+      <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
         <Icon src={editIcon} className="text-fg-accent" />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <h2 className="text-title-sm font-semibold">Add optional project details</h2>

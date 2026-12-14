@@ -14,7 +14,9 @@ export function UploadHeader() {
           Phase 01 / 03
         </Eyebrow>
         <span className="sr-only">Phase 1 of 3</span>
-        <p className="text-display font-semibold">Every room begins with a story.</p>
+        <p className="text-title-lg font-semibold sm:text-display-sm nav:text-display">
+          Every room begins with a story.
+        </p>
         <p className="text-lead text-fg-muted">
           Bring a blueprint, photographs and a few ideas together. We'll build the spatial
           foundation.

@@ -118,8 +118,8 @@ export function AuthPage({ mode }: { mode: keyof typeof MODES }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-8">
-      <Card className="flex w-full max-w-md flex-col gap-6 p-8">
+    <main className="flex min-h-screen items-center justify-center bg-canvas p-4 sm:p-8">
+      <Card className="flex w-full max-w-md flex-col gap-6 p-6 sm:p-8">
         <div className="flex flex-col gap-2">
           <Eyebrow tone="accent">rooma</Eyebrow>
           <h1 className="text-title font-semibold text-fg">{copy.title}</h1>

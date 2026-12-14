@@ -123,7 +123,7 @@ export function SubmitForm({
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-line pt-4">
         <p className="text-label text-fg-muted">Secure uploads · PDF, PNG, JPG and WebP accepted</p>
-        <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+        <div className="flex w-full flex-wrap items-center justify-end gap-x-6 gap-y-2 sm:w-auto">
           <p id={hintId} className="text-body text-fg-muted">
             {submitting
               ? 'Sending your files…'
@@ -135,6 +135,7 @@ export function SubmitForm({
           <Button
             type="submit"
             variant="cta"
+            className="max-sm:w-full"
             aria-describedby={hintId}
             {...(blocked && { 'aria-disabled': true })}
           >
