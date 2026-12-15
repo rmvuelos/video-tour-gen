@@ -33,7 +33,13 @@ describe('normalizeYaw', () => {
     [-0.04, 0],
     [12.34, 12.3],
   ])('%f -> %f', (input, expected) => {
-    expect(normalizeYaw(input)).toBeCloseTo(expected)
+    expect(normalizeYaw(input)).toBe(expected)
+  })
+})
+
+describe('normalizeYaw guards', () => {
+  it.each([NaN, Infinity, -Infinity])('throws RangeError for %f', (bad) => {
+    expect(() => normalizeYaw(bad)).toThrow(RangeError)
   })
 })
 
@@ -71,6 +77,10 @@ describe('rescale', () => {
     expect(scaled.tour.start.position).toEqual([5, 4])
     const area = (s: typeof flat) => polygonArea(s.levels[0]?.rooms[0]?.polygon ?? [])
     expect(area(scaled)).toBeCloseTo(area(flat) * 4)
+  })
+
+  it.each([0, -1, NaN, Infinity])('throws RangeError for k = %f', (k) => {
+    expect(() => rescale(flat, k)).toThrow(RangeError)
   })
 
   it('keeps plan null on canvas scenes', () => {
