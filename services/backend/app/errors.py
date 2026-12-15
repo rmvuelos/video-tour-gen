@@ -18,6 +18,7 @@ class ErrorDetail(BaseModel):
     index: int | None = None
     file_id: str | None = None
     filename: str | None = None
+    path: str | None = None  # JSON pointer into a document, e.g. a scene issue
 
 
 class ErrorBody(BaseModel):
@@ -32,7 +33,7 @@ class ErrorResponse(BaseModel):
 
 # For `responses=` on routes, so OpenAPI documents the common error envelope.
 ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorResponse} for code in (404, 409, 422, 429, 502)
+    code: {"model": ErrorResponse} for code in (404, 409, 413, 422, 429, 502)
 }
 
 
