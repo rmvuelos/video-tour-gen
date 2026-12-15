@@ -205,3 +205,76 @@ describe('getSceneVersion', () => {
     )
   })
 })
+
+describe('error mapping edges', () => {
+  it('lets a 422 validation_error on approve pass as the API error', async () => {
+    reject(422, 'validation_error', [{ code: 'missing', message: 'm', path: '/revision' }])
+    const error = await approveScene('p', 5).catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(SceneNotApprovableError)
+    expect(error).toBeInstanceOf(ApiRequestError)
+  })
+
+  it('lets an unknown 422 on save pass as the API error', async () => {
+    reject(422, 'something_else')
+    const error = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
+    expect(error).not.toBeInstanceOf(SceneInvalidError)
+    expect(error).toBeInstanceOf(ApiRequestError)
+  })
+
+  it('keeps the code on the typed 422 errors', async () => {
+    reject(422, 'scene_invalid', [])
+    const invalid = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
+    expect((invalid as SceneInvalidError).code).toBe('scene_invalid')
+    reject(422, 'approval_blocked', [])
+    const blocked = await approveScene('p', 5).catch((e: unknown) => e)
+    expect((blocked as SceneNotApprovableError).code).toBe('approval_blocked')
+  })
+
+  it('keeps the cause of a malformed answer', async () => {
+    api.apiFetch.mockResolvedValue({ nope: 1 })
+    const error = await getSceneDraft('p').catch((e: unknown) => e)
+    expect((error as SceneResponseError).cause).toBeDefined()
+  })
+
+  it.each([
+    ['scene_not_found', 404],
+    ['rate_limited', 429],
+  ])('lets %s (%i) pass on save and approve', async (code, status) => {
+    reject(status, code)
+    expect(await statusOf(saveSceneDraft('p', 1, scene))).toBe(status)
+    expect(await statusOf(approveScene('p', 1))).toBe(status)
+  })
+
+  it('lets an AbortError pass unmapped', async () => {
+    const abort = new DOMException('aborted', 'AbortError')
+    api.apiFetch.mockImplementation(() => Promise.reject(abort))
+    await expect(getSceneDraft('p')).rejects.toBe(abort)
+    await expect(saveSceneDraft('p', 1, scene)).rejects.toBe(abort)
+    await expect(approveScene('p', 1)).rejects.toBe(abort)
+    await expect(getSceneVersion('p', 1)).rejects.toBe(abort)
+  })
+
+  it('encodes the project id in all four calls', async () => {
+    api.apiFetch.mockResolvedValue({})
+    const id = 'a/b?c'
+    await getSceneDraft(id).catch(() => undefined)
+    await saveSceneDraft(id, 1, scene).catch(() => undefined)
+    await approveScene(id, 1).catch(() => undefined)
+    await getSceneVersion(id, 'latest').catch(() => undefined)
+    const paths = api.apiFetch.mock.calls.map(([path]) => path as string)
+    expect(paths).toEqual([
+      '/projects/a%2Fb%3Fc/scene',
+      '/projects/a%2Fb%3Fc/scene',
+      '/projects/a%2Fb%3Fc/scene/approve',
+      '/projects/a%2Fb%3Fc/scene/versions/latest',
+    ])
+  })
+
+  it.each([0, -1, 1.5, Number.NaN, 2 ** 53])(
+    'rejects the version %s with a RangeError and no request',
+    async (n) => {
+      await expect(getSceneVersion('p', n)).rejects.toBeInstanceOf(RangeError)
+      expect(api.apiFetch).not.toHaveBeenCalled()
+    },
+  )
+})

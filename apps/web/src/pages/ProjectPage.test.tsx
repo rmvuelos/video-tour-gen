@@ -316,4 +316,18 @@ describe('ProjectPage heading', () => {
     const heading = await screen.findByRole('heading', { name: 'Loft', level: 1 })
     expect(heading).not.toHaveClass('sr-only')
   })
+
+  it.each([
+    ['analyzing', 'We are analyzing your files.'],
+    ['preflight', 'Your floor plan is ready for review.'],
+    ['approved', 'This project is approved.'],
+  ])('shows a read-only message and no uploader when %s', async (status, text) => {
+    answer(status)
+    renderPage()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.queryByText(/drop|upload/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /send|submit/i })).not.toBeInTheDocument()
+    const heading = screen.getByRole('heading', { name: 'Loft', level: 1 })
+    expect(heading).not.toHaveClass('sr-only')
+  })
 })
