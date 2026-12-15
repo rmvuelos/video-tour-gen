@@ -61,6 +61,11 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
     input.keys.clear()
     drag = null
   }
+  const forgetAll = () => {
+    releaseAll()
+    input.advance = false
+    input.lookYaw = 0
+  }
   const onPointerDown = (e: PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     drag = { pointerId: e.pointerId, x: e.clientX }
@@ -91,6 +96,6 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
     surface.removeEventListener('pointermove', onPointerMove)
     surface.removeEventListener('pointerup', onPointerEnd)
     surface.removeEventListener('pointercancel', onPointerEnd)
-    releaseAll()
+    forgetAll()
   }
 }

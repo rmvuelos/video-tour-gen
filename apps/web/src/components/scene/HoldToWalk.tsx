@@ -1,10 +1,16 @@
-import type { KeyboardEvent } from 'react'
+import { useEffect, useRef, type KeyboardEvent } from 'react'
 import { Button } from '../ui/Button'
 
 const HOLD_KEYS = [' ', 'Enter']
 
 /** Touch (and mouse, and keyboard) control: walks forward for as long as it is held. */
 export function HoldToWalk({ onHold }: { onHold: (held: boolean) => void }) {
+  const latest = useRef(onHold)
+  useEffect(() => {
+    latest.current = onHold
+  })
+  // The control can vanish while held (mode switch): nothing would send the release.
+  useEffect(() => () => latest.current(false), [])
   const release = () => onHold(false)
   const onKey = (held: boolean) => (e: KeyboardEvent) => {
     if (HOLD_KEYS.includes(e.key)) onHold(held)
