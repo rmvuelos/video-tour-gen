@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { attachWalkInput, createWalkInput, LOOK_RAD_PER_PX, type WalkInput } from './walk-input'
+
+let surface: HTMLElement
+let input: WalkInput
+let detach: () => void
+
+beforeEach(() => {
+  surface = document.createElement('div')
+  input = createWalkInput()
+  input.wake = vi.fn()
+  detach = attachWalkInput(surface, input)
+})
+afterEach(() => detach())
+
+const key = (type: 'keydown' | 'keyup', code: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent(type, { code, cancelable: true, ...init })
+  surface.dispatchEvent(event)
+  return event
+}
+const pointer = (type: string, clientX: number, pointerId = 1, button = 0) => {
+  const event = new MouseEvent(type, { clientX, button, cancelable: true })
+  Object.assign(event, { pointerId, pointerType: 'mouse' })
+  surface.dispatchEvent(event)
+}
+
+describe('keyboard', () => {
+  test('tracks the walk keys while held and wakes the loop', () => {
+    key('keydown', 'KeyW')
+    key('keydown', 'ArrowLeft')
+    expect([...input.keys]).toEqual(['KeyW', 'ArrowLeft'])
+    expect(input.wake).toHaveBeenCalledTimes(2)
+    key('keyup', 'KeyW')
+    expect([...input.keys]).toEqual(['ArrowLeft'])
+  })
+
+  test('keeps the page from scrolling on handled keys only', () => {
+    expect(key('keydown', 'ArrowUp').defaultPrevented).toBe(true)
+    expect(key('keydown', 'Tab').defaultPrevented).toBe(false)
+    expect(input.keys.has('Tab')).toBe(false)
+  })
+
+  test('leaves browser shortcuts alone', () => {
+    expect(key('keydown', 'KeyE', { ctrlKey: true }).defaultPrevented).toBe(false)
+    expect(key('keydown', 'ArrowLeft', { altKey: true }).defaultPrevented).toBe(false)
+    expect(input.keys.size).toBe(0)
+  })
+
+  test('drops every held key when the surface loses focus', () => {
+    key('keydown', 'KeyW')
+    surface.dispatchEvent(new Event('blur'))
+    expect(input.keys.size).toBe(0)
+  })
+})
+
+describe('dragging to look', () => {
+  test('accumulates the yaw of a drag, to the left when dragging right', () => {
+    pointer('pointerdown', 100)
+    pointer('pointermove', 140)
+    pointer('pointermove', 150)
+    expect(input.lookYaw).toBeCloseTo(50 * LOOK_RAD_PER_PX)
+    expect(input.wake).toHaveBeenCalledTimes(2)
+  })
+
+  test('ignores moves without a drag, after it ended, and from another pointer', () => {
+    pointer('pointermove', 50)
+    pointer('pointerdown', 100)
+    pointer('pointermove', 120, 2)
+    pointer('pointerup', 100)
+    pointer('pointermove', 200)
+    expect(input.lookYaw).toBe(0)
+  })
+
+  test('ignores the secondary mouse button', () => {
+    pointer('pointerdown', 100, 1, 2)
+    pointer('pointermove', 150)
+    expect(input.lookYaw).toBe(0)
+  })
+})
+
+describe('cleanup', () => {
+  test('removes every listener it added and clears the held keys', () => {
+    const add = vi.spyOn(surface, 'addEventListener')
+    const remove = vi.spyOn(surface, 'removeEventListener')
+    const other = createWalkInput()
+    const off = attachWalkInput(surface, other)
+    key('keydown', 'KeyS')
+    off()
+    expect(remove).toHaveBeenCalledTimes(add.mock.calls.length)
+    for (const [type, handler] of add.mock.calls) {
+      expect(remove).toHaveBeenCalledWith(type, handler)
+    }
+    expect(other.keys.size).toBe(0)
+    key('keydown', 'KeyD')
+    expect(other.keys.has('KeyD')).toBe(false)
+  })
+})
