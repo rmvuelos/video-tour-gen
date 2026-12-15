@@ -80,7 +80,10 @@ UNFINISHED = (
     "select count(*) filter (where status <> 'valid') as bad from project_files "
     "where project_id = %s and user_id = %s"
 )
-SET_PROJECT = "update projects set status = %s where id = %s and user_id = %s"
+# Only while ingesting: a late job must not overwrite preflight or approved.
+SET_PROJECT = (
+    "update projects set status = %s where id = %s and user_id = %s and status = 'ingesting'"
+)
 
 
 @functools.cache
