@@ -83,7 +83,7 @@ describe('moveCircle', () => {
     expect(end.y).toBeCloseTo(0.1 + WALK_RADIUS_M, 1)
   })
 
-  test('slides along a wall that is not axis aligned', () => {
+  test('slides along a wall that is not axis aligned, keeping its distance', () => {
     const diagonal: Blocker = {
       cx: 0,
       cy: 0,
@@ -92,12 +92,14 @@ describe('moveCircle', () => {
       halfLength: 5,
       halfThickness: 0.1,
     }
-    const end = moveCircle({ x: 1, y: -1 }, { x: 1, y: 0 }, [diagonal], WALK_RADIUS_M)
-    // Pushed out along the normal, so it keeps advancing along the wall direction.
-    expect(end.x + end.y).toBeGreaterThan(0)
-    expect(Math.abs(end.y - end.x)).toBeGreaterThanOrEqual(
-      (0.1 + WALK_RADIUS_M) * Math.SQRT2 - 1e-6,
-    )
+    const along = (p: Vec2) => (p.x + p.y) * Math.SQRT1_2
+    const side = (p: Vec2) => (p.y - p.x) * Math.SQRT1_2
+    const from = { x: 1, y: -0.2 }
+    // One metre along the wall plus 0.6 m into it.
+    const delta = { x: Math.SQRT1_2 * 0.4, y: Math.SQRT1_2 * 1.6 }
+    const end = moveCircle(from, delta, [diagonal], WALK_RADIUS_M)
+    expect(Math.abs(side(end))).toBeCloseTo(0.1 + WALK_RADIUS_M, 3)
+    expect(along(end) - along(from)).toBeCloseTo(1, 1)
   })
 
   test('does not tunnel through a thin wall at high speed', () => {
@@ -228,5 +230,89 @@ describe('buildColliders on the small flat fixture', () => {
     // w_s door: offset 2.0, width 0.9 on the south wall (y = 0).
     expect(walk(blockers, { x: 2, y: 1 }, { x: 0, y: -2 }).y).toBeCloseTo(-1)
     expect(walk(blockers, { x: 3.5, y: 1 }, { x: 0, y: -2 }).y).toBeGreaterThan(0)
+  })
+})
+
+// Corners, junctions and neighbouring openings: the resolver must leave the circle clear of every
+// wall piece at once, not only of the last one it pushed against.
+describe('moveCircle around corners and openings', () => {
+  const wall = (id: string, a: [number, number], b: [number, number], openings: Opening[] = []) =>
+    ({ ...wallWith(...openings), id, a, b }) as Wall
+  const collidersOf = (...walls: Wall[]) =>
+    buildColliders({ ...scene, levels: [{ ...scene.levels[0]!, walls }] })
+  // Smallest distance from the point to any blocker rectangle.
+  const clearance = (p: Vec2, blockers: Blocker[]) =>
+    Math.min(
+      ...blockers.map((b) => {
+        const dx = p.x - b.cx
+        const dy = p.y - b.cy
+        const u = dx * b.ux + dy * b.uy
+        const v = -dx * b.uy + dy * b.ux
+        return Math.hypot(
+          Math.max(Math.abs(u) - b.halfLength, 0),
+          Math.max(Math.abs(v) - b.halfThickness, 0),
+        )
+      }),
+    )
+  const CLEAR = WALK_RADIUS_M - 1e-6
+
+  test('a convex corner hit diagonally leaves the circle clear', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [5, 0]), wall('b', [5, 0], [5, 5]))
+    for (const from of [
+      { x: 6.5, y: -1.5 },
+      { x: 5.6, y: -0.8 },
+    ]) {
+      const end = walk(blockers, from, { x: -1.5, y: 1.5 })
+      expect(clearance(end, blockers)).toBeGreaterThanOrEqual(CLEAR)
+    }
+  })
+
+  test('a door jamb hit diagonally leaves the circle clear and does not go through', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [10, 0], [opening('door', 5, 1)]))
+    const end = walk(blockers, { x: 4.2, y: 1 }, { x: 0.8, y: -1.4 })
+    expect(clearance(end, blockers)).toBeGreaterThanOrEqual(CLEAR)
+  })
+
+  test('a concave L corner stays inside the room', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [10, 0]), wall('b', [0, 0], [0, 10]))
+    const end = walk(blockers, { x: 1, y: 1 }, { x: -3, y: -3 })
+    expect(clearance(end, blockers)).toBeGreaterThanOrEqual(CLEAR)
+    expect(end.x).toBeGreaterThan(0)
+    expect(end.y).toBeGreaterThan(0)
+  })
+
+  test('a T junction keeps the circle out of both walls', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [10, 0]), wall('b', [5, 0], [5, 6]))
+    const end = walk(blockers, { x: 4, y: 3 }, { x: 3, y: -4 })
+    expect(clearance(end, blockers)).toBeGreaterThanOrEqual(CLEAR)
+    expect(end.x).toBeLessThan(5)
+    expect(end.y).toBeGreaterThan(0)
+  })
+
+  test('walks around the free end of a wall', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [10, 0]))
+    const end = walk(blockers, { x: 10.6, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeCloseTo(-1)
+    // Closer than the radius: it is pushed sideways past the end, not stuck on it.
+    const close = walk(blockers, { x: 10.2, y: 1 }, { x: 0, y: -2 })
+    expect(close.y).toBeLessThan(0)
+    expect(close.x).toBeGreaterThanOrEqual(10.1 + WALK_RADIUS_M - 1e-6)
+  })
+
+  test('goes through a door set against the end of its wall', () => {
+    const blockers = collidersOf(wall('a', [0, 0], [10, 0], [opening('door', 0.45, 0.9)]))
+    const end = walk(blockers, { x: 0.45, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeCloseTo(-1)
+  })
+
+  test('a window next to a door blocks only the window', () => {
+    // Door 1.5..2.5, window 2.5..3.5.
+    const blockers = collidersOf(
+      wall('a', [0, 0], [10, 0], [opening('door', 2, 1), opening('window', 3, 1)]),
+    )
+    expect(walk(blockers, { x: 2, y: 1 }, { x: 0, y: -2 }).y).toBeCloseTo(-1)
+    expect(walk(blockers, { x: 3, y: 1 }, { x: 0, y: -2 }).y).toBeGreaterThan(0)
+    const slide = walk(blockers, { x: 2.1, y: 1 }, { x: 1, y: -2 })
+    expect(clearance(slide, blockers)).toBeGreaterThanOrEqual(CLEAR)
   })
 })
