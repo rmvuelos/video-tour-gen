@@ -11,7 +11,7 @@ const TURN_SPEED_RAD_S = Math.PI / 2
 const MAX_FRAME_S = 0.1
 // Below the radius, so the centre cannot hop over even the thinnest wall (0.05 m) in one sub-step.
 const MAX_SUB_STEP_M = 0.1
-const RESOLVE_PASSES = 3
+const RESOLVE_PASSES = 5
 const MIN_WALL_LENGTH_M = 0.001
 const EPS = 1e-9
 
@@ -101,7 +101,9 @@ function pushOut(p: Vec2, b: Blocker, radius: number): Vec2 {
 function resolve(p: Vec2, blockers: readonly Blocker[], radius: number): Vec2 {
   let out = p
   for (let pass = 0; pass < RESOLVE_PASSES; pass++) {
+    const before = out
     for (const b of blockers) out = pushOut(out, b, radius)
+    if (out === before) break // pushOut returns its input when there is no contact
   }
   return out
 }
@@ -156,12 +158,19 @@ export function axesFromKeys(keys: ReadonlySet<string>): WalkAxes {
   }
 }
 
+const RESUME_FRAME_S = 1 / 60
+
+/** After standing still the delta is the idle time, not a frame: resume with one 60 Hz frame. */
+export const frameDt = (deltaSeconds: number, wasMoving: boolean) =>
+  wasMoving ? Math.min(deltaSeconds, MAX_FRAME_S) : RESUME_FRAME_S
+
 export function stepWalk(
   state: WalkState,
   { forward, strafe, turn }: WalkAxes,
   dtSeconds: number,
   blockers: readonly Blocker[],
 ): WalkState {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return state
   const dt = Math.min(dtSeconds, MAX_FRAME_S)
   const yaw = state.yaw + turn * TURN_SPEED_RAD_S * dt
   const norm = Math.max(1, Math.hypot(forward, strafe)) // diagonals are not faster

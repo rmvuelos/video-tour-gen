@@ -60,8 +60,10 @@ describe('Walk', () => {
     mount()
     input.keys.add('KeyW')
     invalidate.mockClear()
+    frames.run(3) // the first frame after idling: the delta is idle time, not a frame
+    expect(lastPosition()[0]).toBeCloseTo(2.5 + WALK_SPEED_MPS / 60)
     frames.run(0.05)
-    expect(lastPosition()[0]).toBeCloseTo(2.5 + WALK_SPEED_MPS * 0.05)
+    expect(lastPosition()[0]).toBeCloseTo(2.5 + WALK_SPEED_MPS * (1 / 60 + 0.05))
     expect(invalidate).toHaveBeenCalled()
   })
 

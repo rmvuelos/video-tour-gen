@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useRef } from 'react'
 import type { Scene } from '../../lib/scene/schema'
 import {
+  frameDt,
   lookWalk,
   startWalk,
   stepWalk,
@@ -25,6 +26,7 @@ export function Walk({
   const invalidate = useThree((s) => s.invalidate)
   const { eyeHeightM } = scene.tour.start
   const state = useRef<WalkState | null>(null)
+  const wasMoving = useRef(false)
 
   useEffect(() => {
     const place = (s: WalkState) => {
@@ -50,9 +52,13 @@ export function Walk({
     if (!current) return
     const { axes, look } = takeInput(input)
     const moving = axes.forward !== 0 || axes.strafe !== 0 || axes.turn !== 0
-    if (!moving && look === 0) return
+    if (!moving && look === 0) {
+      wasMoving.current = false
+      return
+    }
     let next = lookWalk(current, look)
-    if (moving) next = stepWalk(next, axes, dt, blockers)
+    if (moving) next = stepWalk(next, axes, frameDt(dt, wasMoving.current), blockers)
+    wasMoving.current = moving
     state.current = next
     const { position, target } = walkCamera(next, eyeHeightM)
     camera.position.set(...position)
