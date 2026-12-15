@@ -4,9 +4,11 @@ import { Scene } from './scene/schema'
 
 const revision = z.int().min(0)
 const schemaVersion = z.string()
+const warnings = z.array(z.object({ path: z.string(), code: z.string() }))
 const draftEnvelope = z.object({ revision, schema_version: schemaVersion, scene: Scene })
-// PUT answers with the new revision; the scene we sent is not echoed back.
-const savedEnvelope = z.object({ revision, schema_version: schemaVersion })
+// PUT and approve do not echo the scene back; warnings never block.
+const savedEnvelope = z.object({ revision, warnings })
+const approvedEnvelope = z.object({ version: z.int().min(1), approved_at: z.string(), warnings })
 const versionEnvelope = z.object({
   version: z.int().min(1),
   schema_version: schemaVersion,
@@ -17,15 +19,21 @@ const versionEnvelope = z.object({
 /** One thing the server rejected: `path` points into the scene, `null` when it is not about one field. */
 export type SceneIssue = { code: string; message: string; path: string | null }
 
-/** 409: the draft changed since `revision` was read. */
+type ConflictCode = 'revision_conflict' | 'project_not_editable' | 'already_approved'
+
+/** 409. `code` tells a stale revision (reload) from a project that cannot take the change. */
 export class SceneConflictError extends Error {
-  constructor() {
-    super('The scene changed somewhere else.')
+  constructor(readonly code: ConflictCode) {
+    super(
+      code === 'revision_conflict'
+        ? 'The scene changed somewhere else.'
+        : 'The project does not accept this change now.',
+    )
     this.name = 'SceneConflictError'
   }
 }
 
-/** 422 on save: the scene does not validate. */
+/** 422 on save: bad JSON, bad envelope or a scene that does not validate. */
 export class SceneInvalidError extends Error {
   constructor(readonly issues: SceneIssue[]) {
     super('The scene is not valid.')
@@ -62,10 +70,14 @@ function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
   return result.data
 }
 
+const CONFLICTS = new Set<string>(['revision_conflict', 'project_not_editable', 'already_approved'])
+
 /** Turns the API's status codes into the typed errors; anything else passes through unchanged. */
 function mapError(error: unknown, on422: (issues: SceneIssue[]) => Error) {
   if (error instanceof ApiRequestError) {
-    if (error.status === 409) return new SceneConflictError()
+    if (error.status === 409 && CONFLICTS.has(error.code)) {
+      return new SceneConflictError(error.code as ConflictCode)
+    }
     if (error.status === 422) return on422(issuesOf(error))
   }
   return error
@@ -99,7 +111,7 @@ export async function approveScene(
   try {
     const body = { revision: expectedRevision }
     const url = `${base(projectId)}/approve`
-    return parse(versionEnvelope, await apiFetch(url, { method: 'POST', body, signal }))
+    return parse(approvedEnvelope, await apiFetch(url, { method: 'POST', body, signal }))
   } catch (error) {
     throw mapError(error, (issues) => new SceneNotApprovableError(issues))
   }
