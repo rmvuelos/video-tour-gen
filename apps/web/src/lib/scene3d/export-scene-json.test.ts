@@ -4,7 +4,7 @@ import { Scene } from '../scene/schema'
 import { sanitizeSceneForExport } from './export-scene-json'
 
 const scene = Scene.parse(fixture)
-const FORBIDDEN_KEYS = new Set(['fileId', 'projectId', 'userId', 'ownerId', 'plan', 'photos'])
+const FORBIDDEN_KEYS = new Set(['fileId', 'projectId', 'userId', 'ownerId'])
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 
 /** Every key and string value of the document, at any depth. */
@@ -39,6 +39,8 @@ describe('sanitizeSceneForExport (D-32)', () => {
   })
 
   test('keeps the geometry and still is a valid canonical scene', () => {
+    expect(exported.plan).toBeNull()
+    expect(exported.photos).toEqual([])
     expect(exported.levels).toEqual(scene.levels)
     expect(exported.materials).toEqual(scene.materials)
     expect(exported.tour).toEqual(scene.tour)
