@@ -1,0 +1,190 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
+import {
+  Scene,
+  type Level,
+  type Material,
+  type Opening,
+  type Photo,
+  type Plan,
+  type Prov,
+  type Room,
+  type Wall,
+} from './schema'
+
+const SCENE_DIR = resolve(import.meta.dirname, '../../../../../shared/scene')
+const FIXTURES = resolve(SCENE_DIR, 'fixtures')
+
+const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
+const jsonFiles = (dir: string): string[] =>
+  readdirSync(resolve(FIXTURES, dir))
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+
+// Minimal RFC 6902 (add / remove / replace), enough for the fixtures.
+type Op = { op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }
+const unescape = (s: string): string => s.replaceAll('~1', '/').replaceAll('~0', '~')
+
+function applyPatch(doc: unknown, ops: Op[]): unknown {
+  const root = structuredClone(doc) as Record<string, unknown>
+  for (const { op, path, value } of ops) {
+    const segs = path.split('/').slice(1).map(unescape)
+    const last = segs.pop() as string
+    const parent = segs.reduce<unknown>((node, s) => (node as Record<string, unknown>)[s], root)
+    if (Array.isArray(parent)) {
+      const i = last === '-' ? parent.length : Number(last)
+      if (op === 'add') parent.splice(i, 0, value)
+      else if (op === 'remove') parent.splice(i, 1)
+      else parent[i] = value
+    } else {
+      const obj = parent as Record<string, unknown>
+      if (op === 'remove') delete obj[last]
+      else obj[last] = value
+    }
+  }
+  return root
+}
+
+const toPointer = (path: readonly PropertyKey[]): string =>
+  path.map((s) => '/' + String(s).replaceAll('~', '~0').replaceAll('/', '~1')).join('')
+
+// README rule: pass if any issue path is an ancestor or a descendant of expectedPath (whole segments).
+const isRelated = (a: string, b: string): boolean =>
+  a === b || a === '' || b === '' || a.startsWith(b + '/') || b.startsWith(a + '/')
+
+describe('fixture corpus', () => {
+  it.each(jsonFiles('valid'))('valid/%s passes', (file) => {
+    const result = Scene.safeParse(readJson(resolve(FIXTURES, 'valid', file)))
+    expect(result.error?.issues ?? []).toEqual([])
+  })
+
+  it.each(jsonFiles('invalid'))('invalid/%s fails at expectedPath', (file) => {
+    const fx = readJson(resolve(FIXTURES, 'invalid', file)) as {
+      base: string
+      patch: Op[]
+      expectedPath: string
+    }
+    const base = readJson(resolve(FIXTURES, fx.base))
+    expect(Scene.safeParse(base).success).toBe(true)
+
+    const result = Scene.safeParse(applyPatch(base, fx.patch))
+    expect(result.success).toBe(false)
+    const paths = (result.error?.issues ?? []).map((i) => toPointer(i.path))
+    expect(paths.some((p) => isRelated(p, fx.expectedPath))).toBe(true)
+  })
+})
+
+// Coverage: property names, `required` and `enum` per path. Conditionals (Prov, calibration) are
+// not compared here; the invalid corpus covers them.
+type Node = {
+  $ref?: string
+  anyOf?: Node[]
+  properties?: Record<string, Node>
+  required?: string[]
+  items?: Node
+  enum?: unknown[]
+}
+type Shape = Record<string, unknown>
+
+function collect(node: Node, path: string, resolveRef: (ref: string) => Node, out: Shape): void {
+  if (node.$ref) return collect(resolveRef(node.$ref), path, resolveRef, out)
+  node.anyOf?.forEach((n) => collect(n, path, resolveRef, out))
+  if (node.enum) out[`${path}#enum`] = [...node.enum].sort()
+  if (node.items) collect(node.items, `${path}[]`, resolveRef, out)
+  if (node.properties) {
+    out[`${path}#props`] = Object.keys(node.properties).sort()
+    out[`${path}#required`] = [...(node.required ?? [])].sort()
+    for (const [k, v] of Object.entries(node.properties)) {
+      collect(v, `${path}.${k}`, resolveRef, out)
+    }
+  }
+}
+
+describe('coverage against scene.schema.json', () => {
+  it('matches property names, required and enums', () => {
+    const source = readJson(resolve(SCENE_DIR, 'scene.schema.json')) as Node & {
+      $defs: Record<string, Node>
+    }
+    const fromSource: Shape = {}
+    collect(source, '', (ref) => source.$defs[ref.replace('#/$defs/', '')] as Node, fromSource)
+
+    const generated = z.toJSONSchema(Scene) as Node
+    const fromZod: Shape = {}
+    collect(generated, '', () => ({}), fromZod)
+
+    expect(fromZod).toEqual(fromSource)
+    expect(Object.keys(fromSource).length).toBeGreaterThan(40)
+  })
+})
+
+// Compile-time check that the inferred types accept the documented shapes (and use each export).
+describe('inferred types', () => {
+  it('compose into a scene that parses', () => {
+    const user: Prov = { source: 'user' }
+    const opening: Opening = {
+      id: 'o_1',
+      type: 'door',
+      offsetM: 1,
+      widthM: 0.8,
+      heightM: 2.1,
+      sillM: 0,
+      prov: user,
+    }
+    const wall: Wall = {
+      id: 'w_1',
+      a: [0, 0],
+      b: [4, 0],
+      thicknessM: 0.2,
+      prov: user,
+      openings: [opening],
+    }
+    const room: Room = {
+      id: 'r_1',
+      polygon: [
+        [0, 0],
+        [4, 0],
+        [4, 3],
+      ],
+      prov: user,
+      name: 'Room',
+      type: 'other',
+      labelProv: user,
+    }
+    const level: Level = {
+      id: 'lvl_0',
+      heightM: 2.5,
+      heightProv: { source: 'default' },
+      wallMaterialId: 'mat_1',
+      walls: [wall],
+      rooms: [room],
+    }
+    const material: Material = { id: 'mat_1', name: 'Wall', colorHex: '#FFFFFF', prov: user }
+    const plan: Plan = {
+      fileId: '3a1f0c52-7b9e-4d21-8c6a-1e5b9f0d2a10',
+      widthPx: 100,
+      heightPx: 100,
+      calibration: {
+        metersPerPx: 0.01,
+        originPx: [0, 100],
+        method: 'assumed',
+        prov: { source: 'default' },
+      },
+    }
+    const photo: Photo = {
+      fileId: '6f1c2a9e-3b7d-4c1e-9a52-0d8e4b7f1a01',
+      roomId: null,
+      assignmentProv: user,
+    }
+    const scene = {
+      schemaVersion: '0.1.0',
+      plan,
+      levels: [level],
+      materials: [material],
+      photos: [photo],
+      tour: { start: { position: [1, 1], yawDeg: 0, eyeHeightM: 1.6, prov: user } },
+    }
+    expect(Scene.safeParse(scene).success).toBe(true)
+  })
+})
