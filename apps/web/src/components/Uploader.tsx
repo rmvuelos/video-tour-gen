@@ -3,7 +3,7 @@ import type { FileRejection } from 'react-dropzone'
 import limits from '../../../../shared/input-limits.json'
 import gridIcon from '../assets/icons/grid.svg'
 import imageIcon from '../assets/icons/image.svg'
-import { DEFAULT_AREA_KIND, type AreaKind } from '../lib/details'
+import { toAreaKind, type AreaKind } from '../lib/details'
 import { formatBytes } from '../lib/format-bytes'
 import { planPageIndex } from '../lib/pdf-pages'
 import {
@@ -155,7 +155,7 @@ export function Uploader({
   // Kept here, not in the form: a reload of the files must not lose what was typed.
   const [details, setDetails] = useState<Details>({
     area: initial?.area_m2 == null ? '' : String(initial.area_m2),
-    areaKind: initial?.area_kind ?? DEFAULT_AREA_KIND,
+    areaKind: toAreaKind(initial?.area_kind),
     description: initial?.description ?? '',
   })
   // The page chosen for the plan with that id, and how many pages its PDF has (0: unknown).

@@ -118,14 +118,17 @@ export function SubmitForm({
                 <legend className="mb-2 text-label font-medium text-fg">Area type</legend>
                 <div className="flex flex-wrap gap-x-6 gap-y-2">
                   {AREA_KINDS.map(({ value, label }) => (
-                    <label key={value} className="flex items-center gap-2 text-body text-fg">
+                    <label
+                      key={value}
+                      className="flex min-h-6 items-center gap-2 text-body text-fg"
+                    >
                       <input
                         type="radio"
                         name={`${kindHelpId}-kind`}
                         value={value}
                         checked={values.areaKind === value}
                         onChange={() => onChange({ ...values, areaKind: value })}
-                        className="size-5 accent-accent"
+                        className="size-5 shrink-0 appearance-none rounded-full border-2 border-field-border bg-surface checked:border-[6px] checked:border-accent"
                       />
                       {label}
                     </label>
@@ -133,7 +136,7 @@ export function SubmitForm({
                 </div>
                 <p id={kindHelpId} className="text-caption text-fg-muted">
                   Usable area is the floor space inside the walls. Built area also counts the walls
-                  and shared spaces.
+                  and shared spaces. Only used when you enter an area.
                 </p>
               </fieldset>
               <Field
