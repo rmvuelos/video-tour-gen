@@ -100,7 +100,7 @@ function dropUvs(geometry: Mesh['geometry']) {
 }
 
 /**
- * The approved scene as a binary GLB (escena-canonica �6). It prepares the scene itself
+ * The approved scene as a binary GLB (escena-canonica section 6). It prepares the scene itself
  * (`prepareExportScene`: aliased ids, no plan or photos), so it cannot leak what D-32 forbids; call
  * `prepareExportScene` for `scene.json` too and the ids in both files match. Load it with a dynamic
  * import.
