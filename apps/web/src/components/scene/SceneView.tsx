@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react'
 import { Color, LinearSRGBColorSpace, MeshStandardMaterial } from 'three'
 import { buildSceneGeometry } from '../../lib/scene3d/build-scene-geometry'
 import type { LinearRgb } from '../../lib/scene3d/color'
-import type { SceneInput } from '../../lib/scene3d/types'
+import type { Scene } from '../../lib/scene/schema'
 import { Orbit } from './Orbit'
 
 const areaText = (m2: number) => `${Number(m2.toFixed(1))} m²`
@@ -21,15 +21,14 @@ function materialsByColor(colors: readonly LinearRgb[]) {
   return (rgb: LinearRgb) => map.get(rgb.join(','))!
 }
 
-function build(scene: SceneInput) {
+function build(scene: Scene) {
   const geometry = buildSceneGeometry(scene)
   const nodes = [...geometry.walls, ...geometry.rooms]
   const materialOf = materialsByColor(nodes.map((n) => n.color))
   return { ...geometry, materialOf, nodes }
 }
 
-// TODO: SceneInput is a local minimal type; switch to the zod type from lib/scene/schema.ts (PR 2b).
-export function SceneView({ scene }: { scene: SceneInput }) {
+export function SceneView({ scene }: { scene: Scene }) {
   const built = useMemo(() => build(scene), [scene])
   const { walls, rooms, camera, materialOf, nodes } = built
   // Free GPU buffers of the previous scene. Safe under StrictMode: three re-uploads a disposed

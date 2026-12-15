@@ -1,5 +1,5 @@
 import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2 } from 'three'
-import type { Point } from './types'
+import type { Point } from '../scene/schema'
 
 export function polygonAreaM2(polygon: readonly Point[]): number {
   const twice = polygon.reduce((sum, [x, y], i) => {

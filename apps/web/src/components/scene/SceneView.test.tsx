@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { BufferGeometry } from 'three'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
-import type { SceneInput } from '../../lib/scene3d/types'
+import type { Scene } from '../../lib/scene/schema'
 import { SceneView } from './SceneView'
 
 // jsdom has no WebGL: the canvas is replaced by a placeholder.
@@ -11,7 +11,7 @@ vi.mock('@react-three/fiber', () => ({
   useThree: () => ({}),
 }))
 
-const scene = fixture as unknown as SceneInput
+const scene = fixture as unknown as Scene
 
 afterEach(() => vi.restoreAllMocks())
 

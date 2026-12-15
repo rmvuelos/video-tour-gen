@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import fixture from '../../../../shared/scene/fixtures/valid/small-flat.json'
-import type { SceneInput } from '../lib/scene3d/types'
+import type { Scene } from '../lib/scene/schema'
 
 // three and R3F load with this chunk only, never with the main bundle.
 const SceneView = lazy(() =>
@@ -12,7 +12,7 @@ export default function SceneDevPage() {
     <main className="p-8">
       <h1 className="mb-4 text-title font-semibold text-fg">small-flat in 3D</h1>
       <Suspense fallback={<p>Loading 3D view…</p>}>
-        <SceneView scene={fixture as unknown as SceneInput} />
+        <SceneView scene={fixture as unknown as Scene} />
       </Suspense>
     </main>
   )

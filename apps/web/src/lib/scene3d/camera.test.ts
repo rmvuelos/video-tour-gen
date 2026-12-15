@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
+import type { Scene } from '../scene/schema'
 import { startCamera } from './camera'
 
-const start = (yawDeg: number) => ({
-  position: [2.5, 2] as const,
+const start = (yawDeg: number): Scene['tour']['start'] => ({
+  position: [2.5, 2],
   yawDeg,
   eyeHeightM: 1.6,
   prov: { source: 'default' },
