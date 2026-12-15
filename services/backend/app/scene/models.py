@@ -6,8 +6,10 @@ Structural rules only; semantic and approval rules live in `validation.py`. Test
 
 from typing import Annotated, Any, ClassVar, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
+
+from app.validation import printable
 
 # strict: no bool-as-number, no "1" for 1.
 # frozen is shallow: it blocks attribute assignment, but the lists inside (walls, polygon...) are
@@ -31,6 +33,8 @@ class _Model(BaseModel):
         return data
 
 
+# Free text: no control, invisible or lone-surrogate characters (Postgres rejects \u0000 in jsonb).
+Text = AfterValidator(printable)
 Id = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 Uuid = Annotated[
     str, Field(pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
@@ -64,7 +68,7 @@ RoomType = Literal[
 class Prov(_Model):
     source: Source
     confidence: Annotated[float, Field(ge=0, le=1)] | None = None
-    method: Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    method: Annotated[str, Field(min_length=1, max_length=64), Text] | None = None
 
     @model_validator(mode="after")
     def _confidence_follows_source(self) -> Self:
@@ -130,7 +134,7 @@ class Room(_Model):
     id: Id
     polygon: Annotated[list[Point], Field(min_length=3, max_length=200)]
     prov: Prov
-    name: Annotated[str, Field(max_length=60)]
+    name: Annotated[str, Field(max_length=60), Text]
     type: RoomType
     label_prov: Prov
     floor_material_id: Id | None = None
@@ -147,7 +151,7 @@ class Level(_Model):
 
 class Material(_Model):
     id: Id
-    name: Annotated[str, Field(min_length=1, max_length=60)]
+    name: Annotated[str, Field(min_length=1, max_length=60), Text]
     color_hex: ColorHex
     prov: Prov
 

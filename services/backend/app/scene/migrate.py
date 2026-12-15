@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 CURRENT_SCHEMA_VERSION = "0.1.0"
-SEMVER = re.compile(r"^(\d+)\.\d+\.\d+$")
+SEMVER = re.compile(r"([0-9]{1,9})\.[0-9]{1,9}\.[0-9]{1,9}")  # bounded: int() never blows up
 
 Step = Callable[[dict[str, Any]], dict[str, Any]]
 # source MAJOR (as text) -> pure function that returns the scene at the next MAJOR.
@@ -19,7 +19,7 @@ class UnsupportedSchemaVersion(Exception):
 
 
 def _major(version: object) -> int:
-    match = SEMVER.match(version) if isinstance(version, str) else None
+    match = SEMVER.fullmatch(version) if isinstance(version, str) else None
     if match is None:
         raise UnsupportedSchemaVersion("unreadable schemaVersion")
     return int(match.group(1))
