@@ -1,7 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
+import { fixtureNames, readSceneJson } from '../../test-scene-files'
 import {
   Scene,
   type Level,
@@ -13,15 +12,6 @@ import {
   type Room,
   type Wall,
 } from './schema'
-
-const SCENE_DIR = resolve(import.meta.dirname, '../../../../../shared/scene')
-const FIXTURES = resolve(SCENE_DIR, 'fixtures')
-
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
-const jsonFiles = (dir: string): string[] =>
-  readdirSync(resolve(FIXTURES, dir))
-    .filter((f) => f.endsWith('.json'))
-    .sort()
 
 // Minimal RFC 6902 (add / remove / replace), enough for the fixtures.
 type Op = { op: 'add' | 'remove' | 'replace'; path: string; value?: unknown }
@@ -50,23 +40,44 @@ function applyPatch(doc: unknown, ops: Op[]): unknown {
 const toPointer = (path: readonly PropertyKey[]): string =>
   path.map((s) => '/' + String(s).replaceAll('~', '~0').replaceAll('/', '~1')).join('')
 
-// README rule: pass if any issue path is an ancestor or a descendant of expectedPath (whole segments).
-const isRelated = (a: string, b: string): boolean =>
-  a === b || a === '' || b === '' || a.startsWith(b + '/') || b.startsWith(a + '/')
+// README rule: any issue path that is an ancestor or a descendant of expectedPath, by whole
+// segments. The root (`''`) is related to everything only when expectedPath is itself the root.
+const isRelated = (issuePath: string, expectedPath: string): boolean => {
+  const a = issuePath.split('/').slice(1)
+  const b = expectedPath.split('/').slice(1)
+  const n = Math.min(a.length, b.length)
+  if (n === 0) return a.length === b.length
+  return a.slice(0, n).every((seg, i) => seg === b[i])
+}
+
+describe('isRelated', () => {
+  it.each([
+    ['/a/b', '/a/b', true],
+    ['/a', '/a/b', true],
+    ['/a/b/c', '/a/b', true],
+    ['/a/bc', '/a/b', false],
+    ['/a/x', '/a/b', false],
+    ['', '/a/b', false],
+    ['/a/b', '', false],
+    ['', '', true],
+  ])('%j vs %j -> %s', (issue, expected, want) => {
+    expect(isRelated(issue, expected)).toBe(want)
+  })
+})
 
 describe('fixture corpus', () => {
-  it.each(jsonFiles('valid'))('valid/%s passes', (file) => {
-    const result = Scene.safeParse(readJson(resolve(FIXTURES, 'valid', file)))
+  it.each(fixtureNames('valid'))('valid/%s passes', (file) => {
+    const result = Scene.safeParse(readSceneJson(`fixtures/valid/${file}`))
     expect(result.error?.issues ?? []).toEqual([])
   })
 
-  it.each(jsonFiles('invalid'))('invalid/%s fails at expectedPath', (file) => {
-    const fx = readJson(resolve(FIXTURES, 'invalid', file)) as {
+  it.each(fixtureNames('invalid'))('invalid/%s fails at expectedPath', (file) => {
+    const fx = readSceneJson(`fixtures/invalid/${file}`) as {
       base: string
       patch: Op[]
       expectedPath: string
     }
-    const base = readJson(resolve(FIXTURES, fx.base))
+    const base = readSceneJson(`fixtures/${fx.base}`)
     expect(Scene.safeParse(base).success).toBe(true)
 
     const result = Scene.safeParse(applyPatch(base, fx.patch))
@@ -144,7 +155,7 @@ function collect(node: Node, path: string, resolveRef: (ref: string) => Node, ou
 
 describe('coverage against scene.schema.json', () => {
   it('matches properties, required and every value constraint', () => {
-    const source = readJson(resolve(SCENE_DIR, 'scene.schema.json')) as Node & {
+    const source = readSceneJson('scene.schema.json') as Node & {
       $defs: Record<string, Node>
     }
     const fromSource: Shape = {}

@@ -1,28 +1,10 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { readSceneJson } from '../../test-scene-files'
 import { mToPx, normalizeYaw, polygonArea, pxToM, rescale } from './geometry'
 import { Scene } from './schema'
 
-const flat = Scene.parse(
-  JSON.parse(
-    readFileSync(
-      resolve(import.meta.dirname, '../../../../../shared/scene/fixtures/valid/small-flat.json'),
-      'utf8',
-    ),
-  ),
-)
-const canvas = Scene.parse(
-  JSON.parse(
-    readFileSync(
-      resolve(
-        import.meta.dirname,
-        '../../../../../shared/scene/fixtures/valid/canvas-minimal.json',
-      ),
-      'utf8',
-    ),
-  ),
-)
+const flat = Scene.parse(readSceneJson('fixtures/valid/small-flat.json'))
+const canvas = Scene.parse(readSceneJson('fixtures/valid/canvas-minimal.json'))
 
 describe('px <-> m', () => {
   const cal = { metersPerPx: 0.004, originPx: [200, 1100] as [number, number] }
