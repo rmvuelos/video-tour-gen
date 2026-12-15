@@ -3,7 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
-const MARKERS = ['UiGallery', 'UI primitives']
+// Minified code renames identifiers, so the markers are literals that survive (UI text, library names).
+const MARKERS = [
+  'UiGallery',
+  'UI primitives',
+  'SceneDevPage',
+  'small-flat in 3D',
+  'Loading 3D view',
+  'OrbitControls',
+  '@react-three',
+]
 const dist = join(import.meta.dirname, '..', 'apps', 'web', 'dist')
 
 const files = readdirSync(dist, { recursive: true, withFileTypes: true })
