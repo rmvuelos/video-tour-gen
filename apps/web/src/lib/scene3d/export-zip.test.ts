@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { describe, expect, test } from 'vitest'
-import { buildExportZip } from './export-zip'
+import { PLACEHOLDER_INDEX_HTML, PLACEHOLDER_VIEWER_JS, buildExportZip } from './export-zip'
 
 const input = {
   glb: new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]),
@@ -27,5 +27,12 @@ describe('buildExportZip', () => {
     expect(text('scene.json')).toBe(input.sceneJson)
     expect(text('index.html')).toBe(input.indexHtml)
     expect(text('viewer.js')).toBe(input.viewerJs)
+  })
+})
+
+describe('placeholder viewer', () => {
+  test('index.html loads viewer.js, which reads scene.json', () => {
+    expect(PLACEHOLDER_INDEX_HTML).toContain('src="viewer.js"')
+    expect(PLACEHOLDER_VIEWER_JS).toContain("fetch('scene.json')")
   })
 })
