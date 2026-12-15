@@ -6,12 +6,18 @@ export interface StartCamera {
   target: readonly [number, number, number]
 }
 
-/** `tour.start` to 3D: X = x, Y = eye height, Z = -y; yaw is counter-clockwise from +x. */
-export function startCamera({ position, yawDeg, eyeHeightM }: Scene['tour']['start']): StartCamera {
-  const yaw = (yawDeg * Math.PI) / 180
-  const [x, y] = position
+/** A plan position and yaw (radians, counter-clockwise from +x) to 3D: X = x, Y = eye height, Z = -y. */
+export function cameraAt(x: number, y: number, yawRad: number, eyeHeightM: number): StartCamera {
   return {
     position: [x, eyeHeightM, -y],
-    target: [x + Math.cos(yaw), eyeHeightM, -(y + Math.sin(yaw))],
+    target: [x + Math.cos(yawRad), eyeHeightM, -(y + Math.sin(yawRad))],
   }
+}
+
+export function startCamera({
+  position: [x, y],
+  yawDeg,
+  eyeHeightM,
+}: Scene['tour']['start']): StartCamera {
+  return cameraAt(x, y, (yawDeg * Math.PI) / 180, eyeHeightM)
 }
