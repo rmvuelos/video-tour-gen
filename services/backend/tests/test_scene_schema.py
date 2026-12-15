@@ -9,12 +9,10 @@ from typing import Any
 import pytest
 from jsonschema import Draft202012Validator
 
-_REPO_SHARED = Path(__file__).resolve().parents[3] / "shared"
 # In the container /shared is a mount (same override as limits.py); in the repo it is ../../shared.
+_LIMITS = os.environ.get("INPUT_LIMITS_PATH")
 SCENE_DIR = (
-    Path(os.environ["INPUT_LIMITS_PATH"]).parent
-    if "INPUT_LIMITS_PATH" in os.environ
-    else _REPO_SHARED
+    Path(_LIMITS).parent if _LIMITS else Path(__file__).resolve().parents[3] / "shared"
 ) / "scene"
 FIXTURES = SCENE_DIR / "fixtures"
 
