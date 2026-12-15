@@ -4,7 +4,8 @@ import type { AreaKind } from './details'
 export const PAGE_SIZE = 20
 export const NAME_MAX = 120
 
-type ProjectStatus = 'draft' | 'ingesting' | 'ready' | 'needs_fix'
+type ProjectStatus =
+  'draft' | 'ingesting' | 'ready' | 'needs_fix' | 'analyzing' | 'preflight' | 'approved'
 export type Project = {
   id: string
   name: string

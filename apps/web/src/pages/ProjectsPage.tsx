@@ -23,6 +23,9 @@ const STATUS_TEXT: Record<Project['status'], string> = {
   ingesting: 'Processing',
   ready: 'Ready',
   needs_fix: 'Needs fixes',
+  analyzing: 'Analyzing',
+  preflight: 'In review',
+  approved: 'Approved',
 }
 const formatDate = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' })
 

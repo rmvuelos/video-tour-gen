@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Alert } from '../components/ui/Alert'
+import { Card } from '../components/ui/Card'
 import { PageTitle } from '../components/PageTitle'
 import { IngestStatus } from '../components/IngestStatus'
 import { ReadyView } from '../components/ReadyView'
@@ -28,35 +29,56 @@ function ProjectBody({
   onSettled: () => void
   onNotEditable: () => void
 }) {
-  if (project.status === 'ingesting') {
-    // A failed job stays here with its retry; only a finished one changes the project.
-    return (
-      <IngestStatus
-        key={project.id}
-        projectId={project.id}
-        onSettled={(job) => job.status === 'done' && onSettled()}
-      />
-    )
+  switch (project.status) {
+    case 'ingesting':
+      // A failed job stays here with its retry; only a finished one changes the project.
+      return (
+        <IngestStatus
+          key={project.id}
+          projectId={project.id}
+          onSettled={(job) => job.status === 'done' && onSettled()}
+        />
+      )
+    case 'ready':
+      return <ReadyView key={project.id} projectId={project.id} />
+    // shortcut: a one-line placeholder, the real screen arrives with the pre-flight editor (Figma frame 02).
+    case 'analyzing':
+      return <Placeholder live>We are analyzing your files.</Placeholder>
+    case 'preflight':
+      return <Placeholder>Your floor plan is ready for review.</Placeholder>
+    case 'approved':
+      return <Placeholder>This project is approved.</Placeholder>
+    case 'draft':
+    case 'needs_fix':
+      return (
+        <>
+          <UploadHeader />
+          <Uploader
+            key={project.id}
+            projectId={project.id}
+            projectName={project.name}
+            initial={{
+              area_m2: project.area_m2,
+              area_kind: project.area_kind,
+              description: project.description,
+            }}
+            onSubmitted={onSubmitted}
+            onNotEditable={onNotEditable}
+          />
+        </>
+      )
+    default:
+      return project.status satisfies never
   }
-  if (project.status === 'ready') {
-    return <ReadyView key={project.id} projectId={project.id} />
-  }
+}
+
+function Placeholder({ children, live }: { children: string; live?: boolean }) {
   return (
-    <>
-      <UploadHeader />
-      <Uploader
-        key={project.id}
-        projectId={project.id}
-        projectName={project.name}
-        initial={{
-          area_m2: project.area_m2,
-          area_kind: project.area_kind,
-          description: project.description,
-        }}
-        onSubmitted={onSubmitted}
-        onNotEditable={onNotEditable}
-      />
-    </>
+    <Card className="max-w-xl p-6">
+      <p role={live ? 'status' : undefined} className="text-body">
+        {children}
+      </p>
+    </Card>
   )
 }
 
