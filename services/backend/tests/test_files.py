@@ -130,7 +130,11 @@ def test_unknown_foreign_or_malformed_project_is_404(client: TestClient, pool: F
     assert pool.ran("for update")[0] == (PROJECT_ID, USER.id)
 
 
-@pytest.mark.parametrize("status", ["ingesting", "ready"])
+# D-31: from the analysis on, files only change by re-analysing.
+LOCKED = ["ingesting", "ready", "analyzing", "preflight", "approved"]
+
+
+@pytest.mark.parametrize("status", LOCKED)
 def test_only_editable_projects_accept_files(
     client: TestClient, pool: FakePool, status: str
 ) -> None:
@@ -188,7 +192,7 @@ def test_delete_of_a_file_that_is_not_yours_is_404_and_touches_nothing(
     assert client.delete(f"{URL}/not-a-uuid").status_code == 404
 
 
-@pytest.mark.parametrize("status", ["ingesting", "ready"])
+@pytest.mark.parametrize("status", LOCKED)
 def test_delete_only_when_editable(
     client: TestClient, pool: FakePool, storage: FakeStorage, status: str
 ) -> None:
