@@ -130,6 +130,20 @@ export function startWalk(scene: Scene, blockers: readonly Blocker[]): WalkState
 export const walkCamera = ({ x, y, yaw }: WalkState, eyeHeightM: number): StartCamera =>
   cameraAt(x, y, yaw, eyeHeightM)
 
+/** Every key the walk reacts to; the input layer lets all others through. */
+export const WALK_KEYS: ReadonlySet<string> = new Set([
+  'KeyW',
+  'KeyA',
+  'KeyS',
+  'KeyD',
+  'KeyQ',
+  'KeyE',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+])
+
 const held = (keys: ReadonlySet<string>, ...codes: string[]) => codes.some((c) => keys.has(c))
 const axis = (plus: boolean, minus: boolean) => Number(plus) - Number(minus)
 
