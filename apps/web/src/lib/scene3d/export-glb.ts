@@ -11,7 +11,6 @@ import type { Scene } from '../scene/schema'
 import { buildSceneGeometry } from './build-scene-geometry'
 import type { LinearRgb } from './color'
 import { prepareExportScene } from './export-scene-json'
-import type { SceneInput } from './types'
 
 const ROUGHNESS = 0.9
 // escena-canonica §6: "yfov de 60° (por acordar)".
@@ -28,7 +27,7 @@ function named(name: string, vtg: object, parent: Object3D): Object3D {
 
 /** Builds the glTF node tree of §6 for an approved scene. Plain colours, no textures. */
 function buildExportScene(scene: Scene, sceneVersion: number): ThreeScene {
-  const geometry = buildSceneGeometry(scene as SceneInput) // local SceneInput is looser on optionals; drops with types.ts
+  const geometry = buildSceneGeometry(scene)
   const materials = new Map<string, MeshStandardMaterial>()
   const material = (id: string | undefined, fallback: LinearRgb) => {
     const key = id ?? ''
