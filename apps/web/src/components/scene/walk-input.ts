@@ -67,7 +67,7 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
     input.lookYaw = 0
   }
   const onPointerDown = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (drag || (e.pointerType === 'mouse' && e.button !== 0)) return
     drag = { pointerId: e.pointerId, x: e.clientX }
     surface.setPointerCapture?.(e.pointerId)
   }
@@ -77,6 +77,7 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
     drag.x = e.clientX
     input.wake()
   }
+  const onContextMenu = (e: Event) => e.preventDefault()
   const onPointerEnd = (e: PointerEvent) => {
     if (drag?.pointerId === e.pointerId) drag = null
   }
@@ -88,6 +89,7 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
   surface.addEventListener('pointermove', onPointerMove)
   surface.addEventListener('pointerup', onPointerEnd)
   surface.addEventListener('pointercancel', onPointerEnd)
+  surface.addEventListener('contextmenu', onContextMenu) // a long press would open it mid-drag
   return () => {
     surface.removeEventListener('keydown', onKeyDown)
     surface.removeEventListener('keyup', onKeyUp)
@@ -96,6 +98,7 @@ export function attachWalkInput(surface: HTMLElement, input: WalkInput): () => v
     surface.removeEventListener('pointermove', onPointerMove)
     surface.removeEventListener('pointerup', onPointerEnd)
     surface.removeEventListener('pointercancel', onPointerEnd)
+    surface.removeEventListener('contextmenu', onContextMenu)
     forgetAll()
   }
 }
