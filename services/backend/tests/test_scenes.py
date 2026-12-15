@@ -425,3 +425,12 @@ def test_a_jsonb_over_the_table_cap_is_413_not_500(client: TestClient, pool: Fak
 
     assert response.status_code == 413
     assert error(response)["code"] == "scene_too_large"
+
+
+def test_a_huge_unknown_key_does_not_blow_up_the_error_paths(client: TestClient) -> None:
+    bad = scene() | {"k" * 100_000: 1}
+
+    response = client.put(URL, json={"revision": 3, "scene": bad})
+
+    assert response.status_code == 422
+    assert all(len(d["path"]) <= 200 for d in error(response)["details"])
