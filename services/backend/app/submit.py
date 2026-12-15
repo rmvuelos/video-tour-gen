@@ -1,13 +1,13 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
 import psycopg
 from fastapi import APIRouter
 from psycopg.rows import DictRow
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 from app.auth import CurrentUserDep
 from app.db import Pool, PoolDep, connection
@@ -52,7 +52,8 @@ PAGE = (
 # coalesce: details not sent now keep what an earlier attempt saved.
 SAVE_PROJECT = (
     "update projects set area_m2 = coalesce(%s, area_m2), "
-    "description = coalesce(%s, description), status = 'ingesting' where id = %s and user_id = %s"
+    "description = coalesce(%s, description), area_kind = coalesce(%s, area_kind), "
+    "status = 'ingesting' where id = %s and user_id = %s"
 )
 INSERT_JOB = (
     "insert into jobs (project_id, user_id, type) values (%s, %s, 'ingest') "
@@ -83,9 +84,26 @@ class SubmitIn(BaseModel):
         ),
     ] = None
     area_m2: Annotated[float | None, Field(gt=0, le=AREA_MAX_M2, allow_inf_nan=False)] = None
+    area_kind: Annotated[
+        Literal["useful", "built"] | None,
+        Field(
+            description="Whether area_m2 is the usable or the built floor area (D-29). "
+            "Defaults to `useful` when area_m2 is sent without it.",
+        ),
+    ] = None
     description: (
         Annotated[str, Field(max_length=DESCRIPTION_MAX_CHARS), AfterValidator(_note)] | None
     ) = None
+
+    @model_validator(mode="after")
+    def _kind_needs_area(self) -> Self:
+        if self.area_kind is not None and self.area_m2 is None:
+            raise ValueError("area_kind needs area_m2")
+        return self
+
+    @property
+    def stored_area_kind(self) -> str | None:
+        return self.area_kind or ("useful" if self.area_m2 is not None else None)
 
 
 class Job(BaseModel):
@@ -215,7 +233,10 @@ def _create_job(
             conn.execute(MARK, (row["id"], project_id, user_id))
         if body.plan_page_index is not None:
             conn.execute(PAGE, (body.plan_page_index, project_id, user_id))
-        conn.execute(SAVE_PROJECT, (body.area_m2, body.description, project_id, user_id))
+        conn.execute(
+            SAVE_PROJECT,
+            (body.area_m2, body.description, body.stored_area_kind, project_id, user_id),
+        )
         job = conn.execute(INSERT_JOB, (project_id, user_id)).fetchone()
         return Outcome(Job.model_validate(job), created=True, send=True, reopen_to=status)
 

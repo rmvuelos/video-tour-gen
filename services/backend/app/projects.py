@@ -14,7 +14,7 @@ from app.validation import not_found, parse_id, printable
 router = APIRouter(prefix="/projects", tags=["projects"], responses=ERROR_RESPONSES)
 
 # Every query is parameterised and filtered by user_id: the DB role bypasses RLS (P-5).
-COLUMNS = "id, name, status, area_m2, description, created_at, updated_at"
+COLUMNS = "id, name, status, area_m2, area_kind, description, created_at, updated_at"
 INSERT = f"insert into projects (user_id, name) values (%s, %s) returning {COLUMNS}"
 # shortcut: offset pagination, fine for tens of projects per user; use keyset on (created_at, id)
 # when users have many.
@@ -40,6 +40,7 @@ class Project(BaseModel):
     name: str
     status: Literal["draft", "ingesting", "ready", "needs_fix"]
     area_m2: float | None  # m2 needs no decimal precision; Decimal would serialise as a string
+    area_kind: Literal["useful", "built"] | None  # null while area_m2 is null (D-29)
     description: str | None
     created_at: datetime
     updated_at: datetime
