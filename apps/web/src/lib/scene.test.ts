@@ -38,7 +38,12 @@ describe('getSceneDraft', () => {
     expect(api.apiFetch).toHaveBeenCalledWith('/projects/p%201/scene', { signal: null })
   })
 
-  it('passes a 404 through as the API error', async () => {
+  it('returns null for the 404 scene_not_found (no draft yet)', async () => {
+    api.apiFetch.mockImplementation(() => Promise.reject(fail(404, 'scene_not_found')))
+    await expect(getSceneDraft('p')).resolves.toBeNull()
+  })
+
+  it('keeps the generic 404 not_found as an error', async () => {
     api.apiFetch.mockImplementation(() => Promise.reject(fail(404, 'not_found')))
     expect(await statusOf(getSceneDraft('p'))).toBe(404)
   })
@@ -88,6 +93,7 @@ describe('saveSceneDraft', () => {
     'maps the 422 %s to SceneInvalidError with the issues',
     async (code) => {
       const details = [
+        { code: 'plan_not_found', message: 'No plan', path: '/plan/fileId' },
         { code: 'extra_forbidden', message: 'Extra', path: '/levels/0/walls/1' },
         { code: 'photo_not_found', message: 'No photo' },
       ]
@@ -95,6 +101,7 @@ describe('saveSceneDraft', () => {
       const error = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
       expect(error).toBeInstanceOf(SceneInvalidError)
       expect((error as SceneInvalidError).issues).toEqual([
+        { code: 'plan_not_found', message: 'No plan', path: '/plan/fileId' },
         { code: 'extra_forbidden', message: 'Extra', path: '/levels/0/walls/1' },
         { code: 'photo_not_found', message: 'No photo', path: null },
       ])
@@ -141,15 +148,22 @@ describe('approveScene', () => {
     ])
   })
 
-  it.each(['revision_conflict', 'already_approved', 'project_not_editable'] as const)(
-    'maps the 409 %s to SceneConflictError with its code',
-    async (code) => {
-      reject(409, code)
-      const error = await approveScene('p', 5).catch((e: unknown) => e)
-      expect(error).toBeInstanceOf(SceneConflictError)
-      expect((error as SceneConflictError).code).toBe(code)
-    },
-  )
+  it.each([
+    'revision_conflict',
+    'already_approved',
+    'project_not_editable',
+    'version_limit',
+  ] as const)('maps the 409 %s to SceneConflictError with its code', async (code) => {
+    reject(409, code)
+    const error = await approveScene('p', 5).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SceneConflictError)
+    expect((error as SceneConflictError).code).toBe(code)
+  })
+
+  it('keeps a 413 body_too_large as the API error', async () => {
+    reject(413, 'body_too_large')
+    expect(await statusOf(approveScene('p', 5))).toBe(413)
+  })
 
   it('keeps a 404 as the API error and rejects a malformed answer', async () => {
     reject(404, 'not_found')
