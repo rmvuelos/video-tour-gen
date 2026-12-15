@@ -52,7 +52,10 @@ PAGE = (
 # coalesce: details not sent now keep what an earlier attempt saved.
 SAVE_PROJECT = (
     "update projects set area_m2 = coalesce(%s, area_m2), "
-    "description = coalesce(%s, description), area_kind = coalesce(%s, area_kind), "
+    "description = coalesce(%s, description), "
+    # Null without an area; a saved kind survives a resubmit; an area with no kind is useful.
+    "area_kind = case when coalesce(%s, area_m2) is null then null "
+    "else coalesce(%s, area_kind, 'useful') end, "
     "status = 'ingesting' where id = %s and user_id = %s"
 )
 INSERT_JOB = (
@@ -88,7 +91,8 @@ class SubmitIn(BaseModel):
         Literal["useful", "built"] | None,
         Field(
             description="Whether area_m2 is the usable or the built floor area (D-29). "
-            "Defaults to `useful` when area_m2 is sent without it.",
+            "Needs area_m2 in the same request. If omitted, the saved kind is kept, or `useful` "
+            "when none was saved.",
         ),
     ] = None
     description: (
@@ -100,10 +104,6 @@ class SubmitIn(BaseModel):
         if self.area_kind is not None and self.area_m2 is None:
             raise ValueError("area_kind needs area_m2")
         return self
-
-    @property
-    def stored_area_kind(self) -> str | None:
-        return self.area_kind or ("useful" if self.area_m2 is not None else None)
 
 
 class Job(BaseModel):
@@ -235,7 +235,14 @@ def _create_job(
             conn.execute(PAGE, (body.plan_page_index, project_id, user_id))
         conn.execute(
             SAVE_PROJECT,
-            (body.area_m2, body.description, body.stored_area_kind, project_id, user_id),
+            (
+                body.area_m2,
+                body.description,
+                body.area_m2,
+                body.area_kind,
+                project_id,
+                user_id,
+            ),
         )
         job = conn.execute(INSERT_JOB, (project_id, user_id)).fetchone()
         return Outcome(Job.model_validate(job), created=True, send=True, reopen_to=status)
