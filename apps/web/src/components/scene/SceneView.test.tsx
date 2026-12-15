@@ -76,6 +76,15 @@ describe('SceneView modes', () => {
     expect(screen.getByRole('button', { name: /hold to walk forward/i })).toBeInTheDocument()
   })
 
+  test('has a polite live region for the room and says the focus moves to the view', () => {
+    render(<SceneView scene={scene} />)
+    expect(document.querySelector('[aria-live]')).toBeNull()
+    enterWalk()
+    const region = document.querySelector('[aria-live]')!
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByRole('application')).toHaveAccessibleDescription(/focus moves to the view/i)
+  })
+
   test('going back to Orbit restores the image view', () => {
     render(<SceneView scene={scene} />)
     enterWalk()

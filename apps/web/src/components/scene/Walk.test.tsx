@@ -18,10 +18,11 @@ vi.mock('@react-three/fiber', () => ({
 }))
 
 const scene = fixture as unknown as Scene
-const blockers = buildColliders(scene)
 let input: WalkInput
 
-const mount = () => render(<Walk scene={scene} blockers={blockers} input={input} />)
+const onRoom = vi.fn()
+const mount = (at: Scene = scene) =>
+  render(<Walk scene={at} blockers={buildColliders(at)} input={input} onRoom={onRoom} />)
 const lastPosition = () => camera.position.set.mock.calls.at(-1)!
 
 beforeEach(() => {
@@ -99,5 +100,20 @@ describe('Walk', () => {
     frames.run(0.05)
     unmount()
     expect(lastPosition()).toEqual([2.5, 1.6, -2])
+  })
+})
+
+describe('Walk room announcements', () => {
+  test('reports the start room, then each room entered, but not every frame', () => {
+    // Just west of the door (y 2.4 to 3.2) of the wall that splits the living room from the bedroom.
+    const door = {
+      ...scene,
+      tour: { start: { ...scene.tour.start, position: [4.5, 2.8] as [number, number] } },
+    }
+    mount(door)
+    expect(onRoom).toHaveBeenCalledExactlyOnceWith('Salón-cocina')
+    input.keys.add('KeyW')
+    for (let i = 0; i < 100; i++) frames.run(0.016)
+    expect(onRoom.mock.calls.map(([name]) => name)).toEqual(['Salón-cocina', 'Dormitorio'])
   })
 })

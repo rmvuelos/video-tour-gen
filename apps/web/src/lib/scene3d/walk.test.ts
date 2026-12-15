@@ -8,6 +8,7 @@ import {
   buildColliders,
   lookWalk,
   moveCircle,
+  roomAt,
   startWalk,
   stepWalk,
   walkCamera,
@@ -322,5 +323,18 @@ describe('buildColliders with levels', () => {
     const twoLevels = { ...scene, levels: [scene.levels[0], scene.levels[0]] }
     expect(SceneSchema.safeParse(twoLevels).success).toBe(false)
     expect(buildColliders(scene).length).toBeGreaterThan(0)
+  })
+})
+
+describe('roomAt', () => {
+  test('names the room that contains the point', () => {
+    expect(roomAt(scene, { x: 2.5, y: 2 })).toBe('Salón-cocina')
+    expect(roomAt(scene, { x: 6.5, y: 3 })).toBe('Dormitorio')
+    expect(roomAt(scene, { x: 6.5, y: 0.8 })).toBe('Baño')
+  })
+
+  test('is null outside every room', () => {
+    expect(roomAt(scene, { x: 20, y: 20 })).toBeNull()
+    expect(roomAt(scene, { x: -1, y: 2 })).toBeNull()
   })
 })
