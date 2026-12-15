@@ -16,7 +16,7 @@ blocks: ["[[Diseño del editor pre-flight]]", "[[API y pipeline de jobs asíncro
 # Modelo de datos de la escena canónica
 
 > [!abstract] Resumen
-> Esquema único de escena (geometría, habitaciones, materiales, cámaras, anclas, confidence scores, flag de geometría estimada) y su mapeo a glTF/GLB.
+> Esquema único de escena (plano calibrado, una planta con muros, aberturas y habitaciones, materiales de color, fotos con pose opcional, inicio del recorrido y procedencia con confianza en cada dato) y su mapeo a glTF/GLB.
 
 ## Criterios de aceptación
 
@@ -42,7 +42,7 @@ blocks: ["[[Diseño del editor pre-flight]]", "[[API y pipeline de jobs asíncro
 | Límites | `\|v\| ≤ 1000`; 500 muros, 20 aberturas por muro, 100 habitaciones, 200 vértices, 10 fotos y 50 materiales como máximo |
 | Ids | `^[a-z][a-z0-9_-]{0,63}$`, únicos y estables (`<prefijo>_<uuid4>`); las fotos se identifican por su `fileId` |
 | Procedencia | `source` = `detected` · `user` · `estimated` · `default`. `confidence` es obligatoria con `detected` y `estimated`, y está prohibida con `user` y `default` |
-| Calibración | `method` = `area` · `dimension` · `reference` · `assumed`. `reference` es obligatoria con `dimension` y `reference`; `areaKind` (`useful` o `built`, D-29) y `areaM2` con `area` |
+| Calibración | `method` = `area` · `dimension` · `reference` · `assumed`. `reference` es obligatoria con `dimension` y `reference`; `areaM2` con `area`; `areaKind` (`useful` o `built`, D-29) es opcional y, si falta, el backend lo trata como `useful` |
 | Versión | `schemaVersion` en semver; `0.y.z` en desarrollo, `1.0.0` en el primer deploy. Solo el backend migra |
 | Rigidez | `additionalProperties: false` en todo el esquema |
 
