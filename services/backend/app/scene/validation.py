@@ -6,6 +6,7 @@ from collections import Counter
 from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 
+from shapely.errors import ShapelyError
 from shapely.geometry import Point, Polygon
 
 from app.scene.geometry import polygon_area
@@ -15,8 +16,14 @@ EPS = 0.001  # m
 MIN_WALL_M = 0.05
 MIN_ROOM_M2 = 0.5
 REVIEW_BELOW = 0.6  # D-30
-# calibration method -> the provenance it implies (`dimension` is left to the caller)
-CALIBRATION_SOURCE = {"area": "estimated", "reference": "user", "assumed": "default"}
+# calibration method -> allowed `prov.source`. Confirming an estimated area calibration turns it
+# into `user` (D-30), so `area` accepts both; a dimension read by OCR is confirmed the same way.
+CALIBRATION_SOURCES = {
+    "area": {"estimated", "user"},
+    "dimension": {"user"},
+    "reference": {"user"},
+    "assumed": {"default"},
+}
 LEVEL = "/levels/0"
 
 
@@ -102,12 +109,24 @@ def _walls(scene: Scene) -> list[Issue]:
     return out
 
 
+def _simple_polygon(points: list[list[float]]) -> Polygon | None:
+    """The polygon, or None if it is degenerate or self-intersecting."""
+    ring = [tuple(p) for p in points]
+    if len(set(ring)) < 3 or any(a == b for a, b in zip(ring, [*ring[1:], ring[0]], strict=True)):
+        return None  # fewer than 3 distinct vertices, or a repeated consecutive one (closed ring)
+    try:
+        polygon = Polygon(ring)
+    except (ValueError, ShapelyError):
+        return None
+    return polygon if polygon.is_valid and polygon.area > 0 else None
+
+
 def _rooms(scene: Scene) -> tuple[list[Issue], list[Polygon]]:
     out: list[Issue] = []
     valid: list[Polygon] = []
     for r, room in enumerate(scene.levels[0].rooms):
-        polygon = Polygon(room.polygon)
-        if not polygon.is_valid:
+        polygon = _simple_polygon(room.polygon)
+        if polygon is None:
             out.append(Issue(f"{LEVEL}/rooms/{r}/polygon", "polygon_not_simple"))
             continue
         valid.append(polygon)
@@ -120,8 +139,7 @@ def _calibration(scene: Scene) -> list[Issue]:
     if scene.plan is None:
         return []
     cal = scene.plan.calibration
-    expected = CALIBRATION_SOURCE.get(cal.method)
-    if expected is not None and cal.prov.source != expected:
+    if cal.prov.source not in CALIBRATION_SOURCES[cal.method]:
         return [Issue("/plan/calibration/prov/source", "calibration_prov_mismatch")]
     return []
 
@@ -133,7 +151,9 @@ def validate_scene(scene: Scene, *, photo_file_ids: Collection[str] | None = Non
     start = Point(scene.tour.start.position)
     issues = [*_duplicates(scene), *_references(scene), *room_issues, *_walls(scene)]
     issues += _calibration(scene)
-    if not any(p.covers(start) for p in polygons):
+    broken = any(i.code == "polygon_not_simple" for i in room_issues)
+    # a broken polygon may be the room that holds the start: do not pile a second issue on it
+    if not broken and not any(p.distance(start) <= EPS for p in polygons):
         issues.append(Issue("/tour/start/position", "tour_start_outside_room"))
     if photo_file_ids is not None:
         issues += [
