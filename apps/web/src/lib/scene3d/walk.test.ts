@@ -4,6 +4,7 @@ import type { Opening, Scene, Wall } from '../scene/schema'
 import { startCamera } from './camera'
 import {
   axesFromKeys,
+  frameDt,
   buildColliders,
   lookWalk,
   moveCircle,
@@ -158,6 +159,17 @@ describe('axesFromKeys', () => {
   })
 })
 
+describe('frameDt', () => {
+  test('uses the real frame time while moving, capped', () => {
+    expect(frameDt(0.016, true)).toBe(0.016)
+    expect(frameDt(2, true)).toBe(0.1)
+  })
+
+  test('uses one 60 Hz frame for the first frame after standing still', () => {
+    expect(frameDt(3.5, false)).toBeCloseTo(1 / 60)
+  })
+})
+
 describe('stepWalk and lookWalk', () => {
   const open: Blocker[] = []
   const at = { x: 0, y: 0, yaw: 0 }
@@ -197,6 +209,11 @@ describe('stepWalk and lookWalk', () => {
     for (let i = 0; i < 100; i++)
       state = stepWalk(state, { forward: 1, strafe: 0, turn: 0 }, 0.016, blockers)
     expect(state.y).toBeGreaterThan(0)
+  })
+
+  test.each([0, NaN, Infinity, -1])('does not move, or produce NaN, with dt = %s', (dt) => {
+    const state = { x: 1, y: 2, yaw: 0.5 }
+    expect(stepWalk(state, { forward: 1, strafe: 1, turn: 1 }, dt, open)).toEqual(state)
   })
 
   test('lookWalk adds to the yaw only', () => {
