@@ -1,0 +1,75 @@
+{
+  "schemaVersion": "0.1.0",
+  "plan": null,
+  "levels": [
+    {
+      "id": "lvl_0",
+      "heightM": 2.5,
+      "heightProv": { "source": "default" },
+      "wallMaterialId": "mat_wall",
+      "walls": [
+        {
+          "id": "w_s",
+          "a": [0, 0],
+          "b": [4, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_e",
+          "a": [4, 0],
+          "b": [4, 3],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_n",
+          "a": [4, 3],
+          "b": [0, 3],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_w",
+          "a": [0, 3],
+          "b": [0, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        }
+      ],
+      "rooms": [
+        {
+          "id": "r_main",
+          "polygon": [
+            [0, 0],
+            [4, 0],
+            [4, 3],
+            [0, 3]
+          ],
+          "prov": { "source": "user" },
+          "name": "Habitación",
+          "type": "bedroom",
+          "labelProv": { "source": "user" },
+          "floorMaterialId": "mat_floor"
+        }
+      ]
+    }
+  ],
+  "materials": [
+    { "id": "mat_wall", "name": "Pared", "colorHex": "#F2EFEA", "prov": { "source": "default" } },
+    { "id": "mat_floor", "name": "Suelo", "colorHex": "#B08560", "prov": { "source": "user" } }
+  ],
+  "photos": [],
+  "tour": {
+    "start": {
+      "position": [2, 1.5],
+      "yawDeg": 0,
+      "eyeHeightM": 1.6,
+      "prov": { "source": "default" }
+    }
+  }
+}

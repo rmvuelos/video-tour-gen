@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/walls/0/b/0",
+      "value": 1000.5
+    }
+  ],
+  "expectedPath": "/levels/0/walls/0/b/0"
+}

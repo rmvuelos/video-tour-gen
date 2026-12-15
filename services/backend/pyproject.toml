@@ -19,6 +19,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4.23",  # tests only (MIT): shared/scene fixtures vs schema
     "mypy>=1.10",
     "pikepdf>=9.0",  # tests only (MPL-2.0): builds encrypted PDFs
     "pytest>=8",
@@ -48,7 +49,7 @@ plugins = ["pydantic.mypy"]
 files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*", "pypdfium2.*"]
+module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

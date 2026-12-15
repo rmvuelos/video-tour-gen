@@ -11,5 +11,5 @@ WORKDIR /app
 COPY --chown=app pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 COPY --chown=app . .
-COPY --from=shared --chown=app input-limits.json /shared/
+COPY --from=shared --chown=app . /shared/
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]

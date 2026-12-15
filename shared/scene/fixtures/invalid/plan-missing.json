@@ -1,0 +1,10 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "remove",
+      "path": "/plan"
+    }
+  ],
+  "expectedPath": "/plan"
+}

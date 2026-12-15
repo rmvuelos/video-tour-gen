@@ -1,0 +1,304 @@
+{
+  "schemaVersion": "0.1.0",
+  "plan": {
+    "fileId": "3a1f0c52-7b9e-4d21-8c6a-1e5b9f0d2a10",
+    "widthPx": 2400,
+    "heightPx": 1200,
+    "calibration": {
+      "metersPerPx": 0.004,
+      "originPx": [200, 1100],
+      "method": "area",
+      "areaM2": 32.0,
+      "prov": {
+        "source": "estimated",
+        "confidence": 0.8,
+        "method": "area-calibration"
+      },
+      "areaKind": "useful"
+    }
+  },
+  "levels": [
+    {
+      "id": "lvl_0",
+      "heightM": 2.5,
+      "heightProv": {
+        "source": "default"
+      },
+      "wallMaterialId": "mat_wall",
+      "walls": [
+        {
+          "id": "w_s",
+          "a": [0, 0],
+          "b": [8, 0],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "detected",
+            "confidence": 0.93,
+            "method": "opencv-hough"
+          },
+          "openings": [
+            {
+              "id": "o_entry",
+              "type": "door",
+              "offsetM": 2.0,
+              "widthM": 0.9,
+              "heightM": 2.1,
+              "sillM": 0,
+              "prov": {
+                "source": "detected",
+                "confidence": 0.82
+              }
+            }
+          ]
+        },
+        {
+          "id": "w_e",
+          "a": [8, 0],
+          "b": [8, 4],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "detected",
+            "confidence": 0.95
+          },
+          "openings": []
+        },
+        {
+          "id": "w_n",
+          "a": [8, 4],
+          "b": [0, 4],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "detected",
+            "confidence": 0.94
+          },
+          "openings": [
+            {
+              "id": "o_win_living",
+              "type": "window",
+              "offsetM": 5.5,
+              "widthM": 1.5,
+              "heightM": 1.2,
+              "sillM": 0.9,
+              "prov": {
+                "source": "detected",
+                "confidence": 0.77
+              }
+            },
+            {
+              "id": "o_win_bed",
+              "type": "window",
+              "offsetM": 1.5,
+              "widthM": 1.2,
+              "heightM": 1.2,
+              "sillM": 0.9,
+              "prov": {
+                "source": "estimated",
+                "confidence": 0.48,
+                "method": "grounding-dino"
+              }
+            }
+          ]
+        },
+        {
+          "id": "w_w",
+          "a": [0, 4],
+          "b": [0, 0],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "detected",
+            "confidence": 0.95
+          },
+          "openings": []
+        },
+        {
+          "id": "w_i1",
+          "a": [5, 0],
+          "b": [5, 4],
+          "thicknessM": 0.1,
+          "prov": {
+            "source": "detected",
+            "confidence": 0.88
+          },
+          "openings": [
+            {
+              "id": "o_door_bath",
+              "type": "door",
+              "offsetM": 0.8,
+              "widthM": 0.7,
+              "heightM": 2.1,
+              "sillM": 0,
+              "prov": {
+                "source": "user"
+              }
+            },
+            {
+              "id": "o_door_bed",
+              "type": "door",
+              "offsetM": 2.8,
+              "widthM": 0.8,
+              "heightM": 2.1,
+              "sillM": 0,
+              "prov": {
+                "source": "detected",
+                "confidence": 0.71
+              }
+            }
+          ]
+        },
+        {
+          "id": "w_i2",
+          "a": [5, 1.6],
+          "b": [8, 1.6],
+          "thicknessM": 0.1,
+          "prov": {
+            "source": "user"
+          },
+          "openings": []
+        }
+      ],
+      "rooms": [
+        {
+          "id": "r_living",
+          "polygon": [
+            [0, 0],
+            [5, 0],
+            [5, 4],
+            [0, 4]
+          ],
+          "prov": {
+            "source": "detected",
+            "confidence": 0.9
+          },
+          "name": "Salón-cocina",
+          "type": "living_kitchen",
+          "labelProv": {
+            "source": "detected",
+            "confidence": 0.88,
+            "method": "ocr"
+          },
+          "floorMaterialId": "mat_wood"
+        },
+        {
+          "id": "r_bed",
+          "polygon": [
+            [5, 1.6],
+            [8, 1.6],
+            [8, 4],
+            [5, 4]
+          ],
+          "prov": {
+            "source": "detected",
+            "confidence": 0.85
+          },
+          "name": "Dormitorio",
+          "type": "bedroom",
+          "labelProv": {
+            "source": "estimated",
+            "confidence": 0.55,
+            "method": "size-heuristic"
+          },
+          "floorMaterialId": "mat_wood"
+        },
+        {
+          "id": "r_bath",
+          "polygon": [
+            [5, 0],
+            [8, 0],
+            [8, 1.6],
+            [5, 1.6]
+          ],
+          "prov": {
+            "source": "user"
+          },
+          "name": "Baño",
+          "type": "bathroom",
+          "labelProv": {
+            "source": "user"
+          },
+          "floorMaterialId": "mat_tile"
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_wall",
+      "name": "Pared",
+      "colorHex": "#F2EFEA",
+      "prov": {
+        "source": "default"
+      }
+    },
+    {
+      "id": "mat_wood",
+      "name": "Madera",
+      "colorHex": "#B08560",
+      "prov": {
+        "source": "estimated",
+        "confidence": 0.6,
+        "method": "photo-dominant-color"
+      }
+    },
+    {
+      "id": "mat_tile",
+      "name": "Baldosa",
+      "colorHex": "#DADDE0",
+      "prov": {
+        "source": "user"
+      }
+    }
+  ],
+  "photos": [
+    {
+      "fileId": "6f1c2a9e-3b7d-4c1e-9a52-0d8e4b7f1a01",
+      "roomId": "r_living",
+      "assignmentProv": {
+        "source": "estimated",
+        "confidence": 0.91,
+        "method": "siglip2"
+      },
+      "pose": {
+        "position": [0.6, 0.6],
+        "yawDeg": 35,
+        "prov": {
+          "source": "estimated",
+          "confidence": 0.5,
+          "method": "depth-anything-3"
+        }
+      }
+    },
+    {
+      "fileId": "9b2d4e71-0c3a-4f8b-b6d5-2a7e9c1f3b02",
+      "roomId": "r_bed",
+      "assignmentProv": {
+        "source": "user"
+      },
+      "pose": {
+        "position": [7.5, 3.5],
+        "yawDeg": 225,
+        "prov": {
+          "source": "user"
+        }
+      }
+    },
+    {
+      "fileId": "c4e8a1d3-5f2b-4a9c-8e7d-3b1f6a0c5d03",
+      "roomId": "r_bath",
+      "assignmentProv": {
+        "source": "estimated",
+        "confidence": 0.42,
+        "method": "siglip2"
+      }
+    }
+  ],
+  "tour": {
+    "start": {
+      "position": [2.5, 2.0],
+      "yawDeg": 0,
+      "eyeHeightM": 1.6,
+      "prov": {
+        "source": "default"
+      }
+    }
+  }
+}

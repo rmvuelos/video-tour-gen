@@ -1,0 +1,10 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "remove",
+      "path": "/photos/0/pose/prov"
+    }
+  ],
+  "expectedPath": "/photos/0/pose/prov"
+}

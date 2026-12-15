@@ -1,0 +1,241 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://video-tour-gen.local/schemas/scene/0.1.0.json",
+  "title": "Canonical scene",
+  "description": "Canonical 2D scene (metres, y up in the plan image). Structural rules only: semantic and approval rules (D-30) live in the backend validate_scene().",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "plan", "levels", "materials", "photos", "tour"],
+  "properties": {
+    "schemaVersion": { "const": "0.1.0" },
+    "plan": { "anyOf": [{ "$ref": "#/$defs/plan" }, { "type": "null" }] },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": { "$ref": "#/$defs/level" }
+    },
+    "materials": { "type": "array", "maxItems": 50, "items": { "$ref": "#/$defs/material" } },
+    "photos": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/photo" } },
+    "tour": { "$ref": "#/$defs/tour" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$" },
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "coord": { "type": "number", "minimum": -1000, "maximum": 1000 },
+    "point": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "$ref": "#/$defs/coord" }
+    },
+    "pxPoint": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number", "minimum": 0, "maximum": 4096 }
+    },
+    "yawDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
+    "colorHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "prov": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": { "enum": ["detected", "user", "estimated", "default"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "method": { "type": "string", "minLength": 1, "maxLength": 64 }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "source": { "enum": ["detected", "estimated"] } },
+            "required": ["source"]
+          },
+          "then": { "required": ["confidence"] }
+        },
+        {
+          "if": {
+            "properties": { "source": { "enum": ["user", "default"] } },
+            "required": ["source"]
+          },
+          "then": { "properties": { "confidence": false } }
+        }
+      ]
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "widthPx", "heightPx", "calibration"],
+      "properties": {
+        "fileId": { "$ref": "#/$defs/uuid" },
+        "widthPx": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "heightPx": { "type": "integer", "minimum": 1, "maximum": 4096 },
+        "calibration": { "$ref": "#/$defs/calibration" }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metersPerPx", "originPx", "method", "prov"],
+      "properties": {
+        "metersPerPx": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+        "originPx": { "$ref": "#/$defs/pxPoint" },
+        "method": { "enum": ["area", "dimension", "reference", "assumed"] },
+        "areaM2": { "type": "number", "exclusiveMinimum": 0, "maximum": 100000 },
+        "areaKind": { "enum": ["useful", "built"] },
+        "reference": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["aPx", "bPx", "lengthM"],
+          "properties": {
+            "aPx": { "$ref": "#/$defs/pxPoint" },
+            "bPx": { "$ref": "#/$defs/pxPoint" },
+            "lengthM": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }
+          }
+        },
+        "prov": { "$ref": "#/$defs/prov" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "method": { "enum": ["dimension", "reference"] } },
+            "required": ["method"]
+          },
+          "then": { "required": ["reference"] }
+        },
+        {
+          "if": { "properties": { "method": { "const": "area" } }, "required": ["method"] },
+          "then": { "required": ["areaM2"] }
+        }
+      ]
+    },
+    "level": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "heightM", "heightProv", "wallMaterialId", "walls", "rooms"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "heightM": { "type": "number", "minimum": 2, "maximum": 5 },
+        "heightProv": { "$ref": "#/$defs/prov" },
+        "wallMaterialId": { "$ref": "#/$defs/id" },
+        "walls": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/wall" } },
+        "rooms": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/room" } }
+      }
+    },
+    "wall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "a", "b", "thicknessM", "prov", "openings"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "a": { "$ref": "#/$defs/point" },
+        "b": { "$ref": "#/$defs/point" },
+        "thicknessM": { "type": "number", "minimum": 0.05, "maximum": 1 },
+        "heightM": { "type": "number", "minimum": 2, "maximum": 5 },
+        "prov": { "$ref": "#/$defs/prov" },
+        "openings": { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/opening" } }
+      }
+    },
+    "opening": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "offsetM", "widthM", "heightM", "sillM", "prov"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "enum": ["door", "window", "opening"] },
+        "offsetM": { "type": "number", "minimum": 0, "maximum": 1000 },
+        "widthM": { "type": "number", "exclusiveMinimum": 0, "maximum": 10 },
+        "heightM": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "sillM": { "type": "number", "minimum": 0, "maximum": 5 },
+        "prov": { "$ref": "#/$defs/prov" }
+      }
+    },
+    "room": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "polygon", "prov", "name", "type", "labelProv"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "polygon": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 200,
+          "items": { "$ref": "#/$defs/point" }
+        },
+        "prov": { "$ref": "#/$defs/prov" },
+        "name": { "type": "string", "maxLength": 60 },
+        "type": {
+          "enum": [
+            "living",
+            "kitchen",
+            "living_kitchen",
+            "bedroom",
+            "bathroom",
+            "hallway",
+            "dining",
+            "office",
+            "storage",
+            "terrace",
+            "other"
+          ]
+        },
+        "labelProv": { "$ref": "#/$defs/prov" },
+        "floorMaterialId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "colorHex", "prov"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "colorHex": { "$ref": "#/$defs/colorHex" },
+        "prov": { "$ref": "#/$defs/prov" }
+      }
+    },
+    "photo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "roomId", "assignmentProv"],
+      "properties": {
+        "fileId": { "$ref": "#/$defs/uuid" },
+        "roomId": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "assignmentProv": { "$ref": "#/$defs/prov" },
+        "pose": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["position", "yawDeg", "prov"],
+          "properties": {
+            "position": { "$ref": "#/$defs/point" },
+            "yawDeg": { "$ref": "#/$defs/yawDeg" },
+            "hfovDeg": { "type": "number", "minimum": 10, "exclusiveMaximum": 180 },
+            "prov": { "$ref": "#/$defs/prov" }
+          }
+        }
+      }
+    },
+    "tour": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start"],
+      "properties": {
+        "start": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["position", "yawDeg", "eyeHeightM", "prov"],
+          "properties": {
+            "position": { "$ref": "#/$defs/point" },
+            "yawDeg": { "$ref": "#/$defs/yawDeg" },
+            "eyeHeightM": { "type": "number", "minimum": 1, "maximum": 2 },
+            "prov": { "$ref": "#/$defs/prov" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/materials/0/colorHex",
+      "value": "F2EFEA"
+    }
+  ],
+  "expectedPath": "/materials/0/colorHex"
+}
