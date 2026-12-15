@@ -59,7 +59,7 @@ const wallWith = (
 describe('wall pieces in world space', () => {
   test('a reversed wall (w_n, a -> b along -x) puts its window lintel at x = 8 - u', () => {
     // o_win_living: offset 5.5, width 1.5 from a = (8, 4): x in [1.75, 3.25]; lintel 2.1 to 2.5.
-    const lintel = pieces(wallOf('w_n').geometry).find((p) => p.min.y > 2)
+    const lintel = pieces(wallOf('w_n').geometry).find((p) => p.min.y > 2 && p.max.x < 4)
     near(lintel!, [1.75, 3.25, 2.1, 2.5, -4.1, -3.9])
   })
 

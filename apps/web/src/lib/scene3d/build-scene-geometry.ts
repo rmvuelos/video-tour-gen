@@ -48,7 +48,9 @@ export function buildSceneGeometry(scene: SceneInput): SceneGeometry {
   }
   const levels = scene.levels
   return {
-    walls: levels.flatMap((l) => l.walls.map((w) => buildWall(w, l, colorOf(l.wallMaterialId)))),
+    walls: levels.flatMap((l) =>
+      l.walls.flatMap((w) => buildWall(w, l, colorOf(l.wallMaterialId))),
+    ),
     rooms: levels.flatMap((l) =>
       l.rooms.map((r) => ({
         name: `room:${r.id}`,
@@ -66,11 +68,15 @@ export function buildSceneGeometry(scene: SceneInput): SceneGeometry {
       })),
     ),
     openings: levels.flatMap((l) =>
-      l.walls.flatMap((w) => w.openings.map((o) => buildOpening(w, o))),
+      l.walls.filter(hasLength).flatMap((w) => w.openings.map((o) => buildOpening(w, o))),
     ),
     camera: startCamera(scene.tour.start),
   }
 }
+
+const MIN_LENGTH_M = 0.001
+const hasLength = (wall: WallInput) =>
+  Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) > MIN_LENGTH_M
 
 function axis(wall: WallInput) {
   const [ax, ay] = wall.a
@@ -78,11 +84,15 @@ function axis(wall: WallInput) {
   return { ax, ay, dx: (wall.b[0] - ax) / length, dy: (wall.b[1] - ay) / length }
 }
 
-function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNode {
+// Skips (returns []) walls with no length or fully covered by openings: nothing to draw.
+function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNode[] {
+  if (!hasLength(wall)) return []
   const heightM = wall.heightM ?? level.heightM
   const { ax, ay, dx, dy } = axis(wall)
   const yaw = Math.atan2(dy, dx) // rotation about +Y that takes +X onto the wall direction (dx, 0, -dy)
-  const boxes = wallSegments(wall, heightM).map((s) => {
+  const segments = wallSegments(wall, heightM)
+  if (segments.length === 0) return []
+  const boxes = segments.map((s) => {
     const u = (s.u0 + s.u1) / 2
     const box = new BoxGeometry(s.u1 - s.u0, s.y1 - s.y0, wall.thicknessM)
     return box.applyMatrix4(
@@ -91,12 +101,17 @@ function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNo
         .multiply(new Matrix4().makeRotationY(yaw)),
     )
   })
-  return {
-    name: `wall:${wall.id}`,
-    geometry: mergeGeometries(boxes),
-    color,
-    extras: { vtg: { thicknessM: wall.thicknessM, heightM, prov: wall.prov } },
-  }
+  // Groups keep one range per piece, which the tests read; a single material ignores them.
+  const geometry = mergeGeometries(boxes, true)
+  boxes.forEach((b) => b.dispose())
+  return [
+    {
+      name: `wall:${wall.id}`,
+      geometry,
+      color,
+      extras: { vtg: { thicknessM: wall.thicknessM, heightM, prov: wall.prov } },
+    },
+  ]
 }
 
 function buildOpening(wall: WallInput, o: OpeningInput): OpeningNode {
