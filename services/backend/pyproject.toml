@@ -50,7 +50,7 @@ plugins = ["pydantic.mypy"]
 files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*"]
+module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*", "shapely.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
