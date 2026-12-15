@@ -1,5 +1,5 @@
 begin;
-select plan(49);
+select plan(51);
 
 -- Fixtures: users A and B with one project, file and job each.
 insert into auth.users (id, email) values
@@ -26,6 +26,8 @@ select throws_ok($$insert into projects (user_id, name, area_m2) values ('000000
 select lives_ok($$insert into projects (user_id, name, area_m2, area_kind) values ('00000000-0000-0000-0000-00000000000c', 'x', 80, 'built')$$, 'area_kind built with an area');
 select throws_ok($$insert into projects (user_id, name, area_m2, area_kind) values ('00000000-0000-0000-0000-00000000000a', 'x', 80, 'gross')$$, '23514', null, 'area_kind outside useful/built');
 select throws_ok($$insert into projects (user_id, name, area_kind) values ('00000000-0000-0000-0000-00000000000a', 'x', 'useful')$$, '23514', null, 'area_kind without an area');
+select lives_ok($$insert into projects (user_id, name, area_m2, area_kind) values ('00000000-0000-0000-0000-00000000000c', 'x', 60, 'useful')$$, 'area_kind useful with an area');
+select throws_ok($$update projects set area_m2 = null where user_id = '00000000-0000-0000-0000-00000000000c' and area_kind = 'useful'$$, '23514', 'new row for relation "projects" violates check constraint "projects_area_kind_needs_area"', 'clearing the area of a row with a kind');
 select throws_ok($$insert into projects (user_id, name, description) values ('00000000-0000-0000-0000-00000000000a', 'x', repeat('x', 2001))$$, '23514', null, 'description over 2000');
 select throws_ok($$insert into projects (user_id, name, status) values ('00000000-0000-0000-0000-00000000000a', 'x', 'bogus')$$, '23514', null, 'project status');
 
