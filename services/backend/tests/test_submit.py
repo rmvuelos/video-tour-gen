@@ -101,23 +101,24 @@ def test_submit_marks_files_stores_details_creates_the_job_and_enqueues_it(
 
 
 @pytest.mark.parametrize(
-    ("body", "kind"),
+    ("body", "area", "kind"),
     [
-        ({"area_m2": 80}, "useful"),  # documented default: no kind means useful
-        ({"area_m2": 80, "area_kind": "built"}, "built"),
-        ({"area_m2": 80, "area_kind": "useful"}, "useful"),
-        ({"area_m2": None, "area_kind": None}, None),
-        ({}, None),
+        ({"area_m2": 80}, 80, None),  # the SQL defaults to useful, never overwrites a saved kind
+        ({"area_m2": 80, "area_kind": "built"}, 80, "built"),
+        ({"area_m2": 80, "area_kind": "useful"}, 80, "useful"),
+        ({"area_m2": None, "area_kind": None}, None, None),
+        ({}, None, None),
     ],
 )
-def test_submit_stores_the_area_kind(
-    client: TestClient, env: Env, body: dict[str, Any], kind: str | None
+def test_submit_sends_the_raw_area_and_kind_to_the_update(
+    client: TestClient, env: Env, body: dict[str, Any], area: float | None, kind: str | None
 ) -> None:
     env.good_set()
 
     assert client.post(URL, json=body).status_code == 202
 
-    assert env.pool.ran("set area_m2")[0][2] == kind
+    params = env.pool.ran("set area_m2")[0]
+    assert (params[0], params[2], params[3]) == (area, area, kind)
 
 
 def test_submit_is_idempotent_while_a_job_is_active(client: TestClient, env: Env) -> None:
@@ -311,7 +312,8 @@ def test_details_that_were_not_sent_do_not_erase_the_saved_ones(
 
     sql = next(sql for sql, _ in env.pool.calls if "set area_m2" in sql)
     assert "coalesce(%s, area_m2)" in sql and "coalesce(%s, description)" in sql
-    assert "coalesce(%s, area_kind)" in sql
+    assert "coalesce(%s, area_kind, 'useful')" in sql
+    assert "coalesce(%s, area_m2) is null then null" in sql
 
 
 def test_a_stale_queued_job_is_sent_again_on_resubmit(client: TestClient, env: Env) -> None:
