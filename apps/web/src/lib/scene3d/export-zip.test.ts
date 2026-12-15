@@ -1,5 +1,5 @@
 import { unzipSync } from 'fflate'
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { PLACEHOLDER_INDEX_HTML, PLACEHOLDER_VIEWER_JS, buildExportZip } from './export-zip'
 
 const input = {
@@ -34,5 +34,17 @@ describe('placeholder viewer', () => {
   test('index.html loads viewer.js, which reads scene.json', () => {
     expect(PLACEHOLDER_INDEX_HTML).toContain('src="viewer.js"')
     expect(PLACEHOLDER_VIEWER_JS).toContain("fetch('scene.json')")
+  })
+})
+
+describe('buildExportZip determinism', () => {
+  afterEach(() => vi.useRealTimers())
+
+  test('gives identical bytes whenever it runs', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-02T03:04:05Z'))
+    const first = buildExportZip(input)
+    vi.setSystemTime(new Date('2031-07-08T09:10:11Z'))
+    expect([...buildExportZip(input)]).toEqual([...first])
   })
 })
