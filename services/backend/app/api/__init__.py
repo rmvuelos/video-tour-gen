@@ -10,6 +10,7 @@ from app.errors import install_error_handlers
 from app.files import router as files_router
 from app.jobs import router as jobs_router
 from app.projects import router as projects_router
+from app.scenes import router as scenes_router
 from app.startup import validate_startup
 from app.storage import create_storage
 from app.submit import configure_publisher
@@ -35,6 +36,7 @@ app.add_middleware(ConfiguredCORS)
 app.include_router(projects_router)
 app.include_router(files_router)
 app.include_router(jobs_router)
+app.include_router(scenes_router)
 app.include_router(submit_router)
 
 

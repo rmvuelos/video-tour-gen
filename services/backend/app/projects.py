@@ -38,7 +38,9 @@ class ProjectIn(BaseModel):
 class Project(BaseModel):
     id: UUID
     name: str
-    status: Literal["draft", "ingesting", "ready", "needs_fix"]
+    status: Literal[
+        "draft", "ingesting", "ready", "needs_fix", "analyzing", "preflight", "approved"
+    ]
     area_m2: float | None  # m2 needs no decimal precision; Decimal would serialise as a string
     area_kind: Literal["useful", "built"] | None  # null while area_m2 is null (D-29)
     description: str | None

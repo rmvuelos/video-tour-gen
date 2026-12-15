@@ -205,9 +205,12 @@ def test_foreign_or_malformed_project_is_404(client: TestClient, env: Env) -> No
     assert client.post("/projects/nope/submit", json={}).status_code == 404
 
 
-def test_a_project_that_is_neither_draft_nor_active_is_409(client: TestClient, env: Env) -> None:
+@pytest.mark.parametrize("status", ["ready", "analyzing", "preflight", "approved"])
+def test_a_project_that_is_neither_draft_nor_active_is_409(
+    client: TestClient, env: Env, status: str
+) -> None:
     env.pool.answers.clear()
-    env.pool.on("for update", [{"id": PROJECT_ID, "status": "ready"}])
+    env.pool.on("for update", [{"id": PROJECT_ID, "status": status}])
 
     assert client.post(URL, json={}).status_code == 409
 

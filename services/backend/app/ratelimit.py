@@ -14,6 +14,7 @@ from app.errors import ApiError
 WINDOW_SECONDS = 60
 FILES_PER_WINDOW = 30
 SUBMITS_PER_WINDOW = 10
+SCENE_WRITES_PER_WINDOW = 60  # autosave with a 1-2 s debounce, with slack
 READS_PER_WINDOW = 120  # polling every second or two, with slack
 
 
@@ -69,6 +70,11 @@ def submit_limiter() -> RateLimiter:
 
 
 @lru_cache
+def scene_write_limiter() -> RateLimiter:
+    return RateLimiter(SCENE_WRITES_PER_WINDOW, WINDOW_SECONDS)
+
+
+@lru_cache
 def read_limiter() -> RateLimiter:
     return RateLimiter(READS_PER_WINDOW, WINDOW_SECONDS)
 
@@ -83,3 +89,4 @@ def _guard(provider: Callable[[], RateLimiter], scope: str) -> Callable[..., Non
 FilesLimit = Annotated[None, Depends(_guard(files_limiter, "files"))]
 SubmitLimit = Annotated[None, Depends(_guard(submit_limiter, "submit"))]
 ReadLimit = Annotated[None, Depends(_guard(read_limiter, "read"))]
+SceneWriteLimit = Annotated[None, Depends(_guard(scene_write_limiter, "scene"))]

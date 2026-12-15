@@ -144,9 +144,15 @@ def _calibration(scene: Scene) -> list[Issue]:
     return []
 
 
-def validate_scene(scene: Scene, *, photo_file_ids: Collection[str] | None = None) -> list[Issue]:
+def validate_scene(
+    scene: Scene,
+    *,
+    photo_file_ids: Collection[str] | None = None,
+    plan_file_ids: Collection[str] | None = None,
+) -> list[Issue]:
     """Semantic problems of a structurally valid scene. `photo_file_ids`: the project's valid
-    photos (the caller reads them from the database); None skips that check."""
+    photos and `plan_file_ids` its valid plan (the caller reads them from the database); None
+    skips that check."""
     room_issues, polygons = _rooms(scene)
     start = Point(scene.tour.start.position)
     issues = [*_duplicates(scene), *_references(scene), *room_issues, *_walls(scene)]
@@ -155,6 +161,12 @@ def validate_scene(scene: Scene, *, photo_file_ids: Collection[str] | None = Non
     # a broken polygon may be the room that holds the start: do not pile a second issue on it
     if not broken and not any(p.distance(start) <= EPS for p in polygons):
         issues.append(Issue("/tour/start/position", "tour_start_outside_room"))
+    if (
+        plan_file_ids is not None
+        and scene.plan is not None
+        and scene.plan.file_id not in plan_file_ids
+    ):
+        issues.append(Issue("/plan/fileId", "plan_not_found"))
     if photo_file_ids is not None:
         issues += [
             Issue(f"/photos/{i}/fileId", "photo_not_found")
