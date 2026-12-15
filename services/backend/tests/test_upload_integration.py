@@ -52,14 +52,22 @@ def test_signed_upload_then_submit_queues_one_ingest_job(
     for target, size in zip(targets, [20, 30, 30, 30], strict=True):
         _put(target["upload_url"], target["headers"], b"x" * size)
 
-    first = client.post(f"/projects/{project_id}/submit", json={"area_m2": 50}, headers=ana.headers)
+    first = client.post(
+        f"/projects/{project_id}/submit",
+        json={"area_m2": 50, "area_kind": "built"},
+        headers=ana.headers,
+    )
     again = client.post(f"/projects/{project_id}/submit", json={}, headers=ana.headers)
 
     assert first.status_code == 202 and first.json()["status"] == "queued"
     assert again.json()["id"] == first.json()["id"]
     assert sent == [("ingest", [first.json()["id"]])]
     project = client.get(f"/projects/{project_id}", headers=ana.headers).json()
-    assert (project["status"], project["area_m2"]) == ("ingesting", 50)
+    assert (project["status"], project["area_m2"], project["area_kind"]) == (
+        "ingesting",
+        50,
+        "built",
+    )
 
 
 def test_missing_and_wrong_size_objects_block_the_submit(

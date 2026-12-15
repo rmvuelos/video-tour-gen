@@ -100,6 +100,26 @@ def test_submit_marks_files_stores_details_creates_the_job_and_enqueues_it(
     assert env.pool.ran("set area_m2")[0][:2] == (55.5, "piso")
 
 
+@pytest.mark.parametrize(
+    ("body", "kind"),
+    [
+        ({"area_m2": 80}, "useful"),  # documented default: no kind means useful
+        ({"area_m2": 80, "area_kind": "built"}, "built"),
+        ({"area_m2": 80, "area_kind": "useful"}, "useful"),
+        ({"area_m2": None, "area_kind": None}, None),
+        ({}, None),
+    ],
+)
+def test_submit_stores_the_area_kind(
+    client: TestClient, env: Env, body: dict[str, Any], kind: str | None
+) -> None:
+    env.good_set()
+
+    assert client.post(URL, json=body).status_code == 202
+
+    assert env.pool.ran("set area_m2")[0][2] == kind
+
+
 def test_submit_is_idempotent_while_a_job_is_active(client: TestClient, env: Env) -> None:
     env.pool.answers.clear()
     env.pool.on("for update", [{"id": PROJECT_ID, "status": "ingesting"}])
@@ -158,6 +178,10 @@ def test_quantities_are_checked_before_touching_storage(
     [
         {"area_m2": 0},
         {"area_m2": -1},
+        {"area_m2": 50, "area_kind": "gross"},
+        {"area_m2": 50, "area_kind": 1},
+        {"area_m2": 50, "area_kind": "Useful"},
+        {"area_kind": "built"},  # a kind without an area
         {"description": "x" * 2001},
         {"plan_page_index": -1},
         {"plan_page_index": 10**12},
@@ -287,6 +311,7 @@ def test_details_that_were_not_sent_do_not_erase_the_saved_ones(
 
     sql = next(sql for sql, _ in env.pool.calls if "set area_m2" in sql)
     assert "coalesce(%s, area_m2)" in sql and "coalesce(%s, description)" in sql
+    assert "coalesce(%s, area_kind)" in sql
 
 
 def test_a_stale_queued_job_is_sent_again_on_resubmit(client: TestClient, env: Env) -> None:
