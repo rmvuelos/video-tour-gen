@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
-import type { Opening, Scene, Wall } from '../scene/schema'
+import { Scene as SceneSchema, type Opening, type Scene, type Wall } from '../scene/schema'
 import { startCamera } from './camera'
 import {
   axesFromKeys,
@@ -314,5 +314,13 @@ describe('moveCircle around corners and openings', () => {
     expect(walk(blockers, { x: 3, y: 1 }, { x: 0, y: -2 }).y).toBeGreaterThan(0)
     const slide = walk(blockers, { x: 2.1, y: 1 }, { x: 1, y: -2 })
     expect(clearance(slide, blockers)).toBeGreaterThanOrEqual(CLEAR)
+  })
+})
+
+describe('buildColliders with levels', () => {
+  test('the schema allows a single level, which is all the colliders cover', () => {
+    const twoLevels = { ...scene, levels: [scene.levels[0], scene.levels[0]] }
+    expect(SceneSchema.safeParse(twoLevels).success).toBe(false)
+    expect(buildColliders(scene).length).toBeGreaterThan(0)
   })
 })

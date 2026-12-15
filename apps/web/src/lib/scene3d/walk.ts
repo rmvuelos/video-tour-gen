@@ -64,6 +64,8 @@ function wallBlockers(wall: Wall, heightM: number): Blocker[] {
   }))
 }
 
+// shortcut: all levels are merged because the schema allows exactly one; with several, filter by
+// level and elevation so another floor's walls do not block.
 export function buildColliders(scene: Scene): Blocker[] {
   return scene.levels.flatMap((level) =>
     level.walls.flatMap((wall) => wallBlockers(wall, wall.heightM ?? level.heightM)),
