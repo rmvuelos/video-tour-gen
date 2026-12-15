@@ -295,6 +295,57 @@ describe('Uploader details and submit', () => {
     expect(screen.getByText('10 / 2,000')).toBeInTheDocument()
   })
 
+  it('offers usable or built area, usable by default, and prefills the saved one', async () => {
+    const { user } = await setupReady()
+    await user.click(detailsToggle())
+    const group = screen.getByRole('group', { name: 'Area type' })
+    expect(within(group).getByRole('radio', { name: 'Usable area' })).toBeChecked()
+    expect(within(group).getByRole('radio', { name: 'Built area' })).not.toBeChecked()
+  })
+
+  it('explains the difference and that the type needs an area', async () => {
+    const { user } = await setupReady()
+    await user.click(detailsToggle())
+    const group = screen.getByRole('group', { name: 'Area type' })
+    expect(group).toHaveAccessibleDescription(/walls/)
+    expect(group).toHaveAccessibleDescription(/Only used when you enter an area/)
+  })
+
+  it.each([null, 'gross', undefined])(
+    'falls back to usable area for a saved kind of %s',
+    async (kind) => {
+      await setupReady({ initial: { area_m2: 90, area_kind: kind as never, description: null } })
+      expect(screen.getByRole('radio', { name: 'Usable area' })).toBeChecked()
+    },
+  )
+
+  it('sends a null kind when the area is emptied after choosing built', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const { user } = await setupReady({
+      initial: { area_m2: 90, area_kind: 'built', description: null },
+    })
+    await user.clear(screen.getByLabelText('Area (m²)'))
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(api.submitProject.mock.calls[0]![1]).toMatchObject({ area_m2: null, area_kind: null })
+  })
+
+  it('prefills built area when the project saved it', async () => {
+    await setupReady({ initial: { area_m2: 90, area_kind: 'built', description: null } })
+    expect(screen.getByRole('radio', { name: 'Built area' })).toBeChecked()
+  })
+
+  it('sends the chosen area type with the area', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const { user } = await setupReady()
+    await user.click(detailsToggle())
+    await user.type(screen.getByLabelText('Area (m²)'), '70')
+    await user.click(screen.getByRole('radio', { name: 'Built area' }))
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(api.submitProject.mock.calls[0]![1]).toMatchObject({ area_m2: 70, area_kind: 'built' })
+  })
+
   it('blocks with aria-disabled and a hint, and a click does nothing', async () => {
     const { user } = await setup(photos(2))
     const button = sendButton()
@@ -321,7 +372,7 @@ describe('Uploader details and submit', () => {
     expect(api.submitProject).toHaveBeenCalledTimes(1)
     expect(api.submitProject).toHaveBeenCalledWith(
       'p1',
-      { plan_page_index: 0, area_m2: 85.5, description: 'Sunny' },
+      { plan_page_index: 0, area_m2: 85.5, area_kind: 'useful', description: 'Sunny' },
       expect.any(AbortSignal),
     )
   })
@@ -334,6 +385,7 @@ describe('Uploader details and submit', () => {
     expect(api.submitProject.mock.calls[0]![1]).toEqual({
       plan_page_index: 0,
       area_m2: null,
+      area_kind: null,
       description: null,
     })
   })

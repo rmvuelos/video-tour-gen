@@ -48,7 +48,11 @@ function ProjectBody({
         key={project.id}
         projectId={project.id}
         projectName={project.name}
-        initial={{ area_m2: project.area_m2, description: project.description }}
+        initial={{
+          area_m2: project.area_m2,
+          area_kind: project.area_kind,
+          description: project.description,
+        }}
         onSubmitted={onSubmitted}
         onNotEditable={onNotEditable}
       />

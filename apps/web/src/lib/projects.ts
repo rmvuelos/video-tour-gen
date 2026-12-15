@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import type { AreaKind } from './details'
 
 export const PAGE_SIZE = 20
 export const NAME_MAX = 120
@@ -9,6 +10,7 @@ export type Project = {
   name: string
   status: ProjectStatus
   area_m2?: number | null
+  area_kind?: AreaKind | null
   description?: string | null
   created_at: string
 }

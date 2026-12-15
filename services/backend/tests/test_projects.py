@@ -24,6 +24,7 @@ def _row(name: str = "Casa") -> dict[str, Any]:
         "name": name,
         "status": "draft",
         "area_m2": None,
+        "area_kind": None,
         "description": None,
         "created_at": NOW,
         "updated_at": NOW,
@@ -85,7 +86,7 @@ def test_create_stores_trimmed_name_for_the_current_user(
     assert response.status_code == 201
     assert response.json()["name"] == stored
     assert set(response.json()) == {
-        "id", "name", "status", "area_m2", "description", "created_at", "updated_at"
+        "id", "name", "status", "area_m2", "area_kind", "description", "created_at", "updated_at"
     }  # fmt: skip
     assert pool.calls[0][1] == (USER.id, stored)
 
