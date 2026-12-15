@@ -41,24 +41,32 @@ export class SceneConflictError extends Error {
 
 /** 422 on save: bad JSON, bad envelope or a scene that does not validate. */
 export class SceneInvalidError extends Error {
-  constructor(readonly issues: SceneIssue[]) {
-    super('The scene is not valid.')
+  constructor(
+    readonly code: string,
+    readonly issues: SceneIssue[],
+    cause?: unknown,
+  ) {
+    super('The scene is not valid.', { cause })
     this.name = 'SceneInvalidError'
   }
 }
 
 /** 422 on approve: data still pending review or missing. */
 export class SceneNotApprovableError extends Error {
-  constructor(readonly issues: SceneIssue[]) {
-    super('The scene cannot be approved yet.')
+  constructor(
+    readonly code: string,
+    readonly issues: SceneIssue[],
+    cause?: unknown,
+  ) {
+    super('The scene cannot be approved yet.', { cause })
     this.name = 'SceneNotApprovableError'
   }
 }
 
 /** A 2xx answer that is not the shape we expect: external data is never trusted. */
 export class SceneResponseError extends Error {
-  constructor() {
-    super('Unexpected answer from the server.')
+  constructor(cause?: unknown) {
+    super('Unexpected answer from the server.', { cause })
     this.name = 'SceneResponseError'
   }
 }
@@ -72,22 +80,30 @@ const issuesOf = (error: ApiRequestError): SceneIssue[] =>
 
 function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
   const result = schema.safeParse(data)
-  if (!result.success) throw new SceneResponseError()
+  if (!result.success) throw new SceneResponseError(result.error)
   return result.data
 }
 
 const CONFLICTS = new Set<string>(CONFLICT_CODES)
 
-/** Turns the API's status codes into the typed errors; anything else passes through unchanged. */
-function mapError(error: unknown, on422: (issues: SceneIssue[]) => Error) {
-  if (error instanceof ApiRequestError) {
-    if (error.status === 409 && CONFLICTS.has(error.code)) {
-      return new SceneConflictError(error.code as ConflictCode)
-    }
-    if (error.status === 422) return on422(issuesOf(error))
+/** Turns the API's typed answers into errors; any other failure passes through unchanged. */
+function mapError(
+  error: unknown,
+  blocked: ReadonlySet<string>,
+  make: (code: string, issues: SceneIssue[], cause: unknown) => Error,
+) {
+  if (!(error instanceof ApiRequestError)) return error
+  if (error.status === 409 && CONFLICTS.has(error.code)) {
+    return new SceneConflictError(error.code as ConflictCode)
+  }
+  if (error.status === 422 && blocked.has(error.code)) {
+    return make(error.code, issuesOf(error), error)
   }
   return error
 }
+
+const SAVE_422 = new Set(['scene_invalid', 'validation_error', 'invalid_json'])
+const APPROVE_422 = new Set(['approval_blocked'])
 
 const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/scene`
 
@@ -111,7 +127,7 @@ export async function saveSceneDraft(
     const body = { revision: expectedRevision, scene }
     return parse(savedEnvelope, await apiFetch(base(projectId), { method: 'PUT', body, signal }))
   } catch (error) {
-    throw mapError(error, (issues) => new SceneInvalidError(issues))
+    throw mapError(error, SAVE_422, (c, i, e) => new SceneInvalidError(c, i, e))
   }
 }
 
@@ -125,7 +141,7 @@ export async function approveScene(
     const url = `${base(projectId)}/approve`
     return parse(approvedEnvelope, await apiFetch(url, { method: 'POST', body, signal }))
   } catch (error) {
-    throw mapError(error, (issues) => new SceneNotApprovableError(issues))
+    throw mapError(error, APPROVE_422, (c, i, e) => new SceneNotApprovableError(c, i, e))
   }
 }
 
@@ -134,6 +150,9 @@ export async function getSceneVersion(
   version: number | 'latest',
   signal: AbortSignal | null = null,
 ) {
+  if (version !== 'latest' && !(Number.isSafeInteger(version) && version > 0)) {
+    throw new RangeError('The version must be a positive integer or "latest".')
+  }
   const url = `${base(projectId)}/versions/${version}`
   return parse(versionEnvelope, await apiFetch(url, { signal }))
 }
