@@ -27,7 +27,9 @@ from app.validation import not_found, parse_id
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/projects", tags=["scene"], responses=ERROR_RESPONSES)
 
-MAX_SCENE_BYTES = 512 * 1024  # checked on the raw body, before parsing; the table also checks the jsonb
+MAX_SCENE_BYTES = (
+    512 * 1024
+)  # checked on the raw body, before parsing; the table also checks the jsonb
 MAX_ISSUES = 100  # a response stays small however broken the scene is
 INT_MAX = 2**31 - 1
 IMMUTABLE_CACHE = "private, max-age=86400"  # private: the URL needs the user's token
@@ -122,9 +124,7 @@ def _too_large() -> ApiError:
     return ApiError(413, "scene_too_large", f"The scene is larger than {kb} KB.")
 
 
-async def _read_json(
-    request: Request, _user: CurrentUserDep, _limit: SceneWriteLimit
-) -> SceneIn:
+async def _read_json(request: Request, _user: CurrentUserDep, _limit: SceneWriteLimit) -> SceneIn:
     """The cap is enforced on the bytes as they arrive, so an oversized body is never held in
     memory (a lying or missing Content-Length does not help) nor parsed."""
     declared = request.headers.get("content-length", "")
@@ -144,7 +144,9 @@ async def _read_json(
     try:
         return SceneIn.model_validate(document)
     except ValidationError as exc:
-        raise _invalid("validation_error", "The body is not valid.", _pydantic_issues(exc)) from None
+        raise _invalid(
+            "validation_error", "The body is not valid.", _pydantic_issues(exc)
+        ) from None
 
 
 SceneBody = Annotated[SceneIn, Depends(_read_json)]
@@ -215,7 +217,9 @@ def put_scene(project_id: str, body: SceneBody, user: CurrentUserDep, pool: Pool
         if project is None:
             raise not_found()
         draft = conn.execute(SELECT_DRAFT, (project_uuid, user.id)).fetchone()
-        if body.revision == 0:  # first save (the 2D canvas): only a `ready` project, before any analysis
+        if (
+            body.revision == 0
+        ):  # first save (the 2D canvas): only a `ready` project, before any analysis
             if draft is not None:
                 raise _revision_conflict()
             if project["status"] != "ready":
@@ -230,6 +234,7 @@ def put_scene(project_id: str, body: SceneBody, user: CurrentUserDep, pool: Pool
         issues = validate_scene(scene, photo_file_ids=_photo_ids(conn, project_uuid, user.id))
         if issues:
             raise _invalid("scene_invalid", "The scene has problems.", issues)
+        params: tuple[Any, ...]
         try:
             if draft is None:
                 params = (project_uuid, user.id, scene.schema_version, Jsonb(body.scene))
