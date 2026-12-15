@@ -1,9 +1,10 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { Scene } from '../../lib/scene/schema'
 import {
   frameDt,
   lookWalk,
+  roomAt,
   startWalk,
   stepWalk,
   walkCamera,
@@ -17,16 +18,33 @@ export function Walk({
   scene,
   blockers,
   input,
+  onRoom,
 }: {
   scene: Scene
   blockers: readonly Blocker[]
   input: WalkInput
+  /** Called with the room name when the walker enters a different room (and at the start). */
+  onRoom?: (name: string) => void
 }) {
   const camera = useThree((s) => s.camera)
   const invalidate = useThree((s) => s.invalidate)
   const { eyeHeightM } = scene.tour.start
   const state = useRef<WalkState | null>(null)
   const wasMoving = useRef(false)
+  const lastRoom = useRef<string | null>(null)
+  const onRoomRef = useRef(onRoom)
+  useEffect(() => {
+    onRoomRef.current = onRoom
+  })
+  const announce = useCallback(
+    (s: WalkState) => {
+      const room = roomAt(scene, s)
+      if (room === null || room === lastRoom.current) return
+      lastRoom.current = room
+      onRoomRef.current?.(room)
+    },
+    [scene],
+  )
 
   useEffect(() => {
     const place = (s: WalkState) => {
@@ -36,6 +54,8 @@ export function Walk({
     }
     const start = startWalk(scene, blockers)
     state.current = start
+    lastRoom.current = null
+    announce(start)
     place(start)
     const disconnect = connectLoop(input, invalidate)
     invalidate()
@@ -45,7 +65,7 @@ export function Walk({
       place(start) // so the orbit view starts from the same place again
       invalidate()
     }
-  }, [camera, invalidate, scene, blockers, input, eyeHeightM])
+  }, [camera, invalidate, scene, blockers, input, eyeHeightM, announce])
 
   useFrame((_, dt) => {
     const current = state.current
@@ -60,6 +80,7 @@ export function Walk({
     if (moving) next = stepWalk(next, axes, frameDt(dt, wasMoving.current), blockers)
     wasMoving.current = moving
     state.current = next
+    announce(next)
     const { position, target } = walkCamera(next, eyeHeightM)
     camera.position.set(...position)
     camera.lookAt(...target)

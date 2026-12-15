@@ -17,7 +17,7 @@ const MODES: readonly { mode: Mode; label: string }[] = [
   { mode: 'walk', label: 'Walk' },
 ]
 const WALK_HELP =
-  'Walk forward and back with W and S or the up and down arrow keys, and step sideways with A and D. Turn with Q and E or the left and right arrow keys. Drag to look around.'
+  'Walk forward and back with W and S or the up and down arrow keys, and step sideways with A and D. Turn with Q and E or the left and right arrow keys. Drag to look around. Entering Walk moves the focus to the view.'
 
 const areaText = (m2: number) => `${Number(m2.toFixed(1))} m²`
 
@@ -59,6 +59,7 @@ export function SceneView({ scene }: { scene: Scene }) {
   const input = useMemo(() => createWalkInput(), [])
   const [mode, setMode] = useState<Mode>('orbit')
   const walking = mode === 'walk'
+  const [room, setRoom] = useState<string | null>(null)
   const [surface, setSurface] = useState<HTMLDivElement | null>(null)
   const helpId = useId()
   // Keys go to the focused surface only, so Tab can still leave it.
@@ -78,7 +79,10 @@ export function SceneView({ scene }: { scene: Scene }) {
             key={m.mode}
             variant={mode === m.mode ? 'primary' : 'secondary'}
             aria-pressed={mode === m.mode}
-            onClick={() => setMode(m.mode)}
+            onClick={() => {
+              setMode(m.mode)
+              setRoom(null)
+            }}
           >
             {m.label}
           </Button>
@@ -100,7 +104,7 @@ export function SceneView({ scene }: { scene: Scene }) {
             <ambientLight intensity={1.2} />
             <directionalLight position={[6, 10, 4]} intensity={1.5} />
             {walking ? (
-              <Walk scene={scene} blockers={colliders} input={input} />
+              <Walk scene={scene} blockers={colliders} input={input} onRoom={setRoom} />
             ) : (
               <Orbit target={camera.target} />
             )}
@@ -116,6 +120,9 @@ export function SceneView({ scene }: { scene: Scene }) {
           </Canvas>
         </div>
         {walking && <HoldToWalk onHold={(held) => holdAdvance(input, held)} />}
+      </div>
+      <div aria-live="polite" className="sr-only">
+        {room && `You are in ${room}`}
       </div>
       {walking && (
         <p id={helpId} className="mt-2 text-label text-fg-muted">

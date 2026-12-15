@@ -131,6 +131,18 @@ export function startWalk(scene: Scene, blockers: readonly Blocker[]): WalkState
   return { x, y, yaw: (yawDeg * Math.PI) / 180 }
 }
 
+// Ray casting; points exactly on an edge go to whichever room is listed first.
+const inPolygon = (p: Vec2, polygon: readonly (readonly [number, number])[]) =>
+  polygon.reduce((inside, [x1, y1], i) => {
+    const [x2, y2] = polygon[(i + 1) % polygon.length]!
+    const crosses = y1 > p.y !== y2 > p.y && p.x < ((x2 - x1) * (p.y - y1)) / (y2 - y1) + x1
+    return crosses ? !inside : inside
+  }, false)
+
+/** Name of the room that contains the point, or null (in a wall, outside the flat). */
+export const roomAt = (scene: Scene, p: Vec2): string | null =>
+  scene.levels.flatMap((l) => l.rooms).find((r) => inPolygon(p, r.polygon))?.name ?? null
+
 export const walkCamera = ({ x, y, yaw }: WalkState, eyeHeightM: number): StartCamera =>
   cameraAt(x, y, yaw, eyeHeightM)
 
