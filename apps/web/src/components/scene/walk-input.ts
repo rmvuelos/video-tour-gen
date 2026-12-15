@@ -27,6 +27,12 @@ export function connectLoop(input: WalkInput, wake: () => void): () => void {
   }
 }
 
+/** The on-screen control was pressed or released. */
+export function holdAdvance(input: WalkInput, held: boolean) {
+  input.advance = held
+  input.wake()
+}
+
 /** Reads the keys and the touch control as axes, and takes the pending drag yaw (once). */
 export function takeInput(input: WalkInput): { axes: WalkAxes; look: number } {
   const axes = axesFromKeys(input.keys)

@@ -1,10 +1,23 @@
 import { Canvas } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Color, LinearSRGBColorSpace, MeshStandardMaterial } from 'three'
 import { buildSceneGeometry } from '../../lib/scene3d/build-scene-geometry'
 import type { LinearRgb } from '../../lib/scene3d/color'
 import type { Scene } from '../../lib/scene/schema'
+import { buildColliders } from '../../lib/scene3d/walk'
+import { Button } from '../ui/Button'
+import { HoldToWalk } from './HoldToWalk'
 import { Orbit } from './Orbit'
+import { Walk } from './Walk'
+import { attachWalkInput, createWalkInput, holdAdvance } from './walk-input'
+
+type Mode = 'orbit' | 'walk'
+const MODES: readonly { mode: Mode; label: string }[] = [
+  { mode: 'orbit', label: 'Orbit' },
+  { mode: 'walk', label: 'Walk' },
+]
+const WALK_HELP =
+  'Walk forward and back with W and S or the up and down arrow keys, and step sideways with A and D. Turn with Q and E or the left and right arrow keys. Drag to look around.'
 
 const areaText = (m2: number) => `${Number(m2.toFixed(1))} m²`
 
@@ -42,30 +55,73 @@ export function SceneView({ scene }: { scene: Scene }) {
     },
     [nodes, materialOf],
   )
+  const colliders = useMemo(() => buildColliders(scene), [scene])
+  const input = useMemo(() => createWalkInput(), [])
+  const [mode, setMode] = useState<Mode>('orbit')
+  const walking = mode === 'walk'
+  const [surface, setSurface] = useState<HTMLDivElement | null>(null)
+  const helpId = useId()
+  // Keys go to the focused surface only, so Tab can still leave it.
+  useEffect(() => {
+    if (!walking || !surface) return
+    surface.focus({ preventScroll: true })
+    return attachWalkInput(surface, input)
+  }, [walking, surface, input])
   const total = rooms.reduce((sum, r) => sum + r.extras.vtg.areaM2, 0)
   const label = `3D view of the floor plan: ${rooms.length} rooms, ${areaText(total)} in total.`
 
   return (
     <div>
-      <div role="img" aria-label={label} className="h-[28rem] w-full rounded-lg bg-ivory">
-        <Canvas
-          frameloop="demand"
-          camera={{ position: [...camera.position], fov: 60, near: 0.05, far: 200 }}
-        >
-          <ambientLight intensity={1.2} />
-          <directionalLight position={[6, 10, 4]} intensity={1.5} />
-          <Orbit target={camera.target} />
-          {[...walls, ...rooms].map((n) => (
-            <mesh
-              key={n.name}
-              name={n.name}
-              geometry={n.geometry}
-              material={materialOf(n.color)}
-              userData={n.extras}
-            />
-          ))}
-        </Canvas>
+      <div role="group" aria-label="View mode" className="mb-3 flex gap-2">
+        {MODES.map((m) => (
+          <Button
+            key={m.mode}
+            variant={mode === m.mode ? 'primary' : 'secondary'}
+            aria-pressed={mode === m.mode}
+            onClick={() => setMode(m.mode)}
+          >
+            {m.label}
+          </Button>
+        ))}
       </div>
+      <div className="relative">
+        <div
+          ref={setSurface}
+          role={walking ? 'application' : 'img'}
+          tabIndex={walking ? 0 : undefined}
+          aria-label={label}
+          aria-describedby={walking ? helpId : undefined}
+          className={`h-[28rem] w-full rounded-lg bg-ivory ${walking ? 'touch-none' : ''}`}
+        >
+          <Canvas
+            frameloop="demand"
+            camera={{ position: [...camera.position], fov: 60, near: 0.05, far: 200 }}
+          >
+            <ambientLight intensity={1.2} />
+            <directionalLight position={[6, 10, 4]} intensity={1.5} />
+            {walking ? (
+              <Walk scene={scene} blockers={colliders} input={input} />
+            ) : (
+              <Orbit target={camera.target} />
+            )}
+            {[...walls, ...rooms].map((n) => (
+              <mesh
+                key={n.name}
+                name={n.name}
+                geometry={n.geometry}
+                material={materialOf(n.color)}
+                userData={n.extras}
+              />
+            ))}
+          </Canvas>
+        </div>
+        {walking && <HoldToWalk onHold={(held) => holdAdvance(input, held)} />}
+      </div>
+      {walking && (
+        <p id={helpId} className="mt-2 text-label text-fg-muted">
+          {WALK_HELP}
+        </p>
+      )}
       <ul aria-label="Rooms" className="sr-only">
         {rooms.map((r) => (
           <li key={r.name}>{`${r.extras.vtg.name}: ${areaText(r.extras.vtg.areaM2)}`}</li>

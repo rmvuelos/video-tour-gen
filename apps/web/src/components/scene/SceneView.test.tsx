@@ -71,7 +71,7 @@ describe('SceneView modes', () => {
     const surface = screen.getByRole('application', { name: /3D view of the floor plan/i })
     expect(surface).toHaveAttribute('tabindex', '0')
     expect(surface).toHaveFocus()
-    expect(surface).toHaveAccessibleDescription(/W, A, S, D.*arrow keys.*Q and E.*drag/i)
+    expect(surface).toHaveAccessibleDescription(/W and S.*arrow keys.*A and D.*Q and E.*drag/i)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /hold to walk forward/i })).toBeInTheDocument()
   })

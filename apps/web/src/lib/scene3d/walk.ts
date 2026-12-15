@@ -42,7 +42,7 @@ export interface Blocker {
 // Doors and leafless openings are not blockers, so the circle passes through. Windows are:
 // their whole span blocks, including the part under the sill. Lintels sit above head height.
 // shortcut: a door lower than a person, or a high sill on a door, is not modelled.
-export function wallBlockers(wall: Wall, heightM: number): Blocker[] {
+function wallBlockers(wall: Wall, heightM: number): Blocker[] {
   const [ax, ay] = wall.a
   const length = Math.hypot(wall.b[0] - ax, wall.b[1] - ay)
   if (length < MIN_WALL_LENGTH_M) return []
