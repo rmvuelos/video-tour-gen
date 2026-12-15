@@ -9,7 +9,9 @@ from typing import Annotated, Any, ClassVar, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
-# strict: no bool-as-number, no "1" for 1; frozen: edits build new objects (rescale).
+# strict: no bool-as-number, no "1" for 1.
+# frozen is shallow: it blocks attribute assignment, but the lists inside (walls, polygon...) are
+# plain lists and stay mutable. Never edit a scene in place: build new models (see `rescale`).
 # No populate_by_name: only the camelCase wire names are accepted, like the schema.
 _CONFIG = ConfigDict(alias_generator=to_camel, extra="forbid", strict=True, frozen=True)
 

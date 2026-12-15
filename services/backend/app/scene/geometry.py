@@ -1,5 +1,6 @@
 """Pure scene helpers: rescale, px <-> m, yaw and polygon area."""
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -15,6 +16,7 @@ def px_to_m(cal: Calibration, px: Sequence[float]) -> tuple[float, float]:
 
 
 def m_to_px(cal: Calibration, m: Sequence[float]) -> tuple[float, float]:
+    """Inverse of `px_to_m`: scene metres (y up) to plan-image pixels (y down)."""
     return (
         cal.origin_px[0] + m[0] / cal.meters_per_px,
         cal.origin_px[1] - m[1] / cal.meters_per_px,
@@ -22,8 +24,10 @@ def m_to_px(cal: Calibration, m: Sequence[float]) -> tuple[float, float]:
 
 
 def normalize_yaw(deg: float) -> float:
-    """Round to 0.1 degrees first, then wrap into [0, 360)."""
-    return ((round(deg, 1) % 360) + 360) % 360
+    """Wrap into [0, 360) and round to 0.1 degrees; a result that rounds up to 360 becomes 0."""
+    if not math.isfinite(deg):
+        raise ValueError("yaw must be finite")
+    return round(deg % 360, 1) % 360
 
 
 def polygon_area(points: Sequence[Sequence[float]]) -> float:
@@ -49,10 +53,11 @@ def rescale(scene: Scene, k: float) -> Scene:
 
     Scaled: wall axes, room polygons, opening offset and width, photo poses, tour start and
     `metersPerPx`. Not scaled: thickness, heights, sills, eye height and angles (they are not
-    read from the plan). Raises ValidationError if a coordinate leaves the +-1000 m range.
+    read from the plan). Revalidates the result: raises ValidationError if a coordinate leaves
+    +-1000 m, an opening width exceeds 10 m or `metersPerPx` exceeds 10.
     """
-    if k <= 0:
-        raise ValueError("the scale factor must be positive")
+    if not math.isfinite(k) or k <= 0:
+        raise ValueError("the scale factor must be positive and finite")
     doc: dict[str, Any] = scene.model_dump(by_alias=True, exclude_unset=True)
     for level in doc["levels"]:
         for wall in level["walls"]:
