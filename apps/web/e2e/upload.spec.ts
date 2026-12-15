@@ -242,6 +242,7 @@ test('uploads a plan and photos, sends the details and follows the ingest to rea
   expect(seen.submit).toEqual({
     plan_page_index: 0,
     area_m2: 85.5,
+    area_kind: 'useful',
     description: 'Sunny corner flat',
   })
 })
