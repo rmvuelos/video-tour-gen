@@ -1,6 +1,5 @@
 import {
   Group,
-  MathUtils,
   Mesh,
   MeshStandardMaterial,
   Object3D,
@@ -11,6 +10,7 @@ import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import type { Scene } from '../scene/schema'
 import { buildSceneGeometry } from './build-scene-geometry'
 import type { LinearRgb } from './color'
+import { prepareExportScene } from './export-scene-json'
 import type { SceneInput } from './types'
 
 const ROUGHNESS = 0.9
@@ -83,18 +83,6 @@ function buildExportScene(scene: Scene, sceneVersion: number): ThreeScene {
     }
   }
 
-  scene.photos.forEach((photo, n) => {
-    if (!photo.pose) return // no pose, no pin: nothing to place (and never the fileId, D-32)
-    const [x, y] = photo.pose.position
-    const node = named(
-      `photo:${n}`,
-      { roomId: photo.roomId, assignmentProv: photo.assignmentProv, prov: photo.pose.prov },
-      root,
-    )
-    node.position.set(x, scene.tour.start.eyeHeightM, -y)
-    node.rotation.y = MathUtils.degToRad(photo.pose.yawDeg - 90)
-  })
-
   const start = new PerspectiveCamera(START_CAMERA_YFOV_DEG, START_CAMERA_ASPECT)
   start.name = 'camera:start'
   start.userData = { vtg: { prov: scene.tour.start.prov } }
@@ -111,12 +99,27 @@ function dropUvs(geometry: Mesh['geometry']) {
   geometry.deleteAttribute('uv') // no textures in v1, so the UVs are dead weight
 }
 
-/** The approved scene as a binary GLB (escena-canonica §6). Load it with a dynamic import. */
+/**
+ * The approved scene as a binary GLB (escena-canonica �6). It prepares the scene itself
+ * (`prepareExportScene`: aliased ids, no plan or photos), so it cannot leak what D-32 forbids; call
+ * `prepareExportScene` for `scene.json` too and the ids in both files match. Load it with a dynamic
+ * import.
+ */
 export async function exportSceneGlb(scene: Scene, sceneVersion: number): Promise<ArrayBuffer> {
-  const result = await new GLTFExporter().parseAsync(buildExportScene(scene, sceneVersion), {
-    binary: true,
-    trs: true, // translation/rotation instead of a 4x4 matrix: readable, and what a viewer expects
-  })
-  if (!(result instanceof ArrayBuffer)) throw new Error('GLTFExporter did not return a binary GLB')
-  return result
+  const three = buildExportScene(prepareExportScene(scene), sceneVersion)
+  try {
+    const result = await new GLTFExporter().parseAsync(three, {
+      binary: true,
+      trs: true, // translation/rotation instead of a 4x4 matrix: readable, and what a viewer expects
+    })
+    if (!(result instanceof ArrayBuffer))
+      throw new Error('GLTFExporter did not return a binary GLB')
+    return result
+  } finally {
+    three.traverse((object) => {
+      if (!(object instanceof Mesh)) return
+      object.geometry.dispose()
+      ;(object.material as MeshStandardMaterial).dispose()
+    })
+  }
 }

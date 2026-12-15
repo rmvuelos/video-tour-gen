@@ -1,5 +1,5 @@
-import { Quaternion, Vector3 } from 'three'
-import { describe, expect, test } from 'vitest'
+import { BufferGeometry, Quaternion, Vector3 } from 'three'
+import { describe, expect, test, vi } from 'vitest'
 import type { Scene } from '../scene/schema'
 import { originalIds, sceneIds, smallFlat, withUuidIds } from './export-fixtures'
 import { exportSceneGlb } from './export-glb'
@@ -196,5 +196,17 @@ describe('exportSceneGlb on small-flat', () => {
     const raw = new Uint8Array((await parseGlb()).glb)
     const prepared = new Uint8Array((await parseGlb(prepareExportScene(scene))).glb)
     expect([...prepared]).toEqual([...raw])
+  })
+
+  test('disposes the geometries it built, even when the export fails', async () => {
+    const dispose = vi.spyOn(BufferGeometry.prototype, 'dispose')
+    await parseGlb()
+    expect(dispose.mock.calls.length).toBeGreaterThanOrEqual(9) // 6 walls + 3 floors
+    dispose.mockClear()
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js')
+    vi.spyOn(GLTFExporter.prototype, 'parseAsync').mockRejectedValueOnce(new Error('boom'))
+    await expect(parseGlb()).rejects.toThrow('boom')
+    expect(dispose).toHaveBeenCalled()
+    vi.restoreAllMocks()
   })
 })
