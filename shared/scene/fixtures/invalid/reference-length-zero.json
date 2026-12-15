@@ -1,0 +1,11 @@
+{
+  "base": "valid/edge-cases.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/plan/calibration/reference/lengthM",
+      "value": 0
+    }
+  ],
+  "expectedPath": "/plan/calibration/reference/lengthM"
+}

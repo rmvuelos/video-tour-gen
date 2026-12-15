@@ -1,0 +1,201 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/walls/0/openings",
+      "value": [
+        {
+          "id": "o_0",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_1",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_2",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_3",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_4",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_5",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_6",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_7",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_8",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_9",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_10",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_11",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_12",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_13",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_14",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_15",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_16",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_17",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_18",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_19",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        },
+        {
+          "id": "o_20",
+          "type": "opening",
+          "offsetM": 0.5,
+          "widthM": 0.5,
+          "heightM": 2,
+          "sillM": 0,
+          "prov": { "source": "user" }
+        }
+      ]
+    }
+  ],
+  "expectedPath": "/levels/0/walls/0/openings"
+}

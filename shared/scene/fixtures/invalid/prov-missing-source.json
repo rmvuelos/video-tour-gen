@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/heightProv",
+      "value": {}
+    }
+  ],
+  "expectedPath": "/levels/0/heightProv/source"
+}
