@@ -1,5 +1,7 @@
 """Fixtures vs shared/scene/scene.schema.json: valid pass, each invalid fails at its path."""
 
+from pathlib import Path
+
 import pytest
 from jsonschema import Draft202012Validator
 
@@ -13,7 +15,6 @@ from tests.scene_corpus import (
     related,
     schema,
 )
-from pathlib import Path
 
 
 def test_schema_is_itself_valid() -> None:

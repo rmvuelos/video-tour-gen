@@ -135,7 +135,9 @@ SEMANTIC_CASES: list[tuple[str, Mutation, Issue]] = [
 ]
 
 
-@pytest.mark.parametrize(("mutate", "issue"), [c[1:] for c in SEMANTIC_CASES], ids=[c[0] for c in SEMANTIC_CASES])
+@pytest.mark.parametrize(
+    ("mutate", "issue"), [c[1:] for c in SEMANTIC_CASES], ids=[c[0] for c in SEMANTIC_CASES]
+)
 def test_validate_scene_reports(mutate: Mutation, issue: Issue) -> None:
     assert issue in validate_scene(build(mutate))
 
@@ -158,7 +160,7 @@ def test_tour_start_on_a_room_edge_counts_as_inside() -> None:
 
 def test_openings_that_only_touch_do_not_overlap() -> None:
     def touch(d: dict[str, Any]) -> None:
-        walls(d)[2]["openings"][1].update(offsetM=1.5 + 0.6 + 0.75 + 0.6)
+        walls(d)[2]["openings"][1].update(offsetM=4.15)
 
     assert validate_scene(build(touch)) == []
 
@@ -184,6 +186,7 @@ def test_flat_with_low_confidence_data_is_not_approvable() -> None:
         f"{LEVEL}/walls/2/openings/1/prov",  # window, 0.48
         f"{LEVEL}/rooms/1/labelProv",  # 0.55
         "/photos/2/assignmentProv",  # 0.42
+        "/photos/0/pose/prov",  # 0.5
     }
 
 
@@ -235,6 +238,7 @@ def test_scene_without_rooms_blocks_approval() -> None:
 def test_canvas_scene_has_no_scale_to_calibrate() -> None:
     scene = Scene.model_validate(load(FIXTURES / "valid" / "canvas-minimal.json"))
     assert not [i for i in approval_issues(scene) if i.code == "scale_not_calibrated"]
+    assert scene_warnings(scene) == []
 
 
 def test_missing_area_kind_warns_for_area_calibration() -> None:

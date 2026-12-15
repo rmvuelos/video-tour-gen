@@ -1,16 +1,16 @@
 """Guard against drift: the pydantic models and the schema declare the same shape and limits.
 
 Compared: property paths, `required`, `enum`/`const` and the per-node keywords in `_KEYWORDS`
-(ranges, lengths, pattern, item counts, additionalProperties, type). The conditionals (`Prov` confidence rules, calibration
-`reference`/`areaM2`) are `if/then` in JSON Schema and `model_validator`s in pydantic: they have
-no counterpart in `model_json_schema()`, so the corpus (test_scene_corpus.py) is what covers them.
+(ranges, lengths, pattern, item counts, additionalProperties, type). The conditionals
+(`Prov` confidence rules, calibration `reference`/`areaM2`) are `if/then` in JSON Schema and
+`model_validator`s in pydantic: `model_json_schema()` has no counterpart for them, so the corpus
+(test_scene_corpus.py) is what covers them.
 """
 
 from typing import Any
 
 from app.scene.models import Scene
 from tests.scene_corpus import schema
-
 
 _KEYWORDS = (
     "minimum",

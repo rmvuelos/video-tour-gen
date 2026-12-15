@@ -16,24 +16,35 @@ from app.scene.models import Scene
 from tests.scene_corpus import FIXTURES, load
 
 FLAT = Scene.model_validate(load(FIXTURES / "valid" / "small-flat.json"))
+assert FLAT.plan is not None
+CAL = FLAT.plan.calibration
 
 
 def test_px_to_m_flips_y_around_the_origin() -> None:
-    cal = FLAT.plan.calibration  # type: ignore[union-attr]
+    cal = CAL
     assert px_to_m(cal, (200, 1100)) == (0, 0)
     x, y = px_to_m(cal, (1200, 100))
     assert (round(x, 6), round(y, 6)) == (4.0, 4.0)
 
 
 def test_m_to_px_inverts_px_to_m() -> None:
-    cal = FLAT.plan.calibration  # type: ignore[union-attr]
+    cal = CAL
     px = m_to_px(cal, px_to_m(cal, (731.5, 412.25)))
     assert px == pytest.approx((731.5, 412.25))
 
 
 @pytest.mark.parametrize(
     ("raw", "expected"),
-    [(0, 0), (359.96, 0), (360, 0), (-90, 270), (-0.04, 0), (725.04, 5), (35.04, 35), (359.94, 359.9)],
+    [
+        (0, 0),
+        (359.96, 0),
+        (360, 0),
+        (-90, 270),
+        (-0.04, 0),
+        (725.04, 5),
+        (35.04, 35),
+        (359.94, 359.9),
+    ],
 )
 def test_normalize_yaw(raw: float, expected: float) -> None:
     assert normalize_yaw(raw) == pytest.approx(expected)
@@ -50,8 +61,8 @@ def test_polygon_area_is_orientation_independent() -> None:
 
 
 def test_effective_area_kind_defaults_to_useful() -> None:
-    assert effective_area_kind(FLAT.plan.calibration.model_copy(update={"area_kind": None})) == "useful"  # type: ignore[union-attr]
-    built = FLAT.plan.calibration.model_copy(update={"area_kind": "built"})  # type: ignore[union-attr]
+    assert effective_area_kind(CAL.model_copy(update={"area_kind": None})) == "useful"
+    built = CAL.model_copy(update={"area_kind": "built"})
     assert effective_area_kind(built) == "built"
 
 
@@ -68,7 +79,8 @@ def test_rescale_scales_the_plane_and_calibration_around_the_origin() -> None:
     assert out.levels[0].rooms[0].polygon[2] == [10, 8]
     assert out.photos[0].pose.position == [1.2, 1.2]  # type: ignore[union-attr]
     assert out.tour.start.position == [5, 4]
-    assert out.plan.calibration.meters_per_px == pytest.approx(0.008)  # type: ignore[union-attr]
+    assert out.plan is not None
+    assert out.plan.calibration.meters_per_px == pytest.approx(0.008)
 
 
 def test_rescale_keeps_vertical_sizes_thickness_and_angles() -> None:
@@ -104,5 +116,3 @@ def test_openings_still_fit_after_rescale() -> None:
 
     for k in (0.5, 1.7):
         assert validate_scene(rescale(FLAT, k)) == []
-
-
