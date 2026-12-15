@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import Any
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -22,7 +23,8 @@ CANVAS = load(FIXTURES / "valid" / "canvas-minimal.json")
 
 
 def scene(**over: Any) -> dict[str, Any]:
-    return copy.deepcopy(CANVAS) | over
+    out: dict[str, Any] = copy.deepcopy(CANVAS) | over
+    return out
 
 
 def stored(data: dict[str, Any], revision: int = 3) -> dict[str, Any]:
@@ -414,3 +416,12 @@ def test_a_malformed_version_is_404_without_touching_the_database(
 def test_unknown_version_or_a_project_without_versions_is_404(client: TestClient) -> None:
     assert client.get(f"{URL}/versions/7").status_code == 404
     assert client.get(f"{URL}/versions/latest").status_code == 404
+
+
+def test_a_jsonb_over_the_table_cap_is_413_not_500(client: TestClient, pool: FakePool) -> None:
+    pool.errors["update scene_drafts"] = psycopg.errors.CheckViolation()
+
+    response = client.put(URL, json={"revision": 3, "scene": scene()})
+
+    assert response.status_code == 413
+    assert error(response)["code"] == "scene_too_large"

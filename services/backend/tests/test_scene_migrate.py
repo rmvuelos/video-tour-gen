@@ -15,9 +15,7 @@ def test_older_major_runs_each_step_in_order() -> None:
         "1": lambda d: {**d, "schemaVersion": "2.0.0", "b": 2},
     }
 
-    version, data = migrate_scene(
-        {"schemaVersion": "0.9.0"}, current="2.0.0", migrations=steps
-    )
+    version, data = migrate_scene({"schemaVersion": "0.9.0"}, current="2.0.0", migrations=steps)
 
     assert version == "2.0.0"
     assert data == {"schemaVersion": "2.0.0", "a": 1, "b": 2}
