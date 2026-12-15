@@ -301,7 +301,33 @@ describe('Uploader details and submit', () => {
     const group = screen.getByRole('group', { name: 'Area type' })
     expect(within(group).getByRole('radio', { name: 'Usable area' })).toBeChecked()
     expect(within(group).getByRole('radio', { name: 'Built area' })).not.toBeChecked()
+  })
+
+  it('explains the difference and that the type needs an area', async () => {
+    const { user } = await setupReady()
+    await user.click(detailsToggle())
+    const group = screen.getByRole('group', { name: 'Area type' })
     expect(group).toHaveAccessibleDescription(/walls/)
+    expect(group).toHaveAccessibleDescription(/Only used when you enter an area/)
+  })
+
+  it.each([null, 'gross', undefined])(
+    'falls back to usable area for a saved kind of %s',
+    async (kind) => {
+      await setupReady({ initial: { area_m2: 90, area_kind: kind as never, description: null } })
+      expect(screen.getByRole('radio', { name: 'Usable area' })).toBeChecked()
+    },
+  )
+
+  it('sends a null kind when the area is emptied after choosing built', async () => {
+    api.submitProject.mockResolvedValue(job)
+    const { user } = await setupReady({
+      initial: { area_m2: 90, area_kind: 'built', description: null },
+    })
+    await user.clear(screen.getByLabelText('Area (m²)'))
+    await user.click(sendButton())
+    await waitFor(() => expect(api.submitProject).toHaveBeenCalled())
+    expect(api.submitProject.mock.calls[0]![1]).toMatchObject({ area_m2: null, area_kind: null })
   })
 
   it('prefills built area when the project saved it', async () => {

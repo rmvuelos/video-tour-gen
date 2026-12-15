@@ -162,11 +162,17 @@ describe('ProjectPage', () => {
     mock.apiFetch.mockImplementation((path: string) =>
       path.endsWith('/files')
         ? Promise.resolve({ files: [] })
-        : Promise.resolve({ ...project('needs_fix'), area_m2: 64.5, description: 'North light' }),
+        : Promise.resolve({
+            ...project('needs_fix'),
+            area_m2: 64.5,
+            area_kind: 'built',
+            description: 'North light',
+          }),
     )
     renderPage()
     expect(await screen.findByLabelText('Area (m²)')).toHaveValue('64.5')
     expect(screen.getByLabelText('Description')).toHaveValue('North light')
+    expect(screen.getByRole('radio', { name: 'Built area' })).toBeChecked()
   })
 
   it('switches to the ingest view after a successful submit', async () => {
