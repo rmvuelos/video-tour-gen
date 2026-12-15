@@ -72,7 +72,11 @@ describe('exportSceneGlb on small-flat', () => {
 
   test('writes the extras.vtg of the scene, level, wall, room, opening and photo', async () => {
     const { gltf } = await parseGlb()
-    expect(gltf.extras?.vtg).toEqual({ schemaVersion: '0.1.0', sceneVersion: 3, units: 'm' })
+    expect(node(gltf, 'scene').extras?.vtg).toEqual({
+      schemaVersion: '0.1.0',
+      sceneVersion: 3,
+      units: 'm',
+    })
     expect(node(gltf, 'level:lvl_0').extras?.vtg).toMatchObject({ id: 'lvl_0', heightM: 2.5 })
     expect(node(gltf, 'wall:w_s').extras?.vtg).toMatchObject({ thicknessM: 0.2, heightM: 2.5 })
     expect(node(gltf, 'room:r_living').extras?.vtg).toMatchObject({ type: 'living_kitchen' })
@@ -87,7 +91,7 @@ describe('exportSceneGlb on small-flat', () => {
   test('puts known points in glTF axes: X = x, Y = up, Z = -y', async () => {
     const { gltf } = await parseGlb()
     // o_entry: door on w_s (a=[0,0], b=[8,0]) at offset 2, 2.1 m tall, sill 0.
-    expect(node(gltf, 'opening:o_entry').translation).toEqual([2, 1.05, -0])
+    expect(node(gltf, 'opening:o_entry').translation).toEqual([2, 1.05, 0])
     // photo 0: pose [0.6, 0.6] at the 1.6 m eye height, yaw 35 deg => rotation about Y of -55 deg.
     const photo = node(gltf, 'photo:0')
     expect(photo.translation![0]).toBeCloseTo(0.6)
