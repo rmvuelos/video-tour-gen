@@ -1,6 +1,12 @@
 import { useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { areaError, DESCRIPTION_MAX, descriptionError, parseArea } from '../lib/details'
+import {
+  areaError,
+  type AreaKind,
+  DESCRIPTION_MAX,
+  descriptionError,
+  parseArea,
+} from '../lib/details'
 import type { SubmitOptions } from '../lib/uploads'
 import { DetailsCard } from './DetailsCard'
 import { Button } from './ui/Button'
@@ -8,7 +14,12 @@ import { Field } from './ui/Field'
 import { Input } from './ui/Input'
 import { Textarea } from './ui/Textarea'
 
-export type Details = { area: string; description: string }
+export type Details = { area: string; areaKind: AreaKind; description: string }
+
+const AREA_KINDS: { value: AreaKind; label: string }[] = [
+  { value: 'useful', label: 'Usable area' },
+  { value: 'built', label: 'Built area' },
+]
 
 type Props = {
   /** The dropzones and their files, above the optional details. */
@@ -46,6 +57,7 @@ export function SubmitForm({
   const areaInput = useRef<HTMLInputElement>(null)
   const descriptionInput = useRef<HTMLTextAreaElement>(null)
   const hintId = useId()
+  const kindHelpId = useId()
 
   const shownAreaError = touched.area ? areaError(values.area) : undefined
   const shownDescriptionError = touched.description
@@ -72,6 +84,7 @@ export function SubmitForm({
     onSend({
       plan_page_index: planPageIndex,
       area_m2: parsed.value,
+      area_kind: parsed.value === null ? null : values.areaKind,
       description: values.description.trim() ? values.description : null,
     })
   }
@@ -101,6 +114,28 @@ export function SubmitForm({
                   />
                 )}
               </Field>
+              <fieldset className="flex flex-col gap-2" aria-describedby={kindHelpId}>
+                <legend className="mb-2 text-label font-medium text-fg">Area type</legend>
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  {AREA_KINDS.map(({ value, label }) => (
+                    <label key={value} className="flex items-center gap-2 text-body text-fg">
+                      <input
+                        type="radio"
+                        name={`${kindHelpId}-kind`}
+                        value={value}
+                        checked={values.areaKind === value}
+                        onChange={() => onChange({ ...values, areaKind: value })}
+                        className="size-5 accent-accent"
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+                <p id={kindHelpId} className="text-caption text-fg-muted">
+                  Usable area is the floor space inside the walls. Built area also counts the walls
+                  and shared spaces.
+                </p>
+              </fieldset>
               <Field
                 label="Description"
                 {...(shownDescriptionError && { error: shownDescriptionError })}

@@ -1,3 +1,4 @@
+import type { AreaKind } from './details'
 import { apiFetch } from './api'
 
 type Kind = 'plan' | 'photo'
@@ -28,6 +29,7 @@ export type UploadTarget = {
 export type SubmitOptions = {
   plan_page_index?: number
   area_m2?: number | null
+  area_kind?: AreaKind | null
   description?: string | null
 }
 export type Job = { id: string; project_id: string; status: JobStatus; created_at: string }

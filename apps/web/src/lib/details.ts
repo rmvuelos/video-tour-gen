@@ -4,6 +4,9 @@ import limits from '../../../../shared/input-limits.json'
 export const AREA_MAX_M2 = 100_000
 export const DESCRIPTION_MAX = limits.description.maxChars
 
+export type AreaKind = 'useful' | 'built'
+export const DEFAULT_AREA_KIND: AreaKind = 'useful'
+
 // "1,000" would read as 1 with a decimal comma: ask for another format instead.
 const THOUSANDS = /,\d{3}(\D|$)/
 const NUMBER = /^\d+(\.\d+)?$/
