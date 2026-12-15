@@ -78,6 +78,21 @@ describe('dragging to look', () => {
     expect(input.lookYaw).toBe(0)
   })
 
+  test('keeps the first pointer when a second one goes down (multi-touch)', () => {
+    pointer('pointerdown', 100, 1)
+    pointer('pointerdown', 300, 2)
+    pointer('pointermove', 110, 2)
+    expect(input.lookYaw).toBe(0)
+    pointer('pointermove', 120, 1)
+    expect(input.lookYaw).toBeCloseTo(20 * LOOK_RAD_PER_PX)
+  })
+
+  test('does not open the context menu on the surface', () => {
+    const menu = new MouseEvent('contextmenu', { cancelable: true })
+    surface.dispatchEvent(menu)
+    expect(menu.defaultPrevented).toBe(true)
+  })
+
   test('ignores the secondary mouse button', () => {
     pointer('pointerdown', 100, 1, 2)
     pointer('pointermove', 150)
