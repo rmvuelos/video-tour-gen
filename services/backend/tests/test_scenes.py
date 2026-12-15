@@ -1,3 +1,4 @@
+import asyncio
 import copy
 import json
 import uuid
@@ -7,13 +8,15 @@ from typing import Any
 
 import psycopg
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from app.api import app
 from app.auth import current_user
 from app.db import get_pool
+from app.errors import ApiError
 from app.ratelimit import RateLimiter, read_limiter, scene_write_limiter, submit_limiter
-from app.scenes import MAX_SCENE_BYTES
+from app.scenes import MAX_SCENE_BYTES, _read_body
 from tests.fakes import PROJECT_ID, USER, FakePool
 from tests.scene_corpus import FIXTURES, load
 
@@ -51,6 +54,16 @@ def client(pool: FakePool, fake_env: None) -> Iterator[TestClient]:
     app.dependency_overrides[current_user] = lambda: USER
     yield TestClient(app, raise_server_exceptions=False)
     app.dependency_overrides.clear()
+
+
+class _Constraint(psycopg.errors.CheckViolation):
+    def __init__(self, name: str) -> None:
+        super().__init__()
+        self._name = name
+
+    @property
+    def diag(self) -> Any:
+        return type("Diag", (), {"constraint_name": self._name})()
 
 
 def set_project(pool: FakePool, status: str) -> None:
@@ -296,10 +309,11 @@ def test_a_photo_that_is_valid_in_the_project_is_accepted(
     assert response.status_code == 200
 
 
-def test_warnings_are_returned_not_blocking(client: TestClient) -> None:
+def test_warnings_are_returned_not_blocking(client: TestClient, pool: FakePool) -> None:
     flat = load(FIXTURES / "valid" / "small-flat.json")  # has an area calibration
     flat["plan"]["calibration"].pop("areaKind", None)
     flat["photos"] = []
+    pool.on("kind = 'plan'", [{"id": uuid.UUID(flat["plan"]["fileId"])}])
 
     response = client.put(URL, json={"revision": 3, "scene": flat})
 
@@ -391,7 +405,7 @@ def test_a_numbered_version_is_returned_and_cacheable(client: TestClient, pool: 
 
     assert response.status_code == 200
     assert response.json()["version"] == 2 and response.json()["scene"] == CANVAS
-    assert "max-age" in response.headers["cache-control"]
+    assert response.headers["cache-control"] == "private, no-cache"
     assert pool.ran("from scene_versions")[0] == (PROJECT_ID, USER.id, 2)
 
 
@@ -419,7 +433,7 @@ def test_unknown_version_or_a_project_without_versions_is_404(client: TestClient
 
 
 def test_a_jsonb_over_the_table_cap_is_413_not_500(client: TestClient, pool: FakePool) -> None:
-    pool.errors["update scene_drafts"] = psycopg.errors.CheckViolation()
+    pool.errors["update scene_drafts"] = _Constraint("scene_drafts_data_check")
 
     response = client.put(URL, json={"revision": 3, "scene": scene()})
 
@@ -434,3 +448,220 @@ def test_a_huge_unknown_key_does_not_blow_up_the_error_paths(client: TestClient)
 
     assert response.status_code == 422
     assert all(len(d["path"]) <= 200 for d in error(response)["details"])
+
+
+# --- review round: hardening ------------------------------------------------------------------
+
+
+def test_plan_file_must_be_a_valid_plan_of_the_project(client: TestClient, pool: FakePool) -> None:
+    flat = load(FIXTURES / "valid" / "small-flat.json")
+    flat["photos"] = []
+
+    rejected = client.put(URL, json={"revision": 3, "scene": flat})
+    pool.on("kind = 'plan'", [{"id": uuid.UUID(flat["plan"]["fileId"])}])
+    accepted = client.put(URL, json={"revision": 3, "scene": flat})
+
+    assert error(rejected)["details"] == [
+        {"code": "plan_not_found", "message": "plan not found", "path": "/plan/fileId"}
+    ]
+    assert accepted.status_code == 200
+
+
+def test_approve_also_checks_the_plan_file(client: TestClient, pool: FakePool) -> None:
+    flat = load(FIXTURES / "valid" / "small-flat.json")
+    set_draft(pool, [stored(flat)])
+
+    response = client.post(f"{URL}/approve", json={"revision": 3})
+
+    assert "plan_not_found" in {d["code"] for d in error(response)["details"]}
+
+
+def test_version_limit_is_409_inside_the_lock(client: TestClient, pool: FakePool) -> None:
+    pool.on("count(*)", [{"n": 50}])
+
+    response = client.post(f"{URL}/approve", json={"revision": 3})
+
+    assert response.status_code == 409
+    assert error(response)["code"] == "version_limit"
+    assert pool.ran("insert into scene_versions") == []
+
+
+def test_a_huge_version_number_is_404_not_500(client: TestClient, pool: FakePool) -> None:
+    response = client.get(f"{URL}/versions/{'9' * 5000}")
+
+    assert response.status_code == 404
+    assert pool.ran("from scene_versions") == []
+
+
+@pytest.mark.parametrize("text", ["a\u0000b", "a\ud800b", "a\u202eb", "line\nbreak"])
+@pytest.mark.parametrize("place", ["room", "material", "method"])
+def test_free_text_rejects_control_and_invisible_characters(
+    client: TestClient, place: str, text: str
+) -> None:
+    bad = scene()
+    if place == "room":
+        bad["levels"][0]["rooms"][0]["name"] = text
+    elif place == "material":
+        bad["materials"][0]["name"] = text
+    else:
+        bad["levels"][0]["walls"][0]["prov"] = {"source": "user", "method": text}
+    body = json.dumps({"revision": 3, "scene": bad}).encode()  # escapes \u0000 and the surrogate
+
+    response = client.put(URL, content=body)
+
+    assert response.status_code == 422
+    assert error(response)["code"] == "scene_invalid"
+
+
+@pytest.mark.parametrize("constant", ["NaN", "Infinity", "-Infinity"])
+def test_non_finite_numbers_are_not_json(client: TestClient, constant: str) -> None:
+    response = client.put(URL, content=f'{{"revision": {constant}, "scene": {{}}}}'.encode())
+
+    assert response.status_code == 422
+    assert error(response)["code"] == "invalid_json"
+
+
+def test_nan_inside_the_scene_is_rejected_too(client: TestClient) -> None:
+    raw = json.dumps({"revision": 3, "scene": scene()}).replace('"heightM": 2.5', '"heightM": NaN')
+
+    assert client.put(URL, content=raw.encode()).status_code == 422
+
+
+def test_only_the_size_check_is_413_other_checks_are_422(
+    client: TestClient, pool: FakePool
+) -> None:
+    pool.errors["update scene_drafts"] = _Constraint("scene_drafts_data_check")
+    size = client.put(URL, json={"revision": 3, "scene": scene()})
+    pool.errors["update scene_drafts"] = _Constraint("scene_drafts_check")
+    other = client.put(URL, json={"revision": 3, "scene": scene()})
+
+    assert (size.status_code, error(size)["code"]) == (413, "scene_too_large")
+    assert (other.status_code, error(other)["code"]) == (422, "scene_invalid")
+
+
+def test_unstorable_text_is_422_not_500(client: TestClient, pool: FakePool) -> None:
+    pool.errors["update scene_drafts"] = psycopg.errors.UntranslatableCharacter()
+
+    response = client.put(URL, json={"revision": 3, "scene": scene()})
+
+    assert (response.status_code, error(response)["code"]) == (422, "scene_invalid")
+
+
+def test_a_guarded_update_that_matches_nothing_is_409(client: TestClient, pool: FakePool) -> None:
+    pool.answers = [a for a in pool.answers if a[0] != "update scene_drafts"]
+
+    response = client.put(URL, json={"revision": 3, "scene": scene()})
+
+    assert (response.status_code, error(response)["code"]) == (409, "revision_conflict")
+    assert pool.ran("update scene_drafts")[0][-1] == 3  # `and revision = %s`
+
+
+def test_a_unique_violation_on_create_is_409(client: TestClient, pool: FakePool) -> None:
+    set_project(pool, "ready")
+    set_draft(pool, [])
+    pool.errors["insert into scene_drafts"] = psycopg.errors.UniqueViolation()
+
+    response = client.put(URL, json={"revision": 0, "scene": scene()})
+
+    assert (response.status_code, error(response)["code"]) == (409, "revision_conflict")
+
+
+def test_a_unique_violation_on_a_version_is_409(client: TestClient, pool: FakePool) -> None:
+    pool.errors["insert into scene_versions"] = psycopg.errors.UniqueViolation()
+
+    response = client.post(f"{URL}/approve", json={"revision": 3})
+
+    assert (response.status_code, error(response)["code"]) == (409, "revision_conflict")
+
+
+def test_cache_headers_keep_one_users_data_out_of_shared_caches(
+    client: TestClient, pool: FakePool
+) -> None:
+    pool.on("from scene_versions", [version_row(2)])
+
+    assert client.get(URL).headers["cache-control"] == "private, no-store"
+    for version in ("2", "latest"):
+        response = client.get(f"{URL}/versions/{version}")
+        assert response.headers["cache-control"] == "private, no-cache"
+
+
+def test_approve_body_is_capped_at_1_kb_before_parsing(client: TestClient, pool: FakePool) -> None:
+    response = client.post(f"{URL}/approve", content=b"{" * 2048)
+
+    assert response.status_code == 413
+    assert pool.calls == []
+
+
+def test_approve_is_not_read_before_auth(fake_env: None, pool: FakePool) -> None:
+    app.dependency_overrides[get_pool] = lambda: pool
+    try:
+        response = TestClient(app).post(f"{URL}/approve", content=b"{" * 2048)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 401
+
+
+def test_error_paths_are_pointers_and_odd_keys_become_a_marker(client: TestClient) -> None:
+    bad = scene() | {"bad key/with~stuff": 1, "ok-key_1": 1}
+
+    response = client.put(URL, json={"revision": 3, "scene": bad})
+
+    assert {d["path"] for d in error(response)["details"]} == {"/?", "/ok-key_1"}
+
+
+def test_a_content_length_that_lies_upwards_is_413(client: TestClient) -> None:
+    response = client.put(
+        URL, content=b'{"revision": 1}', headers={"content-length": str(MAX_SCENE_BYTES + 1)}
+    )
+
+    assert response.status_code == 413
+
+
+def test_a_content_length_that_lies_downwards_is_still_capped_while_streaming() -> None:
+    sent = [{"type": "http.request", "body": b"x" * 1000, "more_body": True} for _ in range(3)]
+
+    async def receive() -> dict[str, Any]:
+        return sent.pop(0) if sent else {"type": "http.disconnect"}
+
+    scope = {
+        "type": "http",
+        "method": "PUT",
+        "path": "/",
+        "headers": [(b"content-length", b"10")],
+    }
+
+    async def run() -> None:
+        await _read_body(Request(scope, receive), 2000, ApiError(413, "x", "x"))
+
+    with pytest.raises(ApiError) as caught:
+        asyncio.run(run())
+    assert caught.value.status_code == 413
+
+
+def test_a_non_ascii_content_length_digit_is_ignored_not_a_crash(client: TestClient) -> None:
+    response = client.put(URL, content=b"{}", headers={b"content-length": b"\xb2"})
+
+    assert response.status_code in (413, 422, 400)  # never a 500
+
+
+def test_project_of_the_user_without_a_draft_is_scene_not_found_foreign_is_plain_404(
+    client: TestClient, pool: FakePool
+) -> None:
+    set_draft(pool, [])
+    foreign = client.get(URL)
+    pool.on("name, status, area_m2", [{"id": PROJECT_ID}])
+    own = client.get(URL)
+
+    assert (foreign.status_code, error(foreign)["code"]) == (404, "not_found")
+    assert (own.status_code, error(own)["code"]) == (404, "scene_not_found")
+    assert pool.ran("name, status, area_m2")  # the project is only looked up after the miss
+
+
+def test_an_unreadable_stored_version_is_a_generic_500(client: TestClient, pool: FakePool) -> None:
+    pool.on("from scene_versions", [{**version_row(1), "data": {"schemaVersion": "9.0.0"}}])
+
+    response = client.get(f"{URL}/versions/1")
+
+    assert response.status_code == 500
+    assert "9.0.0" not in response.text

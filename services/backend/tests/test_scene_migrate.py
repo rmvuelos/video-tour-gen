@@ -40,3 +40,9 @@ def test_unknown_or_future_version_is_rejected(version: object) -> None:
 def test_missing_migration_step_is_rejected() -> None:
     with pytest.raises(UnsupportedSchemaVersion):
         migrate_scene({"schemaVersion": "0.9.0"}, current="1.0.0", migrations={})
+
+
+@pytest.mark.parametrize("version", ["0.1.0\n", "9" * 5000 + ".0.0", "\u0663.0.0", "0.1", " 0.1.0"])
+def test_malformed_or_huge_versions_are_unsupported_not_a_crash(version: str) -> None:
+    with pytest.raises(UnsupportedSchemaVersion):
+        migrate_scene({"schemaVersion": version})

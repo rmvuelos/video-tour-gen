@@ -100,7 +100,7 @@ def test_canvas_flow_creates_edits_approves_and_versions(
     assert v1.json()["scene"]["levels"][0]["rooms"][0]["name"] == "dos"
     assert v2.json()["scene"]["levels"][0]["rooms"][0]["name"] == "tres"
     assert latest.json() == v2.json()
-    assert "max-age" in v1.headers["cache-control"]
+    assert v1.headers["cache-control"] == "private, no-cache"
     assert client.get(f"{base}/versions/3", headers=ana.headers).status_code == 404
 
 
@@ -332,3 +332,177 @@ def test_deleting_the_project_removes_its_scene_and_versions(
 
     assert _sql("select count(*) from scene_drafts where project_id = %s", (pid,)) == [(0,)]
     assert _sql("select count(*) from scene_versions where project_id = %s", (pid,)) == [(0,)]
+
+
+def _approve(client: TestClient, user: Account, pid: str, revision: int) -> Any:
+    return client.post(
+        f"/projects/{pid}/scene/approve", json={"revision": revision}, headers=user.headers
+    )
+
+
+def _with_plan(file_id: str) -> dict[str, Any]:
+    scene = _renamed("plan")
+    scene["plan"] = {
+        "fileId": file_id,
+        "widthPx": 1000,
+        "heightPx": 800,
+        "calibration": {
+            "metersPerPx": 0.01,
+            "originPx": [0, 800],
+            "method": "reference",
+            "reference": {"aPx": [0, 0], "bPx": [100, 0], "lengthM": 1},
+            "prov": {"source": "user"},
+        },
+    }
+    return scene
+
+
+def test_the_plan_must_be_a_valid_plan_file_of_the_project(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana, ben = make_user(), make_user()
+    pid, ben_pid = _project(client, ana), _project(client, ben)
+    plan_id = str(uuid.uuid4())
+
+    def add_plan(project: str, owner: Account, file_id: str, status: str = "valid") -> None:
+        _sql(
+            "insert into project_files (id, project_id, user_id, kind, original_filename, "
+            "declared_mime, size_bytes, original_path, status) "
+            "values (%s, %s, %s, 'plan', 'p.pdf', 'application/pdf', 10, %s, %s)",
+            (file_id, project, owner.id, f"{owner.id}/{project}/{file_id}", status),
+        )
+
+    foreign_id = str(uuid.uuid4())
+    add_plan(ben_pid, ben, foreign_id)
+    foreign = _put(client, ana, pid, 0, _with_plan(foreign_id))
+    missing = _put(client, ana, pid, 0, _with_plan(str(uuid.uuid4())))
+    add_plan(pid, ana, plan_id)
+    mine = _put(client, ana, pid, 0, _with_plan(plan_id))
+
+    for rejected in (foreign, missing):
+        assert rejected.status_code == 422
+        assert rejected.json()["error"]["details"][0] == {
+            "code": "plan_not_found",
+            "message": "plan not found",
+            "path": "/plan/fileId",
+        }
+    assert mine.status_code == 200
+
+
+def test_a_project_holds_at_most_50_versions(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+    _put(client, ana, pid, 0, CANVAS).raise_for_status()
+    _sql(
+        "insert into scene_versions (project_id, user_id, version, schema_version, data) "
+        "select %s, %s, n, '0.1.0', %s::jsonb from generate_series(1, 50) n",
+        (pid, ana.id, '{"schemaVersion": "0.1.0"}'),
+    )
+
+    response = _approve(client, ana, pid, 1)
+
+    assert (response.status_code, response.json()["error"]["code"]) == (409, "version_limit")
+    assert _status(pid) == "preflight"
+
+
+def test_two_approvals_at_once_create_one_version(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+    _put(client, ana, pid, 0, CANVAS).raise_for_status()
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda _: _approve(client, ana, pid, 1).status_code, (1, 2)))
+
+    assert sorted(results) == [201, 409]
+    assert _sql("select count(*) from scene_versions where project_id = %s", (pid,)) == [(1,)]
+
+
+def test_a_save_and_an_approval_at_once_leave_a_consistent_state(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+    _put(client, ana, pid, 0, CANVAS).raise_for_status()
+
+    with ThreadPoolExecutor(2) as pool:
+        save = pool.submit(lambda: _put(client, ana, pid, 1, _renamed("otra")).status_code)
+        approve = pool.submit(lambda: _approve(client, ana, pid, 1).status_code)
+        saved, approved = save.result(), approve.result()
+
+    versions = _sql("select count(*) from scene_versions where project_id = %s", (pid,))
+    assert saved == 200 and approved in (201, 409)
+    assert versions == [(1 if approved == 201 else 0,)]
+    assert _status(pid) == "preflight"  # the save came last or reopened the approved scene
+
+
+def test_a_stored_scene_with_an_unreadable_version_is_a_generic_500(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+    _put(client, ana, pid, 0, CANVAS).raise_for_status()
+    _sql(
+        "update scene_drafts set schema_version = '9.0.0', "
+        "data = jsonb_set(data, '{schemaVersion}', '\"9.0.0\"') where project_id = %s",
+        (pid,),
+    )
+
+    response = client.get(f"/projects/{pid}/scene", headers=ana.headers)
+
+    assert response.status_code == 500
+    assert response.json()["error"]["code"] == "internal_error"
+
+
+def test_only_the_owner_learns_that_a_project_has_no_scene_yet(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana, ben = make_user(), make_user()
+    pid = _project(client, ana)
+
+    own = client.get(f"/projects/{pid}/scene", headers=ana.headers)
+    foreign = client.get(f"/projects/{pid}/scene", headers=ben.headers)
+    unknown = client.get(f"/projects/{uuid.uuid4()}/scene", headers=ben.headers)
+
+    assert own.json()["error"]["code"] == "scene_not_found"
+    assert foreign.json() == unknown.json()
+    assert foreign.json()["error"]["code"] == "not_found"
+
+
+def test_free_text_with_a_nul_is_422_not_500(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+
+    response = _put(client, ana, pid, 0, _renamed("a\u0000b"))
+
+    assert (response.status_code, response.json()["error"]["code"]) == (422, "scene_invalid")
+
+
+def test_the_draft_is_never_stored_by_shared_caches(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    ana = make_user()
+    pid = _project(client, ana)
+    _put(client, ana, pid, 0, CANVAS).raise_for_status()
+
+    response = client.get(f"/projects/{pid}/scene", headers=ana.headers)
+
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_a_late_ingest_job_does_not_overwrite_a_scene_state(
+    client: TestClient, make_user: Callable[[], Account]
+) -> None:
+    from app.worker.ingest import SET_PROJECT
+
+    ana = make_user()
+    pid = _project(client, ana, "preflight")
+
+    _sql(SET_PROJECT, ("ready", pid, ana.id))
+
+    assert _status(pid) == "preflight"

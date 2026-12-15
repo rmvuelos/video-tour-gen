@@ -289,3 +289,9 @@ def test_a_refused_file_write_aborts_without_requeue_or_finish(env: Env, fragmen
         "update jobs set status = %s"
     )
     assert not env.pool.ran("update projects set status")
+
+
+def test_a_late_job_cannot_overwrite_a_project_that_moved_on() -> None:
+    from app.worker.ingest import SET_PROJECT
+
+    assert "status = 'ingesting'" in SET_PROJECT
