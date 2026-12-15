@@ -1,0 +1,11 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/schemaVersion",
+      "value": "0.2.0"
+    }
+  ],
+  "expectedPath": "/schemaVersion"
+}

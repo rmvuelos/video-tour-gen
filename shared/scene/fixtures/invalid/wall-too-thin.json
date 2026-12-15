@@ -1,0 +1,11 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/walls/0/thicknessM",
+      "value": 0.01
+    }
+  ],
+  "expectedPath": "/levels/0/walls/0/thicknessM"
+}

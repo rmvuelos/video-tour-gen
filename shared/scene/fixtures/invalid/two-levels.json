@@ -1,0 +1,20 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "add",
+      "path": "/levels/-",
+      "value": {
+        "id": "lvl_1",
+        "heightM": 2.5,
+        "heightProv": {
+          "source": "default"
+        },
+        "wallMaterialId": "mat_wall",
+        "walls": [],
+        "rooms": []
+      }
+    }
+  ],
+  "expectedPath": "/levels"
+}

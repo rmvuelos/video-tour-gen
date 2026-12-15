@@ -1,0 +1,14 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/rooms/0/polygon",
+      "value": [
+        [0, 0],
+        [1, 0]
+      ]
+    }
+  ],
+  "expectedPath": "/levels/0/rooms/0/polygon"
+}

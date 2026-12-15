@@ -1,0 +1,11 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/tour/start/eyeHeightM",
+      "value": 3
+    }
+  ],
+  "expectedPath": "/tour/start/eyeHeightM"
+}
