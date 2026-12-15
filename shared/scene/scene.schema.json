@@ -8,7 +8,7 @@
   "required": ["schemaVersion", "plan", "levels", "materials", "photos", "tour"],
   "properties": {
     "schemaVersion": { "const": "0.1.0" },
-    "plan": { "type": ["object", "null"], "$ref": "#/$defs/plan" },
+    "plan": { "anyOf": [{ "$ref": "#/$defs/plan" }, { "type": "null" }] },
     "levels": {
       "type": "array",
       "minItems": 1,
@@ -39,7 +39,7 @@
       "items": { "type": "number", "minimum": 0, "maximum": 4096 }
     },
     "yawDeg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 },
-    "colorHex": { "type": "string", "pattern": "^#[0-9A-F]{6}$" },
+    "colorHex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
     "prov": {
       "type": "object",
       "additionalProperties": false,
@@ -47,7 +47,7 @@
       "properties": {
         "source": { "enum": ["detected", "user", "estimated", "default"] },
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
-        "method": { "type": "string", "maxLength": 64 }
+        "method": { "type": "string", "minLength": 1, "maxLength": 64 }
       },
       "allOf": [
         {
@@ -67,6 +67,7 @@
       ]
     },
     "plan": {
+      "type": "object",
       "additionalProperties": false,
       "required": ["fileId", "widthPx", "heightPx", "calibration"],
       "properties": {
@@ -108,7 +109,7 @@
         },
         {
           "if": { "properties": { "method": { "const": "area" } }, "required": ["method"] },
-          "then": { "required": ["areaM2", "areaKind"] }
+          "then": { "required": ["areaM2"] }
         }
       ]
     },
@@ -192,7 +193,7 @@
       "required": ["id", "name", "colorHex", "prov"],
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "name": { "type": "string", "maxLength": 60 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
         "colorHex": { "$ref": "#/$defs/colorHex" },
         "prov": { "$ref": "#/$defs/prov" }
       }
@@ -203,7 +204,7 @@
       "required": ["fileId", "roomId", "assignmentProv"],
       "properties": {
         "fileId": { "$ref": "#/$defs/uuid" },
-        "roomId": { "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+        "roomId": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
         "assignmentProv": { "$ref": "#/$defs/prov" },
         "pose": {
           "type": "object",
@@ -212,7 +213,7 @@
           "properties": {
             "position": { "$ref": "#/$defs/point" },
             "yawDeg": { "$ref": "#/$defs/yawDeg" },
-            "hfovDeg": { "type": "number", "minimum": 10, "maximum": 180 },
+            "hfovDeg": { "type": "number", "minimum": 10, "exclusiveMaximum": 180 },
             "prov": { "$ref": "#/$defs/prov" }
           }
         }
