@@ -1,4 +1,4 @@
-import { WALK_KEYS } from '../../lib/scene3d/walk'
+import { axesFromKeys, WALK_KEYS, type WalkAxes } from '../../lib/scene3d/walk'
 
 /** Plain mutable state shared by the DOM listeners and the frame loop; no React in between. */
 export interface WalkInput {
@@ -18,6 +18,23 @@ export const createWalkInput = (): WalkInput => ({
   lookYaw: 0,
   wake: () => {},
 })
+
+/** The frame loop registers how to ask for a frame; the returned function unregisters it. */
+export function connectLoop(input: WalkInput, wake: () => void): () => void {
+  input.wake = wake
+  return () => {
+    input.wake = () => {}
+  }
+}
+
+/** Reads the keys and the touch control as axes, and takes the pending drag yaw (once). */
+export function takeInput(input: WalkInput): { axes: WalkAxes; look: number } {
+  const axes = axesFromKeys(input.keys)
+  const forward = Math.min(1, axes.forward + (input.advance ? 1 : 0))
+  const look = input.lookYaw
+  input.lookYaw = 0
+  return { axes: { ...axes, forward }, look }
+}
 
 // Dragging right turns the view left, as if the scene were grabbed (Street View style).
 export const LOOK_RAD_PER_PX = 0.005
