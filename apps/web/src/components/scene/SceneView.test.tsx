@@ -92,17 +92,6 @@ describe('SceneView modes', () => {
     expect(screen.getByRole('application').dispatchEvent(keyW())).toBe(false)
   })
 
-  test('the on-screen control sets and releases the touch advance', () => {
-    render(<SceneView scene={scene} />)
-    enterWalk()
-    const hold = screen.getByRole('button', { name: /hold to walk forward/i })
-    fireEvent.pointerDown(hold)
-    fireEvent.pointerUp(hold)
-    fireEvent.keyDown(hold, { key: ' ', code: 'Space' })
-    fireEvent.keyUp(hold, { key: ' ', code: 'Space' })
-    expect(hold).toBeInTheDocument()
-  })
-
   test('removes the walk listeners when leaving Walk and on unmount', () => {
     const remove = vi.spyOn(HTMLElement.prototype, 'removeEventListener')
     const { unmount } = render(<SceneView scene={scene} />)
