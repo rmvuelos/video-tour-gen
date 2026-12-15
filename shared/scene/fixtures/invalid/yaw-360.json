@@ -1,0 +1,11 @@
+{
+  "base": "valid/canvas-minimal.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/tour/start/yawDeg",
+      "value": 360
+    }
+  ],
+  "expectedPath": "/tour/start/yawDeg"
+}

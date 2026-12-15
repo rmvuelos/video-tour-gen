@@ -7,5 +7,5 @@
       "value": "red"
     }
   ],
-  "expectedPath": "/levels/0/walls/0"
+  "expectedPath": "/levels/0/walls/0/colour"
 }

@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/plan/widthPx",
+      "value": 2400.5
+    }
+  ],
+  "expectedPath": "/plan/widthPx"
+}

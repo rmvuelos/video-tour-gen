@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "add",
+      "path": "/photos/0/pose/hfovDeg",
+      "value": 180
+    }
+  ],
+  "expectedPath": "/photos/0/pose/hfovDeg"
+}

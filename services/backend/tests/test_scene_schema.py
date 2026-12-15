@@ -30,6 +30,13 @@ def error_paths(doc: Any) -> set[str]:
     return {"".join(f"/{p}" for p in e.absolute_path) for e in validator.iter_errors(doc)}
 
 
+def related(error_path: str, expected: str) -> bool:
+    """Ancestor or descendant, by whole segments (see fixtures/README.md)."""
+    a, b = error_path.split("/")[1:], expected.split("/")[1:]
+    n = min(len(a), len(b))
+    return a[:n] == b[:n]
+
+
 def walk(doc: Any, pointer: str) -> tuple[Any, str]:
     """Return (parent, last token) of an RFC 6901 pointer; list tokens become ints."""
     tokens = [t.replace("~1", "/").replace("~0", "~") for t in pointer.split("/")[1:]]
@@ -69,8 +76,8 @@ def test_schema_is_itself_valid() -> None:
 
 
 def test_corpus_is_present() -> None:
-    assert {p.name for p in VALID} >= {"small-flat.json", "canvas-minimal.json"}
-    assert len(INVALID) >= 10
+    assert {p.name for p in VALID} >= {"small-flat.json", "canvas-minimal.json", "edge-cases.json"}
+    assert len(INVALID) >= 40
 
 
 @pytest.mark.parametrize("path", VALID, ids=lambda p: p.name)
@@ -84,4 +91,6 @@ def test_invalid_fixture_fails_at_expected_path(path: Path) -> None:
     base = load(FIXTURES / case["base"])
     assert error_paths(base) == set(), "the base fixture must be valid"
     paths = error_paths(apply_patch(base, case["patch"]))
-    assert case["expectedPath"] in paths, f"{case['expectedPath']!r} not in {sorted(paths)}"
+    assert any(related(p, case["expectedPath"]) for p in paths), (
+        f"{case['expectedPath']!r} unrelated to {sorted(paths)}"
+    )

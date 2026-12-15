@@ -7,5 +7,5 @@
       "value": "reference"
     }
   ],
-  "expectedPath": "/plan/calibration"
+  "expectedPath": "/plan/calibration/reference"
 }

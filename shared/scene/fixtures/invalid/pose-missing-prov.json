@@ -3,8 +3,8 @@
   "patch": [
     {
       "op": "remove",
-      "path": "/plan/calibration/areaKind"
+      "path": "/photos/0/pose/prov"
     }
   ],
-  "expectedPath": "/plan/calibration"
+  "expectedPath": "/photos/0/pose/prov"
 }

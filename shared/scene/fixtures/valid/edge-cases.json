@@ -1,0 +1,161 @@
+{
+  "schemaVersion": "0.1.0",
+  "plan": {
+    "fileId": "3a1f0c52-7b9e-4d21-8c6a-1e5b9f0d2a10",
+    "widthPx": 4096,
+    "heightPx": 1,
+    "calibration": {
+      "metersPerPx": 0.01,
+      "originPx": [0, 1],
+      "method": "reference",
+      "reference": {
+        "aPx": [0, 0],
+        "bPx": [4096, 0],
+        "lengthM": 40.96
+      },
+      "prov": {
+        "source": "user"
+      }
+    }
+  },
+  "levels": [
+    {
+      "id": "lvl_0",
+      "heightM": 2.5,
+      "heightProv": {
+        "source": "default"
+      },
+      "wallMaterialId": "mat_wall",
+      "walls": [
+        {
+          "id": "w_s",
+          "a": [0, 0],
+          "b": [4, 0],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "user"
+          },
+          "openings": []
+        },
+        {
+          "id": "w_e",
+          "a": [4, 0],
+          "b": [4, 3],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "user"
+          },
+          "openings": []
+        },
+        {
+          "id": "w_n",
+          "a": [4, 3],
+          "b": [0, 3],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "user"
+          },
+          "openings": []
+        },
+        {
+          "id": "w_w",
+          "a": [0, 3],
+          "b": [0, 0],
+          "thicknessM": 0.2,
+          "prov": {
+            "source": "user"
+          },
+          "openings": []
+        },
+        {
+          "id": "w_far",
+          "a": [-1000, -1000],
+          "b": [1000, 1000],
+          "thicknessM": 0.05,
+          "heightM": 5,
+          "prov": {
+            "source": "user"
+          },
+          "openings": [
+            {
+              "id": "o_gap",
+              "type": "opening",
+              "offsetM": 1,
+              "widthM": 1,
+              "heightM": 2.1,
+              "sillM": 0,
+              "prov": {
+                "source": "default"
+              }
+            }
+          ]
+        }
+      ],
+      "rooms": [
+        {
+          "id": "r_main",
+          "polygon": [
+            [0, 0],
+            [4, 0],
+            [4, 3],
+            [0, 3]
+          ],
+          "prov": {
+            "source": "user"
+          },
+          "name": "Habitaci\u00c3\u00b3n",
+          "type": "bedroom",
+          "labelProv": {
+            "source": "user"
+          },
+          "floorMaterialId": "mat_floor"
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "id": "mat_wall",
+      "name": "Pared",
+      "colorHex": "#F2EFEA",
+      "prov": {
+        "source": "default"
+      }
+    },
+    {
+      "id": "mat_floor",
+      "name": "Suelo",
+      "colorHex": "#b08560",
+      "prov": {
+        "source": "user"
+      }
+    }
+  ],
+  "photos": [
+    {
+      "fileId": "6f1c2a9e-3b7d-4c1e-9a52-0d8e4b7f1a01",
+      "roomId": null,
+      "assignmentProv": {
+        "source": "user"
+      },
+      "pose": {
+        "position": [-1000, 1000],
+        "yawDeg": 0,
+        "hfovDeg": 179.9,
+        "prov": {
+          "source": "user"
+        }
+      }
+    }
+  ],
+  "tour": {
+    "start": {
+      "position": [2, 1.5],
+      "yawDeg": 0,
+      "eyeHeightM": 1.6,
+      "prov": {
+        "source": "default"
+      }
+    }
+  }
+}
