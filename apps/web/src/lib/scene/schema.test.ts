@@ -76,34 +76,74 @@ describe('fixture corpus', () => {
   })
 })
 
-// Coverage: property names, `required` and `enum` per path. Conditionals (Prov, calibration) are
-// not compared here; the invalid corpus covers them.
+// Coverage: every keyword that constrains a value, per path. Conditionals (if/then in Prov and
+// calibration) are not compared; the invalid corpus covers them.
+const KEYWORDS = [
+  'type',
+  'enum',
+  'const',
+  'pattern',
+  'minimum',
+  'maximum',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'minLength',
+  'maxLength',
+  'minItems',
+  'maxItems',
+  'additionalProperties',
+] as const
+
 type Node = {
   $ref?: string
   anyOf?: Node[]
   properties?: Record<string, Node>
   required?: string[]
   items?: Node
-  enum?: unknown[]
+  prefixItems?: Node[]
+  [key: string]: unknown
 }
 type Shape = Record<string, unknown>
 
+// Differences in how z.toJSONSchema spells the same constraint.
+function normalize(node: Node): Node {
+  const out: Node = { ...node }
+  // Tuples: zod emits prefixItems with fixed length; the source uses items + min/maxItems.
+  if (out.prefixItems) {
+    out.items = out.prefixItems[0] as Node
+    out.minItems = out.maxItems = out.prefixItems.length
+    delete out.prefixItems
+  }
+  // `enum` / `const` already fix the type, the source does not repeat it.
+  if (out.enum !== undefined || out.const !== undefined) delete out.type
+  // Plain z.number().int() adds the safe-integer range when no explicit bound is given.
+  for (const k of ['minimum', 'maximum'] as const) {
+    if (Math.abs(out[k] as number) === Number.MAX_SAFE_INTEGER) delete out[k]
+  }
+  return out
+}
+
 function collect(node: Node, path: string, resolveRef: (ref: string) => Node, out: Shape): void {
   if (node.$ref) return collect(resolveRef(node.$ref), path, resolveRef, out)
-  node.anyOf?.forEach((n) => collect(n, path, resolveRef, out))
-  if (node.enum) out[`${path}#enum`] = [...node.enum].sort()
-  if (node.items) collect(node.items, `${path}[]`, resolveRef, out)
-  if (node.properties) {
-    out[`${path}#props`] = Object.keys(node.properties).sort()
-    out[`${path}#required`] = [...(node.required ?? [])].sort()
-    for (const [k, v] of Object.entries(node.properties)) {
+  const n = normalize(node)
+  node.anyOf?.forEach((b, i) => collect(b, `${path}?${i}`, resolveRef, out))
+  const constraints: Shape = {}
+  for (const k of KEYWORDS) {
+    if (n[k] !== undefined) constraints[k] = k === 'enum' ? [...(n[k] as unknown[])].sort() : n[k]
+  }
+  if (Object.keys(constraints).length > 0) out[`${path}#constraints`] = constraints
+  if (n.items) collect(n.items, `${path}[]`, resolveRef, out)
+  if (n.properties) {
+    out[`${path}#props`] = Object.keys(n.properties).sort()
+    out[`${path}#required`] = [...(n.required ?? [])].sort()
+    for (const [k, v] of Object.entries(n.properties)) {
       collect(v, `${path}.${k}`, resolveRef, out)
     }
   }
 }
 
 describe('coverage against scene.schema.json', () => {
-  it('matches property names, required and enums', () => {
+  it('matches properties, required and every value constraint', () => {
     const source = readJson(resolve(SCENE_DIR, 'scene.schema.json')) as Node & {
       $defs: Record<string, Node>
     }
@@ -112,10 +152,17 @@ describe('coverage against scene.schema.json', () => {
 
     const generated = z.toJSONSchema(Scene) as Node
     const fromZod: Shape = {}
-    collect(generated, '', () => ({}), fromZod)
+    collect(
+      generated,
+      '',
+      (ref) => {
+        throw new Error(`unexpected $ref in zod output: ${ref}`)
+      },
+      fromZod,
+    )
 
     expect(fromZod).toEqual(fromSource)
-    expect(Object.keys(fromSource).length).toBeGreaterThan(40)
+    expect(Object.keys(fromSource).length).toBeGreaterThan(100)
   })
 })
 
