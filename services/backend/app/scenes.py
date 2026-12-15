@@ -30,6 +30,7 @@ router = APIRouter(prefix="/projects", tags=["scene"], responses=ERROR_RESPONSES
 MAX_SCENE_BYTES = (
     512 * 1024
 )  # checked on the raw body, before parsing; the table also checks the jsonb
+MAX_PATH = 200  # a client-chosen key name can be long
 MAX_ISSUES = 100  # a response stays small however broken the scene is
 INT_MAX = 2**31 - 1
 IMMUTABLE_CACHE = "private, max-age=86400"  # private: the URL needs the user's token
@@ -154,7 +155,10 @@ SceneBody = Annotated[SceneIn, Depends(_read_json)]
 
 def _pydantic_issues(exc: ValidationError) -> list[Issue]:
     # loc, type: never the input, which would echo what the client sent. Wire names (aliases).
-    return [Issue("/" + "/".join(str(p) for p in e["loc"]), e["type"]) for e in exc.errors()]
+    return [
+        Issue(("/" + "/".join(str(p) for p in e["loc"]))[:MAX_PATH], e["type"])
+        for e in exc.errors()
+    ]
 
 
 def _parse_scene(document: dict[str, Any]) -> Scene:
