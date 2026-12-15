@@ -59,13 +59,14 @@ describe('getSceneDraft', () => {
   })
 })
 
+const reject = (status: number, code: string, details?: unknown) =>
+  api.apiFetch.mockImplementation(() => Promise.reject(fail(status, code, details)))
+
 describe('saveSceneDraft', () => {
-  it('PUTs the revision and the scene and returns the new revision', async () => {
-    api.apiFetch.mockResolvedValue({ revision: 4, schema_version: '0.1.0' })
-    await expect(saveSceneDraft('p', 3, scene)).resolves.toEqual({
-      revision: 4,
-      schema_version: '0.1.0',
-    })
+  it('PUTs the revision and the scene and returns the new revision and warnings', async () => {
+    const warnings = [{ path: '/plan/calibration', code: 'area_kind_missing' }]
+    api.apiFetch.mockResolvedValue({ revision: 4, warnings })
+    await expect(saveSceneDraft('p', 3, scene)).resolves.toEqual({ revision: 4, warnings })
     expect(api.apiFetch).toHaveBeenCalledWith('/projects/p/scene', {
       method: 'PUT',
       body: { revision: 3, scene },
@@ -73,50 +74,55 @@ describe('saveSceneDraft', () => {
     })
   })
 
-  it('maps 409 to SceneConflictError', async () => {
-    api.apiFetch.mockImplementation(() => Promise.reject(fail(409, 'revision_conflict')))
-    await expect(saveSceneDraft('p', 1, scene)).rejects.toBeInstanceOf(SceneConflictError)
+  it.each(['revision_conflict', 'project_not_editable'] as const)(
+    'maps the 409 %s to SceneConflictError with its code',
+    async (code) => {
+      reject(409, code)
+      const error = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SceneConflictError)
+      expect((error as SceneConflictError).code).toBe(code)
+    },
+  )
+
+  it.each(['scene_invalid', 'invalid_json', 'validation_error'])(
+    'maps the 422 %s to SceneInvalidError with the issues',
+    async (code) => {
+      const details = [
+        { code: 'extra_forbidden', message: 'Extra', path: '/levels/0/walls/1' },
+        { code: 'photo_not_found', message: 'No photo' },
+      ]
+      reject(422, code, details)
+      const error = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SceneInvalidError)
+      expect((error as SceneInvalidError).issues).toEqual([
+        { code: 'extra_forbidden', message: 'Extra', path: '/levels/0/walls/1' },
+        { code: 'photo_not_found', message: 'No photo', path: null },
+      ])
+    },
+  )
+
+  it('keeps 413 and 404 as the API error', async () => {
+    reject(413, 'scene_too_large')
+    expect(await statusOf(saveSceneDraft('p', 1, scene))).toBe(413)
+    reject(404, 'not_found')
+    expect(await statusOf(saveSceneDraft('p', 1, scene))).toBe(404)
   })
 
-  it('maps 422 to SceneInvalidError with the path and code of each issue', async () => {
-    const details = [
-      { code: 'too_big', message: 'Too big', path: 'levels.0.walls.1.thicknessM' },
-      { code: 'unknown_ref', message: 'No such room' },
-    ]
-    api.apiFetch.mockImplementation(() => Promise.reject(fail(422, 'invalid_scene', details)))
-    const error = await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(SceneInvalidError)
-    expect((error as SceneInvalidError).issues).toEqual([
-      { code: 'too_big', message: 'Too big', path: 'levels.0.walls.1.thicknessM' },
-      { code: 'unknown_ref', message: 'No such room', path: null },
-    ])
-  })
-
-  it('keeps 413 as the API error', async () => {
-    api.apiFetch.mockImplementation(() => Promise.reject(fail(413, 'payload_too_large')))
-    expect(await saveSceneDraft('p', 1, scene).catch((e: unknown) => e)).toHaveProperty(
-      'status',
-      413,
-    )
-  })
-
-  it('rejects a malformed answer', async () => {
-    api.apiFetch.mockResolvedValue({ revision: 'x' })
-    await expect(saveSceneDraft('p', 1, scene)).rejects.toBeInstanceOf(SceneResponseError)
-  })
+  it.each([{ revision: 'x', warnings: [] }, { revision: 1 }, { revision: 1, warnings: [{}] }])(
+    'rejects a malformed answer %j',
+    async (body) => {
+      api.apiFetch.mockResolvedValue(body)
+      await expect(saveSceneDraft('p', 1, scene)).rejects.toBeInstanceOf(SceneResponseError)
+    },
+  )
 })
 
 describe('approveScene', () => {
-  const version = {
-    version: 2,
-    schema_version: '0.1.0',
-    approved_at: '2026-12-15T10:00:00Z',
-    scene,
-  }
+  const created = { version: 2, approved_at: '2026-12-15T10:00:00Z', warnings: [] }
 
-  it('POSTs the revision and parses the created version', async () => {
-    api.apiFetch.mockResolvedValue(version)
-    await expect(approveScene('p', 5)).resolves.toMatchObject({ version: 2 })
+  it('POSTs the revision and returns the version and warnings', async () => {
+    api.apiFetch.mockResolvedValue(created)
+    await expect(approveScene('p', 5)).resolves.toEqual(created)
     expect(api.apiFetch).toHaveBeenCalledWith('/projects/p/scene/approve', {
       method: 'POST',
       body: { revision: 5 },
@@ -124,18 +130,32 @@ describe('approveScene', () => {
     })
   })
 
-  it('maps 422 to SceneNotApprovableError with the pending paths', async () => {
-    api.apiFetch.mockRejectedValue(
-      fail(422, 'not_approvable', [{ code: 'needs_review', message: 'Review it', path: 'a.b' }]),
-    )
+  it('maps the 422 approval_blocked to SceneNotApprovableError with the pending paths', async () => {
+    reject(422, 'approval_blocked', [
+      { code: 'low_confidence', message: 'Review it', path: '/levels/0/walls/0' },
+    ])
     const error = await approveScene('p', 5).catch((e: unknown) => e)
     expect(error).toBeInstanceOf(SceneNotApprovableError)
-    expect((error as SceneNotApprovableError).issues[0]).toMatchObject({ path: 'a.b' })
+    expect((error as SceneNotApprovableError).issues).toEqual([
+      { code: 'low_confidence', message: 'Review it', path: '/levels/0/walls/0' },
+    ])
   })
 
-  it('maps 409 to SceneConflictError', async () => {
-    api.apiFetch.mockImplementation(() => Promise.reject(fail(409, 'revision_conflict')))
-    await expect(approveScene('p', 5)).rejects.toBeInstanceOf(SceneConflictError)
+  it.each(['revision_conflict', 'already_approved', 'project_not_editable'] as const)(
+    'maps the 409 %s to SceneConflictError with its code',
+    async (code) => {
+      reject(409, code)
+      const error = await approveScene('p', 5).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(SceneConflictError)
+      expect((error as SceneConflictError).code).toBe(code)
+    },
+  )
+
+  it('keeps a 404 as the API error and rejects a malformed answer', async () => {
+    reject(404, 'not_found')
+    expect(await statusOf(approveScene('p', 5))).toBe(404)
+    api.apiFetch.mockResolvedValue({ version: 0 })
+    await expect(approveScene('p', 5)).rejects.toBeInstanceOf(SceneResponseError)
   })
 })
 
