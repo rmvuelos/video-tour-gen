@@ -1,0 +1,215 @@
+import { describe, expect, test } from 'vitest'
+import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
+import type { Opening, Scene, Wall } from '../scene/schema'
+import { startCamera } from './camera'
+import {
+  axesFromKeys,
+  buildColliders,
+  lookWalk,
+  moveCircle,
+  startWalk,
+  stepWalk,
+  walkCamera,
+  WALK_RADIUS_M,
+  WALK_SPEED_MPS,
+  type Blocker,
+  type Vec2,
+} from './walk'
+
+const scene = fixture as unknown as Scene
+const PROV = { source: 'user' } as const
+
+const opening = (type: Opening['type'], offsetM: number, widthM = 0.9): Opening => ({
+  id: `o_${type}`,
+  type,
+  offsetM,
+  widthM,
+  heightM: type === 'window' ? 1.2 : 2.1,
+  sillM: type === 'window' ? 0.9 : 0,
+  prov: PROV,
+})
+
+// A 10 m wall along the plan x axis at y = 0, 0.2 m thick, with the given openings.
+const wallWith = (...openings: Opening[]): Wall => ({
+  id: 'w',
+  a: [0, 0],
+  b: [10, 0],
+  thicknessM: 0.2,
+  prov: PROV,
+  openings,
+})
+const blockersOf = (...openings: Opening[]): Blocker[] =>
+  buildColliders({
+    ...scene,
+    levels: [{ ...scene.levels[0]!, walls: [wallWith(...openings)] }],
+  })
+
+// Walks the circle from `from` by `delta`, one frame.
+const walk = (blockers: Blocker[], from: Vec2, delta: Vec2) =>
+  moveCircle(from, delta, blockers, WALK_RADIUS_M)
+
+describe('moveCircle', () => {
+  test('does not go through a wall', () => {
+    const end = walk(blockersOf(), { x: 3, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeGreaterThanOrEqual(0.1 + WALK_RADIUS_M - 1e-6)
+    expect(end.x).toBeCloseTo(3)
+  })
+
+  test('goes through a door', () => {
+    const end = walk(blockersOf(opening('door', 5)), { x: 5, y: 1 }, { x: 0, y: -2 })
+    expect(end.x).toBeCloseTo(5)
+    expect(end.y).toBeCloseTo(-1)
+  })
+
+  test('goes through an opening without a leaf', () => {
+    const end = walk(blockersOf(opening('opening', 5)), { x: 5, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeCloseTo(-1)
+  })
+
+  test('does not go through a window', () => {
+    const end = walk(blockersOf(opening('window', 5)), { x: 5, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeGreaterThanOrEqual(0.1 + WALK_RADIUS_M - 1e-6)
+  })
+
+  test('does not fit through a gap narrower than the circle', () => {
+    const end = walk(blockersOf(opening('door', 5, 0.4)), { x: 5, y: 1 }, { x: 0, y: -2 })
+    expect(end.y).toBeGreaterThan(0)
+  })
+
+  test('slides along the wall when moving diagonally against it', () => {
+    const end = walk(blockersOf(), { x: 3, y: 1 }, { x: 1, y: -1 })
+    expect(end.x).toBeCloseTo(4, 1)
+    expect(end.y).toBeCloseTo(0.1 + WALK_RADIUS_M, 1)
+  })
+
+  test('slides along a wall that is not axis aligned', () => {
+    const diagonal: Blocker = {
+      cx: 0,
+      cy: 0,
+      ux: Math.SQRT1_2,
+      uy: Math.SQRT1_2,
+      halfLength: 5,
+      halfThickness: 0.1,
+    }
+    const end = moveCircle({ x: 1, y: -1 }, { x: 1, y: 0 }, [diagonal], WALK_RADIUS_M)
+    // Pushed out along the normal, so it keeps advancing along the wall direction.
+    expect(end.x + end.y).toBeGreaterThan(0)
+    expect(Math.abs(end.y - end.x)).toBeGreaterThanOrEqual(
+      (0.1 + WALK_RADIUS_M) * Math.SQRT2 - 1e-6,
+    )
+  })
+
+  test('does not tunnel through a thin wall at high speed', () => {
+    const thin: Wall = { ...wallWith(), thicknessM: 0.05 }
+    const blockers = buildColliders({
+      ...scene,
+      levels: [{ ...scene.levels[0]!, walls: [thin] }],
+    })
+    const end = walk(blockers, { x: 3, y: 0.5 }, { x: 0, y: -50 })
+    expect(end.y).toBeGreaterThan(0)
+  })
+
+  test('pushes a start that is inside a wall out of it', () => {
+    const end = walk(blockersOf(), { x: 3, y: 0.02 }, { x: 0, y: 0 })
+    expect(Math.abs(end.y)).toBeGreaterThanOrEqual(0.1 + WALK_RADIUS_M - 1e-6)
+  })
+
+  test('moves freely when nothing is near', () => {
+    const end = walk(blockersOf(), { x: 3, y: 3 }, { x: 1, y: 2 })
+    expect(end.x).toBeCloseTo(4)
+    expect(end.y).toBeCloseTo(5)
+  })
+})
+
+describe('startWalk and walkCamera', () => {
+  test('starts at tour.start with its yaw and eye height', () => {
+    const state = startWalk(scene, buildColliders(scene))
+    expect(state.x).toBeCloseTo(2.5)
+    expect(state.y).toBeCloseTo(2)
+    expect(state.yaw).toBe(0)
+    const cam = walkCamera(state, scene.tour.start.eyeHeightM)
+    expect(cam.position).toEqual([2.5, 1.6, -2])
+    expect(cam.target[0]).toBeCloseTo(3.5)
+    expect(cam.target[2]).toBeCloseTo(-2)
+  })
+
+  test('uses the yaw of tour.start, counter-clockwise from +x', () => {
+    const north: Scene = {
+      ...scene,
+      tour: { start: { ...scene.tour.start, yawDeg: 90 } },
+    }
+    const state = startWalk(north, buildColliders(north))
+    expect(state.yaw).toBeCloseTo(Math.PI / 2)
+    expect(walkCamera(state, 1.6)).toEqual(startCamera(north.tour.start))
+  })
+})
+
+describe('axesFromKeys', () => {
+  test('maps WASD, arrows, Q and E to move and turn axes', () => {
+    expect(axesFromKeys(new Set(['KeyW', 'KeyD']))).toEqual({ forward: 1, strafe: 1, turn: 0 })
+    expect(axesFromKeys(new Set(['ArrowDown', 'KeyA']))).toEqual({
+      forward: -1,
+      strafe: -1,
+      turn: 0,
+    })
+    expect(axesFromKeys(new Set(['ArrowLeft']))).toEqual({ forward: 0, strafe: 0, turn: 1 })
+    expect(axesFromKeys(new Set(['KeyE']))).toEqual({ forward: 0, strafe: 0, turn: -1 })
+    expect(axesFromKeys(new Set(['KeyQ', 'KeyE']))).toEqual({ forward: 0, strafe: 0, turn: 0 })
+  })
+})
+
+describe('stepWalk and lookWalk', () => {
+  const open: Blocker[] = []
+  const at = { x: 0, y: 0, yaw: 0 }
+
+  test('walks forward at the walking speed along the view direction', () => {
+    const next = stepWalk(at, { forward: 1, strafe: 0, turn: 0 }, 1, open)
+    expect(next.x).toBeCloseTo(WALK_SPEED_MPS * 0.1) // the frame time is capped at 0.1 s
+    const up = stepWalk({ ...at, yaw: Math.PI / 2 }, { forward: 1, strafe: 0, turn: 0 }, 0.1, open)
+    expect(up.y).toBeCloseTo(WALK_SPEED_MPS * 0.1)
+    expect(up.x).toBeCloseTo(0)
+  })
+
+  test('does not move faster diagonally', () => {
+    const next = stepWalk(at, { forward: 1, strafe: 1, turn: 0 }, 0.1, open)
+    expect(Math.hypot(next.x, next.y)).toBeCloseTo(WALK_SPEED_MPS * 0.1)
+  })
+
+  test('strafe to the right goes towards -y when looking along +x', () => {
+    expect(stepWalk(at, { forward: 0, strafe: 1, turn: 0 }, 0.1, open).y).toBeLessThan(0)
+  })
+
+  test('turns left with a positive turn and keeps the position', () => {
+    const next = stepWalk(at, { forward: 0, strafe: 0, turn: 1 }, 0.1, open)
+    expect(next.yaw).toBeGreaterThan(0)
+    expect(next.x).toBe(0)
+  })
+
+  test('does not mutate the previous state', () => {
+    const before = { ...at }
+    stepWalk(at, { forward: 1, strafe: 0, turn: 1 }, 0.1, open)
+    expect(at).toEqual(before)
+  })
+
+  test('stops against a wall instead of crossing it', () => {
+    const blockers = blockersOf()
+    let state = { x: 3, y: 1, yaw: -Math.PI / 2 }
+    for (let i = 0; i < 100; i++)
+      state = stepWalk(state, { forward: 1, strafe: 0, turn: 0 }, 0.016, blockers)
+    expect(state.y).toBeGreaterThan(0)
+  })
+
+  test('lookWalk adds to the yaw only', () => {
+    expect(lookWalk({ x: 1, y: 2, yaw: 0.5 }, 0.25)).toEqual({ x: 1, y: 2, yaw: 0.75 })
+  })
+})
+
+describe('buildColliders on the small flat fixture', () => {
+  const blockers = buildColliders(scene)
+
+  test('lets the circle through the front door and keeps it inside otherwise', () => {
+    // w_s door: offset 2.0, width 0.9 on the south wall (y = 0).
+    expect(walk(blockers, { x: 2, y: 1 }, { x: 0, y: -2 }).y).toBeCloseTo(-1)
+    expect(walk(blockers, { x: 3.5, y: 1 }, { x: 0, y: -2 }).y).toBeGreaterThan(0)
+  })
+})
