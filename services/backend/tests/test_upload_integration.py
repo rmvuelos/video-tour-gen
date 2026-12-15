@@ -6,6 +6,7 @@ from typing import Any
 from uuid import uuid4
 
 import httpx2 as httpx
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -68,6 +69,80 @@ def test_signed_upload_then_submit_queues_one_ingest_job(
         50,
         "built",
     )
+
+
+def _submit_then_reopen(
+    client: TestClient,
+    ana: Account,
+    monkeypatch: pytest.MonkeyPatch,
+    first: dict[str, Any],
+    legacy_row: bool = False,
+) -> str:
+    """Submit once, then put the project back to needs_fix so it can be sent again."""
+    monkeypatch.setattr(celery_app, "send_task", lambda name, args: None)
+    project_id, targets = _register(client, ana, [20, 30, 30, 30])
+    for target, size in zip(targets, [20, 30, 30, 30], strict=True):
+        _put(target["upload_url"], target["headers"], b"x" * size)
+    assert (
+        client.post(f"/projects/{project_id}/submit", json=first, headers=ana.headers).status_code
+        == 202
+    )
+    with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as db:
+        db.execute("update jobs set status = 'done' where project_id = %s", (project_id,))
+        db.execute("update projects set status = 'needs_fix' where id = %s", (project_id,))
+        if legacy_row:  # saved before area_kind existed
+            db.execute("update projects set area_kind = null where id = %s", (project_id,))
+    return project_id
+
+
+def _details(client: TestClient, ana: Account, project_id: str) -> tuple[Any, Any, Any]:
+    project = client.get(f"/projects/{project_id}", headers=ana.headers).json()
+    return project["area_m2"], project["area_kind"], project["description"]
+
+
+def test_resending_only_the_area_keeps_the_saved_kind(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    project_id = _submit_then_reopen(
+        client, ana, monkeypatch, {"area_m2": 40, "area_kind": "built"}
+    )
+
+    again = client.post(f"/projects/{project_id}/submit", json={"area_m2": 50}, headers=ana.headers)
+
+    assert again.status_code == 202
+    assert _details(client, ana, project_id) == (50, "built", None)
+
+
+def test_resending_only_the_description_keeps_the_area_and_kind(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    project_id = _submit_then_reopen(
+        client, ana, monkeypatch, {"area_m2": 40, "area_kind": "built"}
+    )
+
+    again = client.post(
+        f"/projects/{project_id}/submit", json={"description": "Sunny"}, headers=ana.headers
+    )
+
+    assert again.status_code == 202
+    assert _details(client, ana, project_id) == (40, "built", "Sunny")
+
+
+def test_a_legacy_row_with_an_area_and_no_kind_becomes_useful_when_the_area_is_resent(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    project_id = _submit_then_reopen(
+        client, ana, monkeypatch, {"area_m2": 40, "area_kind": "built"}, legacy_row=True
+    )
+    assert _details(client, ana, project_id)[1] is None
+
+    again = client.post(f"/projects/{project_id}/submit", json={"area_m2": 45}, headers=ana.headers)
+
+    assert again.status_code == 202
+    assert _details(client, ana, project_id) == (45, "useful", None)
 
 
 def test_missing_and_wrong_size_objects_block_the_submit(
