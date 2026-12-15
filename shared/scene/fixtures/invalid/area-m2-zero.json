@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/plan/calibration/areaM2",
+      "value": 0
+    }
+  ],
+  "expectedPath": "/plan/calibration/areaM2"
+}

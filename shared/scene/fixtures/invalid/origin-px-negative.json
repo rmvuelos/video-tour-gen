@@ -1,0 +1,11 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/plan/calibration/originPx",
+      "value": [-1, 100]
+    }
+  ],
+  "expectedPath": "/plan/calibration/originPx"
+}

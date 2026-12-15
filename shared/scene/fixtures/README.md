@@ -11,4 +11,6 @@
   even when a validator reports the error on a parent (`required`, `confidence: false`, `anyOf`).
 - A test passes if **any** reported error has a path that is an ancestor or a descendant of
   `expectedPath`, compared by whole segments (not by string prefix).
+- The root path (`""`, an error on the whole document) only counts when `expectedPath` is itself `""`;
+  otherwise it would match every fixture.
 - Each fixture breaks one rule only; the unpatched base must be valid.

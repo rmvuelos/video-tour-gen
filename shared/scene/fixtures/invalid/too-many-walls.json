@@ -1,0 +1,4020 @@
+{
+  "base": "valid/small-flat.json",
+  "patch": [
+    {
+      "op": "replace",
+      "path": "/levels/0/walls",
+      "value": [
+        {
+          "id": "w_0",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_1",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_2",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_3",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_4",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_5",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_6",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_7",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_8",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_9",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_10",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_11",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_12",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_13",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_14",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_15",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_16",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_17",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_18",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_19",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_20",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_21",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_22",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_23",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_24",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_25",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_26",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_27",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_28",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_29",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_30",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_31",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_32",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_33",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_34",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_35",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_36",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_37",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_38",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_39",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_40",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_41",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_42",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_43",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_44",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_45",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_46",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_47",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_48",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_49",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_50",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_51",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_52",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_53",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_54",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_55",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_56",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_57",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_58",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_59",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_60",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_61",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_62",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_63",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_64",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_65",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_66",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_67",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_68",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_69",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_70",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_71",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_72",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_73",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_74",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_75",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_76",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_77",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_78",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_79",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_80",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_81",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_82",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_83",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_84",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_85",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_86",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_87",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_88",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_89",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_90",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_91",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_92",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_93",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_94",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_95",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_96",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_97",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_98",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_99",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_100",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_101",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_102",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_103",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_104",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_105",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_106",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_107",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_108",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_109",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_110",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_111",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_112",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_113",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_114",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_115",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_116",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_117",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_118",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_119",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_120",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_121",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_122",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_123",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_124",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_125",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_126",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_127",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_128",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_129",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_130",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_131",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_132",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_133",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_134",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_135",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_136",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_137",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_138",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_139",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_140",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_141",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_142",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_143",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_144",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_145",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_146",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_147",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_148",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_149",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_150",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_151",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_152",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_153",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_154",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_155",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_156",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_157",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_158",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_159",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_160",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_161",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_162",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_163",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_164",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_165",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_166",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_167",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_168",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_169",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_170",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_171",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_172",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_173",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_174",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_175",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_176",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_177",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_178",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_179",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_180",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_181",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_182",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_183",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_184",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_185",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_186",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_187",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_188",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_189",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_190",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_191",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_192",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_193",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_194",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_195",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_196",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_197",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_198",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_199",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_200",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_201",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_202",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_203",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_204",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_205",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_206",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_207",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_208",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_209",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_210",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_211",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_212",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_213",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_214",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_215",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_216",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_217",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_218",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_219",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_220",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_221",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_222",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_223",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_224",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_225",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_226",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_227",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_228",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_229",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_230",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_231",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_232",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_233",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_234",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_235",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_236",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_237",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_238",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_239",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_240",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_241",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_242",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_243",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_244",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_245",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_246",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_247",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_248",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_249",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_250",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_251",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_252",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_253",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_254",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_255",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_256",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_257",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_258",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_259",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_260",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_261",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_262",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_263",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_264",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_265",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_266",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_267",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_268",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_269",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_270",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_271",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_272",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_273",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_274",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_275",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_276",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_277",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_278",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_279",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_280",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_281",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_282",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_283",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_284",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_285",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_286",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_287",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_288",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_289",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_290",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_291",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_292",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_293",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_294",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_295",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_296",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_297",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_298",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_299",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_300",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_301",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_302",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_303",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_304",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_305",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_306",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_307",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_308",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_309",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_310",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_311",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_312",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_313",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_314",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_315",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_316",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_317",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_318",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_319",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_320",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_321",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_322",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_323",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_324",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_325",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_326",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_327",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_328",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_329",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_330",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_331",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_332",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_333",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_334",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_335",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_336",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_337",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_338",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_339",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_340",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_341",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_342",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_343",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_344",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_345",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_346",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_347",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_348",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_349",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_350",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_351",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_352",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_353",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_354",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_355",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_356",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_357",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_358",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_359",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_360",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_361",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_362",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_363",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_364",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_365",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_366",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_367",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_368",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_369",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_370",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_371",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_372",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_373",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_374",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_375",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_376",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_377",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_378",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_379",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_380",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_381",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_382",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_383",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_384",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_385",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_386",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_387",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_388",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_389",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_390",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_391",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_392",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_393",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_394",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_395",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_396",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_397",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_398",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_399",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_400",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_401",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_402",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_403",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_404",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_405",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_406",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_407",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_408",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_409",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_410",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_411",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_412",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_413",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_414",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_415",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_416",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_417",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_418",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_419",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_420",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_421",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_422",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_423",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_424",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_425",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_426",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_427",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_428",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_429",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_430",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_431",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_432",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_433",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_434",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_435",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_436",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_437",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_438",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_439",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_440",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_441",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_442",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_443",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_444",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_445",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_446",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_447",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_448",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_449",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_450",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_451",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_452",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_453",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_454",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_455",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_456",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_457",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_458",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_459",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_460",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_461",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_462",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_463",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_464",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_465",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_466",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_467",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_468",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_469",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_470",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_471",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_472",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_473",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_474",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_475",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_476",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_477",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_478",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_479",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_480",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_481",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_482",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_483",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_484",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_485",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_486",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_487",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_488",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_489",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_490",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_491",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_492",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_493",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_494",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_495",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_496",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_497",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_498",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_499",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        },
+        {
+          "id": "w_500",
+          "a": [0, 0],
+          "b": [1, 0],
+          "thicknessM": 0.2,
+          "prov": { "source": "user" },
+          "openings": []
+        }
+      ]
+    }
+  ],
+  "expectedPath": "/levels/0/walls"
+}
