@@ -7,10 +7,11 @@ import { NotFound } from './pages/NotFound'
 import { ProjectPage } from './pages/ProjectPage'
 import { ProjectsPage } from './pages/ProjectsPage'
 
-// The gallery is dev and e2e only. The import sits in the dead branch so production builds
+// The gallery and the 3D scene page are dev and e2e only. The import sits in the dead branch so production builds
 // drop the chunk (scripts/check-no-dev-routes.mjs fails CI if it ever ships).
 const galleryEnabled = import.meta.env.DEV || import.meta.env.MODE === 'e2e'
 const UiGallery = galleryEnabled ? lazy(() => import('./dev/UiGallery')) : null
+const SceneDevPage = galleryEnabled ? lazy(() => import('./dev/SceneDevPage')) : null
 
 export function App() {
   return (
@@ -23,6 +24,16 @@ export function App() {
           element={
             <Suspense fallback={null}>
               <UiGallery />
+            </Suspense>
+          }
+        />
+      )}
+      {SceneDevPage && (
+        <Route
+          path="/dev/scene"
+          element={
+            <Suspense fallback={null}>
+              <SceneDevPage />
             </Suspense>
           }
         />

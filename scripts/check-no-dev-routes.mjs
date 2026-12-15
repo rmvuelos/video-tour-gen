@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
-const MARKERS = ['UiGallery', 'UI primitives']
+const MARKERS = ['UiGallery', 'UI primitives', 'SceneDevPage']
 const dist = join(import.meta.dirname, '..', 'apps', 'web', 'dist')
 
 const files = readdirSync(dist, { recursive: true, withFileTypes: true })
