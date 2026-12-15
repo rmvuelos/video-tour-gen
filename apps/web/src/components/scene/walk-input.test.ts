@@ -103,6 +103,16 @@ describe('cleanup', () => {
   })
 })
 
+describe('leaving the walk', () => {
+  test('forgets the held touch control and the pending drag, so nothing walks on re-entry', () => {
+    input.advance = true
+    input.lookYaw = 0.4
+    detach()
+    expect(input.advance).toBe(false)
+    expect(input.lookYaw).toBe(0)
+  })
+})
+
 describe('frame loop side', () => {
   test('takeInput joins keys and touch, and hands over the drag yaw only once', () => {
     input.keys.add('KeyS')

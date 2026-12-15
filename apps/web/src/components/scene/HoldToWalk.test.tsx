@@ -35,6 +35,15 @@ describe('HoldToWalk', () => {
     expect(onHold).toHaveBeenLastCalledWith(false)
   })
 
+  test('releases on unmount (the control disappears while held), but not on re-render', () => {
+    const onHold = vi.fn()
+    const { rerender, unmount } = render(<HoldToWalk onHold={onHold} />)
+    rerender(<HoldToWalk onHold={onHold} />)
+    expect(onHold).not.toHaveBeenCalled()
+    unmount()
+    expect(onHold).toHaveBeenCalledExactlyOnceWith(false)
+  })
+
   test('ignores other keys', () => {
     const { onHold, button } = setup()
     fireEvent.keyDown(button, { key: 'a' })
