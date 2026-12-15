@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { attachWalkInput, createWalkInput, LOOK_RAD_PER_PX, type WalkInput } from './walk-input'
+import {
+  attachWalkInput,
+  connectLoop,
+  createWalkInput,
+  takeInput,
+  LOOK_RAD_PER_PX,
+  type WalkInput,
+} from './walk-input'
 
 let surface: HTMLElement
 let input: WalkInput
@@ -93,5 +100,25 @@ describe('cleanup', () => {
     expect(other.keys.size).toBe(0)
     key('keydown', 'KeyD')
     expect(other.keys.has('KeyD')).toBe(false)
+  })
+})
+
+describe('frame loop side', () => {
+  test('takeInput joins keys and touch, and hands over the drag yaw only once', () => {
+    input.keys.add('KeyS')
+    input.advance = true
+    input.lookYaw = 0.3
+    expect(takeInput(input)).toEqual({ axes: { forward: 0, strafe: 0, turn: 0 }, look: 0.3 })
+    expect(takeInput(input).look).toBe(0)
+  })
+
+  test('connectLoop registers the wake function until it is disconnected', () => {
+    const wake = vi.fn()
+    const disconnect = connectLoop(input, wake)
+    input.wake()
+    expect(wake).toHaveBeenCalledTimes(1)
+    disconnect()
+    input.wake()
+    expect(wake).toHaveBeenCalledTimes(1)
   })
 })
