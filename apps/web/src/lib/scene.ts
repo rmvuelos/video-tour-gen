@@ -19,7 +19,13 @@ const versionEnvelope = z.object({
 /** One thing the server rejected: `path` points into the scene, `null` when it is not about one field. */
 export type SceneIssue = { code: string; message: string; path: string | null }
 
-type ConflictCode = 'revision_conflict' | 'project_not_editable' | 'already_approved'
+const CONFLICT_CODES = [
+  'revision_conflict',
+  'project_not_editable',
+  'already_approved',
+  'version_limit',
+] as const
+type ConflictCode = (typeof CONFLICT_CODES)[number]
 
 /** 409. `code` tells a stale revision (reload) from a project that cannot take the change. */
 export class SceneConflictError extends Error {
@@ -70,7 +76,7 @@ function parse<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
   return result.data
 }
 
-const CONFLICTS = new Set<string>(['revision_conflict', 'project_not_editable', 'already_approved'])
+const CONFLICTS = new Set<string>(CONFLICT_CODES)
 
 /** Turns the API's status codes into the typed errors; anything else passes through unchanged. */
 function mapError(error: unknown, on422: (issues: SceneIssue[]) => Error) {
@@ -85,8 +91,14 @@ function mapError(error: unknown, on422: (issues: SceneIssue[]) => Error) {
 
 const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/scene`
 
+/** `null` when the project has no draft yet (404 scene_not_found); any other failure throws. */
 export async function getSceneDraft(projectId: string, signal: AbortSignal | null = null) {
-  return parse(draftEnvelope, await apiFetch(base(projectId), { signal }))
+  try {
+    return parse(draftEnvelope, await apiFetch(base(projectId), { signal }))
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.code === 'scene_not_found') return null
+    throw error
+  }
 }
 
 export async function saveSceneDraft(
