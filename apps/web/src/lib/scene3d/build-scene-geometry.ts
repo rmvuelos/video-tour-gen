@@ -103,7 +103,6 @@ function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNo
   })
   // Groups keep one range per piece, which the tests read; a single material ignores them.
   const geometry = mergeGeometries(boxes, true)
-  boxes.forEach((b) => b.dispose())
   return [
     {
       name: `wall:${wall.id}`,
