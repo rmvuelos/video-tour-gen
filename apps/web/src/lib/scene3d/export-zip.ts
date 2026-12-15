@@ -1,5 +1,8 @@
 import { strToU8, zipSync } from 'fflate'
 
+// A fixed date keeps the ZIP bytes reproducible (and does not leak when it was exported).
+const FIXED_MTIME = new Date(2000, 0, 1)
+
 export interface ExportZipInput {
   glb: ArrayBuffer | Uint8Array
   sceneJson: string
@@ -14,13 +17,16 @@ export function buildExportZip({
   indexHtml,
   viewerJs,
 }: ExportZipInput): Uint8Array {
-  return zipSync({
-    'index.html': strToU8(indexHtml),
-    'viewer.js': strToU8(viewerJs),
-    // The GLB is already binary and mostly floats: deflate gains little for the time it costs.
-    'scene.glb': [glb instanceof Uint8Array ? glb : new Uint8Array(glb), { level: 0 }],
-    'scene.json': strToU8(sceneJson),
-  })
+  return zipSync(
+    {
+      'index.html': strToU8(indexHtml),
+      'viewer.js': strToU8(viewerJs),
+      // The GLB is already binary and mostly floats: deflate gains little for the time it costs.
+      'scene.glb': [glb instanceof Uint8Array ? glb : new Uint8Array(glb), { level: 0 }],
+      'scene.json': strToU8(sceneJson),
+    },
+    { mtime: FIXED_MTIME },
+  )
 }
 
 // shortcut: the plan does not define the standalone viewer yet, so this is a placeholder that only
