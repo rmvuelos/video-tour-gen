@@ -7,7 +7,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.scene.models import Scene
-from tests.scene_corpus import FIXTURES, INVALID, VALID, apply_patch, error_paths, load, related
+from tests.scene_corpus import (
+    FIXTURES,
+    INVALID,
+    VALID,
+    apply_patch,
+    error_paths,
+    load,
+    related,
+    schema,
+)
 
 
 def pointer(loc: tuple[int | str, ...]) -> str:
@@ -35,23 +44,51 @@ def test_invalid_fixture_fails_at_expected_path(path: Path) -> None:
     assert any(related(p, case["expectedPath"]) for p in paths), (
         f"{case['expectedPath']!r} unrelated to {sorted(paths)}"
     )
-    assert error_paths(doc), "jsonschema must reject it too"
+    schema_paths = error_paths(doc)
+    assert any(related(p, case["expectedPath"]) for p in schema_paths), (
+        f"jsonschema: {case['expectedPath']!r} unrelated to {sorted(schema_paths)}"
+    )
 
 
-@pytest.mark.parametrize(
-    "patch",
-    [
-        [{"op": "add", "path": "/plan/calibration/areaM2", "value": None}],
-        [{"op": "add", "path": "/levels/0/walls/0/heightM", "value": None}],
-        [{"op": "add", "path": "/levels/0/rooms/0/floorMaterialId", "value": None}],
-        [{"op": "add", "path": "/photos/0/pose/hfovDeg", "value": None}],
-        [{"op": "add", "path": "/levels/0/walls/0/prov/method", "value": None}],
-    ],
-)
+def _null_patches(node: Any, doc: Any, pointer: str, defs: dict[str, Any]) -> list[str]:
+    """Pointers of every optional property, in `doc`, whose schema does not accept null."""
+    while "$ref" in node or "anyOf" in node:
+        if "anyOf" in node:  # nullable wrapper: follow the non-null branch
+            node = next(b for b in node["anyOf"] if b.get("type") != "null")
+        else:
+            node = defs[node["$ref"].rsplit("/", 1)[-1]]
+    out: list[str] = []
+    if isinstance(doc, list) and "items" in node:
+        for i, item in enumerate(doc):
+            out += _null_patches(node["items"], item, f"{pointer}/{i}", defs)
+    elif isinstance(doc, dict):
+        for name, child in node.get("properties", {}).items():
+            if name not in node.get("required", []):
+                out.append(f"{pointer}/{name}")  # the schema never lists null for these
+            if name in doc:
+                out += _null_patches(child, doc[name], f"{pointer}/{name}", defs)
+    return out
+
+
+NULL_CASES = [
+    (path, pointer)
+    for path in VALID
+    for pointer in _null_patches(schema, load(path), "", schema["$defs"])
+]
+
+
+def test_null_cases_are_generated_from_the_schema() -> None:
+    pointers = {p for _, p in NULL_CASES}
+    assert "/plan/calibration/areaM2" in pointers
+    assert "/photos/0/pose/hfovDeg" in pointers
+    assert len(NULL_CASES) > 20
+
+
+@pytest.mark.parametrize(("path", "pointer"), NULL_CASES, ids=lambda v: getattr(v, "name", v))
 def test_explicit_null_on_optional_field_is_rejected_like_the_schema(
-    patch: list[dict[str, Any]],
+    path: Path, pointer: str
 ) -> None:
-    doc = apply_patch(load(FIXTURES / "valid" / "small-flat.json"), patch)
+    doc = apply_patch(load(path), [{"op": "add", "path": pointer, "value": None}])
     assert error_paths(doc)
     assert pydantic_paths(doc)
 

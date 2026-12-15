@@ -3,6 +3,7 @@
 import copy
 
 import pytest
+from pydantic import ValidationError
 
 from app.scene.geometry import (
     effective_area_kind,
@@ -12,23 +13,27 @@ from app.scene.geometry import (
     px_to_m,
     rescale,
 )
-from app.scene.models import Scene
+from app.scene.models import Calibration, Scene
+from app.scene.validation import validate_scene
 from tests.scene_corpus import FIXTURES, load
 
 FLAT = Scene.model_validate(load(FIXTURES / "valid" / "small-flat.json"))
-assert FLAT.plan is not None
-CAL = FLAT.plan.calibration
+
+
+def flat_calibration() -> Calibration:
+    assert FLAT.plan is not None
+    return FLAT.plan.calibration
 
 
 def test_px_to_m_flips_y_around_the_origin() -> None:
-    cal = CAL
+    cal = flat_calibration()
     assert px_to_m(cal, (200, 1100)) == (0, 0)
     x, y = px_to_m(cal, (1200, 100))
     assert (round(x, 6), round(y, 6)) == (4.0, 4.0)
 
 
 def test_m_to_px_inverts_px_to_m() -> None:
-    cal = CAL
+    cal = flat_calibration()
     px = m_to_px(cal, px_to_m(cal, (731.5, 412.25)))
     assert px == pytest.approx((731.5, 412.25))
 
@@ -50,6 +55,12 @@ def test_normalize_yaw(raw: float, expected: float) -> None:
     assert normalize_yaw(raw) == pytest.approx(expected)
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf")])
+def test_normalize_yaw_rejects_non_finite(bad: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        normalize_yaw(bad)
+
+
 def test_normalize_yaw_stays_in_range() -> None:
     assert all(0 <= normalize_yaw(v / 7) < 360 for v in range(-5000, 5000, 13))
 
@@ -61,8 +72,10 @@ def test_polygon_area_is_orientation_independent() -> None:
 
 
 def test_effective_area_kind_defaults_to_useful() -> None:
-    assert effective_area_kind(CAL.model_copy(update={"area_kind": None})) == "useful"
-    built = CAL.model_copy(update={"area_kind": "built"})
+    assert (
+        effective_area_kind(flat_calibration().model_copy(update={"area_kind": None})) == "useful"
+    )
+    built = flat_calibration().model_copy(update={"area_kind": "built"})
     assert effective_area_kind(built) == "built"
 
 
@@ -105,14 +118,17 @@ def test_rescale_round_trip_and_canvas_scene() -> None:
     assert rescale(canvas, 2).plan is None
 
 
-def test_rescale_rejects_non_positive_factor() -> None:
-    for k in (0, -1):
-        with pytest.raises(ValueError, match="positive"):
+def test_rescale_rejects_non_positive_or_non_finite_factor() -> None:
+    for k in (0, -1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="positive and finite"):
             rescale(FLAT, k)
 
 
 def test_openings_still_fit_after_rescale() -> None:
-    from app.scene.validation import validate_scene
-
     for k in (0.5, 1.7):
         assert validate_scene(rescale(FLAT, k)) == []
+
+
+def test_rescale_fails_when_the_result_leaves_the_valid_ranges() -> None:
+    with pytest.raises(ValidationError):
+        rescale(FLAT, 1e6)  # coordinates beyond +-1000 m

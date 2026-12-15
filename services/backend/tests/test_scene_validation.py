@@ -13,6 +13,8 @@ from tests.scene_corpus import FIXTURES, VALID, load
 Mutation = Callable[[dict[str, Any]], None]
 FLAT: dict[str, Any] = load(FIXTURES / "valid" / "small-flat.json")
 LEVEL = "/levels/0"
+REF = {"aPx": [0, 0], "bPx": [100, 0], "lengthM": 1}
+CAL_MISMATCH = Issue("/plan/calibration/prov/source", "calibration_prov_mismatch")
 
 
 def build(mutate: Mutation | None = None) -> Scene:
@@ -35,6 +37,11 @@ def test_valid_fixtures_have_no_semantic_issues(path: Any) -> None:
     assert validate_scene(Scene.model_validate(load(path))) == []
 
 
+def share_wall_id_with_room(doc: dict[str, Any]) -> None:
+    rooms(doc)[0]["id"] = "w_s"
+    doc["photos"][0]["roomId"] = "w_s"  # keep the reference valid: one issue only
+
+
 def set_ids(doc: dict[str, Any], key: str, value: str) -> None:
     doc["levels"][0][key] = value
 
@@ -47,7 +54,7 @@ SEMANTIC_CASES: list[tuple[str, Mutation, Issue]] = [
     ),
     (
         "id shared across kinds",
-        lambda d: rooms(d)[0].update(id="w_s"),
+        share_wall_id_with_room,
         Issue(f"{LEVEL}/rooms/0/id", "duplicate_id"),
     ),
     (
@@ -116,8 +123,8 @@ SEMANTIC_CASES: list[tuple[str, Mutation, Issue]] = [
         Issue(f"{LEVEL}/walls/0/openings/0/heightM", "opening_too_tall"),
     ),
     (
-        "area calibration with a user prov",
-        lambda d: d["plan"]["calibration"].update(prov={"source": "user"}),
+        "area calibration with a default prov",
+        lambda d: d["plan"]["calibration"].update(prov={"source": "default"}),
         Issue("/plan/calibration/prov/source", "calibration_prov_mismatch"),
     ),
     (
@@ -139,7 +146,38 @@ SEMANTIC_CASES: list[tuple[str, Mutation, Issue]] = [
     ("mutate", "issue"), [c[1:] for c in SEMANTIC_CASES], ids=[c[0] for c in SEMANTIC_CASES]
 )
 def test_validate_scene_reports(mutate: Mutation, issue: Issue) -> None:
-    assert issue in validate_scene(build(mutate))
+    assert validate_scene(build(mutate)) == [issue]
+
+
+def test_area_calibration_confirmed_by_the_user_is_valid_and_approvable() -> None:
+    def confirm(d: dict[str, Any]) -> None:
+        reviewed(d)
+        d["plan"]["calibration"]["prov"] = {"source": "user"}
+
+    scene = build(confirm)
+    assert validate_scene(scene) == []
+    assert approval_issues(scene) == []
+
+
+@pytest.mark.parametrize(
+    ("method", "source", "extra"),
+    [
+        ("dimension", "user", {"reference": REF}),
+        ("dimension", "detected", {"reference": REF}),
+        ("reference", "estimated", {"reference": REF}),
+        ("assumed", "user", {}),
+    ],
+)
+def test_calibration_prov_sets_per_method(method: str, source: str, extra: dict[str, Any]) -> None:
+    prov: dict[str, Any] = {"source": source}
+    if source in ("detected", "estimated"):
+        prov["confidence"] = 0.9
+
+    def set_cal(d: dict[str, Any]) -> None:
+        d["plan"]["calibration"].update(method=method, prov=prov, **extra)
+
+    expected = [] if (method, source) == ("dimension", "user") else [CAL_MISMATCH]
+    assert validate_scene(build(set_cal)) == expected
 
 
 def test_reference_calibration_needs_a_user_prov() -> None:
@@ -247,3 +285,39 @@ def test_missing_area_kind_warns_for_area_calibration() -> None:
 
     assert scene_warnings(build(drop)) == [Issue("/plan/calibration/areaKind", "area_kind_missing")]
     assert scene_warnings(build()) == []
+
+
+@pytest.mark.parametrize(
+    "polygon",
+    [
+        [[0, 0], [4, 0], [0, 0]],  # a, b, a
+        [[1, 1], [1, 1], [1, 1]],  # three equal points
+        [[0, 0], [1, 1], [2, 2]],  # collinear
+        [[0, 0], [0, 0], [4, 0], [4, 3], [0, 3]],  # repeated consecutive vertex
+        [[0, 0], [4, 0], [4, 3], [0, 3], [0, 0]],  # closed ring
+    ],
+    ids=["a-b-a", "equal", "collinear", "repeated", "closed"],
+)
+def test_degenerate_polygon_is_not_simple_and_never_raises(polygon: list[list[float]]) -> None:
+    def degenerate(d: dict[str, Any]) -> None:
+        rooms(d)[0]["polygon"] = polygon
+        d["tour"]["start"]["position"] = [6, 3]  # inside another room
+
+    assert validate_scene(build(degenerate)) == [
+        Issue(f"{LEVEL}/rooms/0/polygon", "polygon_not_simple")
+    ]
+
+
+def test_tour_start_is_not_reported_when_a_room_polygon_is_broken() -> None:
+    def broken(d: dict[str, Any]) -> None:
+        rooms(d)[0]["polygon"] = [[0, 0], [5, 4], [5, 0], [0, 4]]
+        d["tour"]["start"]["position"] = [2.5, 2]
+
+    assert [i.code for i in validate_scene(build(broken))] == ["polygon_not_simple"]
+
+
+def test_tour_start_within_a_millimetre_of_a_room_is_inside() -> None:
+    near = validate_scene(build(lambda d: d["tour"]["start"].update(position=[-0.0005, 2])))
+    far = validate_scene(build(lambda d: d["tour"]["start"].update(position=[-0.01, 2])))
+    assert near == []
+    assert [i.code for i in far] == ["tour_start_outside_room"]
