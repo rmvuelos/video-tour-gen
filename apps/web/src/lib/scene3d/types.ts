@@ -33,6 +33,7 @@ export interface RoomInput {
   polygon: readonly Point[]
   name: string
   type: string
+  labelProv: Prov
   floorMaterialId?: string
   prov: Prov
 }

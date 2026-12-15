@@ -10,7 +10,7 @@ export interface WallSegment {
   y1: number
 }
 
-export const EPS = 0.001
+const EPS = 0.001
 
 // Splits a wall into boxes around its openings (no CSG): full-height pieces between openings,
 // a sill block under windows and a lintel above every opening. The ends grow by half the
