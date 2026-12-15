@@ -24,11 +24,21 @@ def load(path: Path) -> Any:
 
 
 def error_paths(doc: Any) -> set[str]:
-    return {"".join(f"/{p}" for p in e.absolute_path) for e in validator.iter_errors(doc)}
+    """Paths of every error; a missing required key is reported on the key, not on its parent."""
+    out: set[str] = set()
+    for e in validator.iter_errors(doc):
+        base = "".join(f"/{p}" for p in e.absolute_path)
+        if e.validator == "required":
+            out |= {f"{base}/{n}" for n in e.validator_value if n not in e.instance}
+        else:
+            out.add(base)
+    return out
 
 
 def related(error_path: str, expected: str) -> bool:
     """Ancestor or descendant, by whole segments (see fixtures/README.md)."""
+    if error_path == "" or expected == "":  # the root only relates to the root
+        return error_path == expected
     a, b = error_path.split("/")[1:], expected.split("/")[1:]
     n = min(len(a), len(b))
     return a[:n] == b[:n]
