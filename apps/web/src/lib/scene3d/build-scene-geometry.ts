@@ -8,21 +8,21 @@ import { wallSegments } from './wall-segments'
 
 const FALLBACK_COLOR = linearColor('#CCCCCC')
 
-export interface WallNode {
+interface WallNode {
   name: string
   geometry: BufferGeometry
   color: LinearRgb
   extras: { vtg: { thicknessM: number; heightM: number; prov: Prov } }
 }
 
-export interface RoomNode {
+interface RoomNode {
   name: string
   geometry: BufferGeometry
   color: LinearRgb
   extras: { vtg: { name: string; type: string; areaM2: number; prov: Prov; labelProv: Prov } }
 }
 
-export interface OpeningNode {
+interface OpeningNode {
   name: string
   /** Centre of the opening, in glTF axes. */
   position: readonly [number, number, number]

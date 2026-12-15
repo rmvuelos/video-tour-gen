@@ -28,7 +28,7 @@ export interface WallInput {
   openings: readonly OpeningInput[]
 }
 
-export interface RoomInput {
+interface RoomInput {
   id: string
   polygon: readonly Point[]
   name: string
@@ -47,7 +47,7 @@ export interface LevelInput {
   rooms: readonly RoomInput[]
 }
 
-export interface MaterialInput {
+interface MaterialInput {
   id: string
   name: string
   colorHex: string
