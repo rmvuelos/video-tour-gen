@@ -1,17 +1,18 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { BufferGeometry } from 'three'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
-import type { SceneInput } from '../../lib/scene3d/types'
+import type { Scene } from '../../lib/scene/schema'
 import { SceneView } from './SceneView'
 
 // jsdom has no WebGL: the canvas is replaced by a placeholder.
 vi.mock('@react-three/fiber', () => ({
   Canvas: () => <div data-testid="canvas" />,
   useThree: () => ({}),
+  useFrame: () => {},
 }))
 
-const scene = fixture as unknown as SceneInput
+const scene = fixture as unknown as Scene
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -45,5 +46,74 @@ describe('SceneView', () => {
     expect(dispose).toHaveBeenCalledTimes(perScene)
     unmount()
     expect(dispose).toHaveBeenCalledTimes(2 * perScene)
+  })
+})
+
+describe('SceneView modes', () => {
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed')
+  const enterWalk = () => fireEvent.click(screen.getByRole('button', { name: 'Walk' }))
+  const keyW = () => new KeyboardEvent('keydown', { code: 'KeyW', cancelable: true, bubbles: true })
+
+  test('starts in orbit with a visible switch between Orbit and Walk', () => {
+    render(<SceneView scene={scene} />)
+    expect(pressed('Orbit')).toBe('true')
+    expect(pressed('Walk')).toBe('false')
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /walk forward/i })).not.toBeInTheDocument()
+  })
+
+  test('Walk makes the view a focused, described, keyboard-operable surface', () => {
+    render(<SceneView scene={scene} />)
+    enterWalk()
+    expect(pressed('Walk')).toBe('true')
+    expect(pressed('Orbit')).toBe('false')
+    const surface = screen.getByRole('application', { name: /3D view of the floor plan/i })
+    expect(surface).toHaveAttribute('tabindex', '0')
+    expect(surface).toHaveFocus()
+    expect(surface).toHaveAccessibleDescription(/W and S.*arrow keys.*A and D.*Q and E.*drag/i)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /hold to walk forward/i })).toBeInTheDocument()
+  })
+
+  test('has a polite live region (present from the start, empty) and says the focus moves to the view', () => {
+    render(<SceneView scene={scene} />)
+    const region = document.querySelector('[aria-live]')!
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(region).toBeEmptyDOMElement()
+    enterWalk()
+    expect(screen.getByRole('application')).toHaveAccessibleDescription(
+      /moves the focus to the view/i,
+    )
+  })
+
+  test('going back to Orbit restores the image view', () => {
+    render(<SceneView scene={scene} />)
+    enterWalk()
+    fireEvent.click(screen.getByRole('button', { name: 'Orbit' }))
+    expect(screen.getByRole('img')).toBeInTheDocument()
+    expect(screen.queryByRole('application')).not.toBeInTheDocument()
+  })
+
+  test('walk keys are handled only in Walk mode', () => {
+    render(<SceneView scene={scene} />)
+    const orbitSurface = screen.getByRole('img')
+    expect(orbitSurface.dispatchEvent(keyW())).toBe(true)
+    enterWalk()
+    expect(screen.getByRole('application').dispatchEvent(keyW())).toBe(false)
+  })
+
+  test('removes the walk listeners when leaving Walk and on unmount', () => {
+    const remove = vi.spyOn(HTMLElement.prototype, 'removeEventListener')
+    const { unmount } = render(<SceneView scene={scene} />)
+    enterWalk()
+    const surface = screen.getByRole('application')
+    const keys = () => remove.mock.calls.filter(([type]) => type === 'keydown').length
+    fireEvent.click(screen.getByRole('button', { name: 'Orbit' }))
+    expect(keys()).toBe(1)
+    enterWalk()
+    unmount()
+    expect(keys()).toBe(2)
+    expect(surface.dispatchEvent(keyW())).toBe(true)
   })
 })

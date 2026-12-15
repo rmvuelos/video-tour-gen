@@ -2,9 +2,9 @@ import type { BufferGeometry } from 'three'
 import { describe, expect, test } from 'vitest'
 import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
 import { buildSceneGeometry } from './build-scene-geometry'
-import type { Point, SceneInput } from './types'
+import type { Point, Scene } from '../scene/schema'
 
-const scene = fixture as unknown as SceneInput
+const scene = fixture as unknown as Scene
 const built = buildSceneGeometry(scene)
 const wall = (id: string) => built.walls.find((w) => w.name === `wall:${id}`)!
 const room = (id: string) => built.rooms.find((r) => r.name === `room:${id}`)!

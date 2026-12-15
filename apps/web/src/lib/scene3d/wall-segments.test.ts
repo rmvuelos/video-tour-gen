@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import type { OpeningInput, WallInput } from './types'
+import type { Opening, Prov, Wall } from '../scene/schema'
 import { wallSegments } from './wall-segments'
 
-const PROV = { source: 'user' }
-const opening = (over: Partial<OpeningInput>): OpeningInput => ({
+const PROV: Prov = { source: 'user' }
+const opening = (over: Partial<Opening>): Opening => ({
   id: 'o',
   type: 'door',
   offsetM: 2,
@@ -13,7 +13,7 @@ const opening = (over: Partial<OpeningInput>): OpeningInput => ({
   prov: PROV,
   ...over,
 })
-const wall = (openings: OpeningInput[], thicknessM = 0.2): WallInput => ({
+const wall = (openings: Opening[], thicknessM = 0.2): Wall => ({
   id: 'w',
   a: [0, 0],
   b: [8, 0],

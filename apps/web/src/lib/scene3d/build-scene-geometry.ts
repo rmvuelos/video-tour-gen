@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { linearColor, type LinearRgb } from './color'
 import { startCamera, type StartCamera } from './camera'
 import { polygonAreaM2, roomFloorGeometry } from './room-floor'
-import type { LevelInput, OpeningInput, Prov, SceneInput, WallInput } from './types'
+import type { Level, Opening, Prov, Scene, Wall } from '../scene/schema'
 import { wallSegments } from './wall-segments'
 
 const FALLBACK_COLOR = linearColor('#CCCCCC')
@@ -29,7 +29,7 @@ interface OpeningNode {
   /** Rotation about +Y so the node's local X runs along the wall axis. */
   rotationY: number
   extras: {
-    vtg: Pick<OpeningInput, 'type' | 'offsetM' | 'widthM' | 'heightM' | 'sillM' | 'prov'>
+    vtg: Pick<Opening, 'type' | 'offsetM' | 'widthM' | 'heightM' | 'sillM' | 'prov'>
   }
 }
 
@@ -41,7 +41,7 @@ export interface SceneGeometry {
 }
 
 /** Deterministic extrusion of the canonical scene (2D, metres) into glTF axes: X=x, Y=up, Z=-y. */
-export function buildSceneGeometry(scene: SceneInput): SceneGeometry {
+export function buildSceneGeometry(scene: Scene): SceneGeometry {
   const colorOf = (id: string | undefined): LinearRgb => {
     const material = scene.materials.find((m) => m.id === id)
     return material ? linearColor(material.colorHex) : FALLBACK_COLOR
@@ -75,17 +75,17 @@ export function buildSceneGeometry(scene: SceneInput): SceneGeometry {
 }
 
 const MIN_LENGTH_M = 0.001
-const hasLength = (wall: WallInput) =>
+const hasLength = (wall: Wall) =>
   Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1]) > MIN_LENGTH_M
 
-function axis(wall: WallInput) {
+function axis(wall: Wall) {
   const [ax, ay] = wall.a
   const length = Math.hypot(wall.b[0] - ax, wall.b[1] - ay)
   return { ax, ay, dx: (wall.b[0] - ax) / length, dy: (wall.b[1] - ay) / length }
 }
 
 // Skips (returns []) walls with no length or fully covered by openings: nothing to draw.
-function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNode[] {
+function buildWall(wall: Wall, level: Level, color: LinearRgb): WallNode[] {
   if (!hasLength(wall)) return []
   const heightM = wall.heightM ?? level.heightM
   const { ax, ay, dx, dy } = axis(wall)
@@ -113,7 +113,7 @@ function buildWall(wall: WallInput, level: LevelInput, color: LinearRgb): WallNo
   ]
 }
 
-function buildOpening(wall: WallInput, o: OpeningInput): OpeningNode {
+function buildOpening(wall: Wall, o: Opening): OpeningNode {
   const { ax, ay, dx, dy } = axis(wall)
   const { id, ...vtg } = o
   return {

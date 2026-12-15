@@ -2,10 +2,10 @@ import { Box3, BufferGeometry, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 import fixture from '../../../../../shared/scene/fixtures/valid/small-flat.json'
 import { buildSceneGeometry } from './build-scene-geometry'
-import type { OpeningInput, SceneInput, WallInput } from './types'
+import type { Opening, Prov, Scene, Wall } from '../scene/schema'
 
-const PROV = { source: 'user' }
-const small = fixture as unknown as SceneInput
+const PROV: Prov = { source: 'user' }
+const small = fixture as unknown as Scene
 const built = buildSceneGeometry(small)
 const wallOf = (id: string) => built.walls.find((w) => w.name === `wall:${id}`)!
 
@@ -27,13 +27,13 @@ const near = (box: Box3, [x0, x1, y0, y1, z0, z1]: number[]) => {
   got.forEach((v, i) => expect(v).toBeCloseTo([x0, x1, y0, y1, z0, z1][i]!, 5))
 }
 
-function sceneWith(wall: WallInput, heightM = 2.5): SceneInput {
+function sceneWith(wall: Wall, heightM = 2.5): Scene {
   return {
     ...small,
     levels: [{ ...small.levels[0]!, heightM, walls: [wall], rooms: [] }],
   }
 }
-const door = (over: Partial<OpeningInput> = {}): OpeningInput => ({
+const door = (over: Partial<Opening> = {}): Opening => ({
   id: 'o',
   type: 'door',
   offsetM: 2,
@@ -43,11 +43,7 @@ const door = (over: Partial<OpeningInput> = {}): OpeningInput => ({
   prov: PROV,
   ...over,
 })
-const wallWith = (
-  a: [number, number],
-  b: [number, number],
-  openings: OpeningInput[],
-): WallInput => ({
+const wallWith = (a: [number, number], b: [number, number], openings: Opening[]): Wall => ({
   id: 'w',
   a,
   b,

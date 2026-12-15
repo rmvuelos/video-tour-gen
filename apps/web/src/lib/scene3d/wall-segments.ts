@@ -1,4 +1,4 @@
-import type { WallInput } from './types'
+import type { Wall } from '../scene/schema'
 
 export interface WallSegment {
   kind: 'solid' | 'sill' | 'lintel'
@@ -16,7 +16,7 @@ const EPS = 0.001
 // a sill block under windows and a lintel above every opening. The ends grow by half the
 // thickness so perpendicular walls meet without a notch at the outer corner.
 // shortcut: no mitering, T-junctions overlap by up to half a thickness; upgrade if it shows.
-export function wallSegments(wall: WallInput, heightM: number): WallSegment[] {
+export function wallSegments(wall: Wall, heightM: number): WallSegment[] {
   const length = Math.hypot(wall.b[0] - wall.a[0], wall.b[1] - wall.a[1])
   const half = wall.thicknessM / 2
   const segments: WallSegment[] = []

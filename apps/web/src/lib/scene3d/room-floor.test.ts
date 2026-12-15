@@ -1,7 +1,7 @@
 import type { BufferGeometry } from 'three'
 import { describe, expect, test } from 'vitest'
 import { polygonAreaM2, roomFloorGeometry } from './room-floor'
-import type { Point } from './types'
+import type { Point } from '../scene/schema'
 
 // Concave L shape so earcut has real work to do: 4 * 2 + 2 * 2 = 12 m2.
 const L_SHAPE: Point[] = [
