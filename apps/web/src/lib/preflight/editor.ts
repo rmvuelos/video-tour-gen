@@ -15,7 +15,7 @@ import {
 
 export const HISTORY_LIMIT = 100
 
-export type Selection = {
+type Selection = {
   kind: 'wall' | 'opening' | 'room' | 'photo' | 'start'
   id: string
 } | null
