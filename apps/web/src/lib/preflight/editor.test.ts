@@ -296,6 +296,90 @@ describe('history', () => {
   })
 })
 
+describe('no-ops are found by reference', () => {
+  const wall4 = cleanFlat.levels[0]!.walls[4]!
+  test.each<[string, EditorAction]>([
+    ['moving an end to where it is', { type: 'moveWallEnd', id: wall4.id, end: 'b', to: [5, 4] }],
+    [
+      'patching with what is there',
+      { type: 'updateWall', id: wall4.id, patch: { thicknessM: wall4.thicknessM } },
+    ],
+    ['confirming what is confirmed', { type: 'confirm', path: '/levels/0/walls/4/prov' }],
+    ['unknown ids', { type: 'deleteWall', id: 'nope' }],
+    ['selecting what is selected', { type: 'select', selection: null }],
+  ])('%s returns the very same state', (_name, action) => {
+    const state = initEditor(cleanFlat)
+    expect(editorReducer(state, action)).toBe(state)
+  })
+
+  test('does not serialise the scene to compare it', () => {
+    const spy = vi.spyOn(JSON, 'stringify')
+    run(flat(), { type: 'moveWallEnd', id: wallId(4), end: 'b', to: [5, 3] })
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  test('selecting the same thing again returns the same state', () => {
+    const picked = run(flat(), { type: 'select', selection: { kind: 'wall', id: wallId(0) } })
+    expect(
+      editorReducer(picked, { type: 'select', selection: { kind: 'wall', id: wallId(0) } }),
+    ).toBe(picked)
+  })
+})
+
+describe('gestures', () => {
+  const drag = (x: number): EditorAction => ({
+    type: 'moveWallEnd',
+    id: wallId(4),
+    end: 'b',
+    to: [5, x],
+  })
+
+  test('a whole drag is one undo step', () => {
+    const dragged = run(flat(), { type: 'beginGesture' }, drag(3.9), drag(3.5), drag(3), {
+      type: 'endGesture',
+    })
+    expect(dragged.past).toHaveLength(1)
+    expect(dragged.gesture).toBeNull()
+    expect(walls(dragged)[4]!.b).toEqual([5, 3])
+    expect(run(dragged, { type: 'undo' }).scene).toBe(smallFlat)
+  })
+
+  test('the drag shows on screen at every move', () => {
+    const mid = run(flat(), { type: 'beginGesture' }, drag(3.9), drag(3.5))
+    expect(walls(mid)[4]!.b).toEqual([5, 3.5])
+    expect(mid.past).toHaveLength(0)
+  })
+
+  test('a gesture that changed nothing leaves no step', () => {
+    expect(run(flat(), { type: 'beginGesture' }, { type: 'endGesture' }).past).toHaveLength(0)
+    const clean = initEditor(cleanFlat)
+    const same: EditorAction = {
+      type: 'moveWallEnd',
+      id: cleanFlat.levels[0]!.walls[4]!.id,
+      end: 'b',
+      to: [5, 4],
+    }
+    expect(run(clean, { type: 'beginGesture' }, same, { type: 'endGesture' }).past).toHaveLength(0)
+  })
+
+  test('undo and redo wait for the gesture to end; a second begin and a stray end are ignored', () => {
+    const open = run(flat(), { type: 'beginGesture' }, drag(3))
+    expect(run(open, { type: 'undo' })).toBe(open)
+    expect(run(open, { type: 'redo' })).toBe(open)
+    const again = run(open, { type: 'beginGesture' }, drag(2))
+    expect(run(again, { type: 'endGesture' }).past).toEqual([smallFlat])
+    const idle = flat()
+    expect(run(idle, { type: 'endGesture' })).toBe(idle)
+  })
+
+  test('a drag clears the redo stack when it ends', () => {
+    const undone = run(flat(), drag(3), { type: 'undo' })
+    const dragged = run(undone, { type: 'beginGesture' }, drag(2), { type: 'endGesture' })
+    expect(dragged.future).toHaveLength(0)
+  })
+})
+
 describe('actions', () => {
   afterEach(() => vi.unstubAllGlobals())
 
