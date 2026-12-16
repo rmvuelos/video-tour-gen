@@ -6,6 +6,7 @@
   "dependencies": {
     "@react-three/fiber": "9.8.2",
     "@supabase/supabase-js": "2.119.2",
+    "fflate": "0.8.4",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -30,6 +31,7 @@
     "eslint": "^10.15.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.14.0",
+    "gltf-validator": "2.0.0-dev.3.10",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
