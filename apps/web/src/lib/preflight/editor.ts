@@ -55,6 +55,7 @@ export type EditorAction =
   | { type: 'select'; selection: Selection }
   | { type: 'beginGesture' }
   | { type: 'endGesture' }
+  | { type: 'cancelGesture' }
   | { type: 'undo' }
   | { type: 'redo' }
 
@@ -137,6 +138,14 @@ function commit(state: EditorState, scene: Scene, selection: Selection): EditorS
     return deepEqual(kept, state.selection) ? state : { ...state, selection: kept }
   if (state.gesture) return { ...state, scene, selection: kept }
   return { ...state, scene, past: pushPast(state.past, state.scene), future: [], selection: kept }
+}
+
+/** Ends the open gesture, if any: its edits become one undo step (none if nothing changed). */
+function closeGesture(state: EditorState): EditorState {
+  const { gesture, scene } = state
+  if (!gesture) return state
+  if (deepEqual(gesture, scene)) return { ...state, gesture: null }
+  return { ...state, gesture: null, past: pushPast(state.past, gesture), future: [] }
 }
 
 const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
@@ -254,7 +263,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       const next = mapRooms(scene, (r) =>
         r.id === action.id ? merge(r, { ...patch, ...stamp }) : r,
       )
-      return edit(state, 'polygon' in patch ? startInsideARoom(next) : next)
+      return edit(state, next !== scene && 'polygon' in patch ? startInsideARoom(next) : next)
     }
     case 'deleteRoom': {
       const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
@@ -299,12 +308,15 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'select':
       return commit(state, scene, action.selection)
     case 'beginGesture':
-      return state.gesture ? state : { ...state, gesture: scene }
-    case 'endGesture': {
+      return { ...closeGesture(state), gesture: scene }
+    case 'endGesture':
+      return closeGesture(state)
+    case 'cancelGesture': {
       const { gesture } = state
       if (!gesture) return state
-      if (deepEqual(gesture, scene)) return { ...state, gesture: null }
-      return { ...state, gesture: null, past: pushPast(state.past, gesture), future: [] }
+      // pointercancel, lost focus, unmount: back to where the drag began, no history step
+      const selection = exists(gesture, state.selection) ? state.selection : null
+      return { ...state, scene: gesture, gesture: null, selection }
     }
     case 'undo': {
       const previous = state.past.at(-1)
