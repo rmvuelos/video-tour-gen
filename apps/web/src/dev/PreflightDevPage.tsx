@@ -4,8 +4,8 @@ import { smallFlat } from '../lib/preflight/test-scene'
 import { syntheticPlanUrl } from './synthetic-plan'
 
 // Like the 3D scene page: the editor loads in its own chunk, never with the main bundle.
-const PlanCanvas = lazy(() =>
-  import('../components/preflight/PlanCanvas').then((m) => ({ default: m.PlanCanvas })),
+const PreflightEditor = lazy(() =>
+  import('../components/preflight/PreflightEditor').then((m) => ({ default: m.PreflightEditor })),
 )
 
 const plan = smallFlat.plan!
@@ -17,7 +17,12 @@ export default function PreflightDevPage() {
       <h1 className="mb-4 text-title font-semibold text-fg">preflight editor (dev)</h1>
       <PreflightProvider initialScene={smallFlat}>
         <Suspense fallback={<p>Loading the editor…</p>}>
-          <PlanCanvas planUrl={planUrl} widthPx={plan.widthPx} heightPx={plan.heightPx} />
+          <PreflightEditor
+            planUrl={planUrl}
+            widthPx={plan.widthPx}
+            heightPx={plan.heightPx}
+            declaredAreaM2={plan.calibration.areaM2}
+          />
         </Suspense>
       </PreflightProvider>
     </main>
