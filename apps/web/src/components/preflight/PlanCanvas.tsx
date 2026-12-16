@@ -1,9 +1,18 @@
-import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
 import { useElementSize } from '../../lib/use-element-size'
-import { OpeningShape, PinShape, RoomShape, StartShape, WallShape } from './PlanShapes'
+import { PlanLegend } from './PlanLegend'
+import {
+  HaloLayer,
+  OpeningShape,
+  PinShape,
+  RoomShape,
+  StartShape,
+  WallShape,
+  type ItemProps,
+} from './PlanShapes'
 
 const HELP =
   'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection.'
@@ -17,7 +26,8 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
   const { scene, selection } = state
   const helpId = useId()
   const [ref, size] = useElementSize<HTMLDivElement>(FALLBACK_SIZE)
-  const [focused, setFocused] = useState<string | null>(null)
+  const [focused, setFocused] = useState<{ key: string; visible: boolean } | null>(null)
+  const [tabStop, setTabStop] = useState<string | null>(null)
   const draw = useMemo(
     () => planDraw(scene, effectiveCalibration(scene, heightPx).calibration),
     [scene, heightPx],
@@ -27,15 +37,36 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
   // screen pixels per plan pixel: the image is fitted whole ("meet")
   const scale = Math.min(size.width / widthPx, size.height / heightPx)
 
-  const propsFor = (kind: 'wall' | 'opening' | 'room', id: string) => {
+  const onSelect = useCallback<ItemProps['onSelect']>(
+    (kind, id) => dispatch({ type: 'select', selection: { kind, id } }),
+    [dispatch],
+  )
+  const onFocusItem = useCallback<ItemProps['onFocusItem']>((kind, id, visible) => {
+    setFocused({ key: `${kind}:${id}`, visible })
+    setTabStop(`${kind}:${id}`)
+  }, [])
+  const onBlurItem = useCallback<ItemProps['onBlurItem']>(
+    (kind, id) => setFocused((now) => (now?.key === `${kind}:${id}` ? null : now)),
+    [],
+  )
+  // roving tabindex: the element that last had the focus, or else the first one
+  const stops = items.filter((i) => i.kind !== 'photo' && i.kind !== 'start')
+  const stopKey = stops.some((i) => itemKey(i) === tabStop)
+    ? tabStop
+    : stops[0] && itemKey(stops[0])
+  const tone = (t: string) =>
+    t === 'review' ? ', needs review' : t === 'confirmed' ? ', confirmed' : ', detected'
+  const propsFor = (kind: 'wall' | 'opening' | 'room', id: string, t: string): ItemProps => {
     const key = `${kind}:${id}`
     return {
-      label: labels.get(key) ?? '',
+      id,
+      kind,
+      label: `${labels.get(key) ?? ''}${tone(t)}`,
       selected: selection?.kind === kind && selection.id === id,
-      focused: focused === key,
-      onSelect: () => dispatch({ type: 'select', selection: { kind, id } }),
-      onFocus: () => setFocused(key),
-      onBlur: () => setFocused((now) => (now === key ? null : now)),
+      tabStop: stopKey === key,
+      onSelect,
+      onFocusItem,
+      onBlurItem,
     }
   }
 
@@ -87,17 +118,23 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
               preserveAspectRatio="xMidYMid meet"
             />
           )}
+          <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
           {draw.rooms.map((room) => (
-            <RoomShape key={room.id} room={room} scale={scale} {...propsFor('room', room.id)} />
+            <RoomShape
+              key={room.id}
+              room={room}
+              scale={scale}
+              {...propsFor('room', room.id, room.tone)}
+            />
           ))}
           {draw.walls.map((wall) => (
             <g key={wall.id}>
-              <WallShape wall={wall} {...propsFor('wall', wall.id)} />
+              <WallShape wall={wall} {...propsFor('wall', wall.id, wall.tone)} />
               {wall.openings.map((opening) => (
                 <OpeningShape
                   key={opening.id}
                   opening={opening}
-                  {...propsFor('opening', opening.id)}
+                  {...propsFor('opening', opening.id, opening.tone)}
                 />
               ))}
             </g>
@@ -105,9 +142,14 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
           {draw.pins.map((pin) => (
             <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
           ))}
-          <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
+          <HaloLayer
+            draw={draw}
+            selected={selection ? itemKey(selection) : null}
+            focused={focused?.visible ? focused.key : null}
+          />
         </svg>
       </div>
+      <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">
         {HELP}
       </p>

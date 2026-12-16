@@ -93,7 +93,7 @@ describe('PlanCanvas colors by provenance', () => {
     setup(scene)
     const wall = item('Wall 1, 8.00 m')
     expect(wall.getAttribute('data-tone')).toBe('review')
-    const outline = wall.querySelector('polygon')!
+    const outline = wall.querySelector('polygon:not([data-contrast])')!
     expect(outline.getAttribute('stroke-dasharray')).toBeTruthy()
     expect(outline.getAttribute('class')).toMatch(/stroke-warning/)
   })
@@ -201,7 +201,7 @@ describe('PlanCanvas keyboard', () => {
     act(() => item(/^Room Salón/).focus())
     const halo = document.querySelector('[data-halo="focus"]')!
     expect(halo).not.toBeNull()
-    expect(halo.parentElement!.lastElementChild).toBe(halo.closest('[data-halo-layer]'))
+    expect(document.querySelector('svg')!.lastElementChild).toBe(halo.closest('[data-halo-layer]'))
     act(() => item(/^Room Salón/).blur())
     expect(document.querySelector('[data-halo="focus"]')).toBeNull()
   })

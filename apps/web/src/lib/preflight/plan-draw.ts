@@ -48,6 +48,7 @@ export type WallDraw = {
 }
 export type RoomDraw = {
   id: string
+  tone: Tone
   name: string
   points: Point[]
   centroid: Point
@@ -59,6 +60,12 @@ export type PlanDraw = {
   rooms: RoomDraw[]
   pins: { number: number; px: Point }[]
   start: { px: Point; yawDeg: number }
+}
+
+/** A room is as doubtful as its least certain datum. */
+function worst(tones: Tone[]): Tone {
+  if (tones.includes('review')) return 'review'
+  return tones.every((t) => t === 'confirmed') ? 'confirmed' : 'detected'
 }
 
 const WINDOW_LINE_SHARE = 1 / 3 // of the thickness, each side of the axis
@@ -106,6 +113,7 @@ export function planDraw(scene: Scene, cal: Cal): PlanDraw {
     walls: level.walls.map((w) => drawWall(w, level.heightM, cal)),
     rooms: level.rooms.map((r) => ({
       id: r.id,
+      tone: worst([toneOf(r.prov), toneOf(r.labelProv)]),
       name: r.name,
       points: r.polygon.map((p) => mToPx(p, cal)),
       centroid: mToPx(labelPoint(r.polygon), cal),
