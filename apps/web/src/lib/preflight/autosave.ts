@@ -33,7 +33,8 @@ const SAVED: AutosaveState = { status: 'saved', issues: [], code: null }
 const retryable = (error: unknown) =>
   !(error instanceof ApiRequestError) || error.status >= 500 || RETRYABLE_4XX.has(error.status)
 
-function createAutosaver(
+/** Exported for the tests; the component side is `useAutosave`. */
+export function createAutosaver(
   projectId: string,
   initial: { revision: number; scene: Scene },
   onChange: (state: AutosaveState) => void,
@@ -109,6 +110,7 @@ function createAutosaver(
           if (control.signal.aborted) return
           if (error instanceof SceneConflictError) {
             if (error.code === 'revision_conflict' && (await serverHoldsSent())) continue
+            if (control.signal.aborted) return // unmounted while asking: not a real conflict
             conflicted = true
             return report({ status: 'conflict', issues: [], code: error.code })
           }
@@ -125,7 +127,9 @@ function createAutosaver(
     } finally {
       busy = false
       // an edit arrived while saving or waiting and nothing else will pick it up
-      if (!conflicted && !quiet && !control.signal.aborted && latest !== sent) schedule()
+      // (edits undone back to what is saved need nothing)
+      const unsent = latest !== sent && latest !== saved
+      if (!conflicted && !quiet && !control.signal.aborted && unsent) schedule()
     }
   }
 
@@ -133,6 +137,11 @@ function createAutosaver(
     start() {
       control = new AbortController()
       quiet = false
+      // remounted with changes the last stop could not save
+      if (latest !== saved && !conflicted) {
+        syncUnloadWarning()
+        schedule()
+      }
     },
     push(scene: Scene) {
       if (scene === latest || conflicted) return
