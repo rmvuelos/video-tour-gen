@@ -1,0 +1,304 @@
+import { describe, expect, test } from 'vitest'
+import { Scene as SceneSchema, type Scene } from '../scene/schema'
+import {
+  HISTORY_LIMIT,
+  createEditorReducer,
+  initEditor,
+  type EditorAction,
+  type EditorState,
+} from './editor'
+import { cleanFlat, emptyScene, smallFlat } from './test-scene'
+
+let counter = 0
+const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`
+const reducer = createEditorReducer(uuid)
+const run = (state: EditorState, ...actions: EditorAction[]) => actions.reduce(reducer, state)
+const walls = (s: EditorState) => s.scene.levels[0]!.walls
+const rooms = (s: EditorState) => s.scene.levels[0]!.rooms
+const USER = { source: 'user' }
+const flat = () => initEditor(smallFlat)
+const wallId = (i: number) => smallFlat.levels[0]!.walls[i]!.id
+
+describe('walls', () => {
+  test('addWall takes the thickness it is given, marks it user and selects it', () => {
+    const s = run(initEditor(emptyScene), {
+      type: 'addWall',
+      a: [0, 0],
+      b: [4, 0],
+      thicknessM: 0.1,
+    })
+    expect(walls(s)).toEqual([
+      expect.objectContaining({ a: [0, 0], b: [4, 0], thicknessM: 0.1, prov: USER, openings: [] }),
+    ])
+    expect(walls(s)[0]!.id).toMatch(/^wall_0{8}-0{4}-4000-8000-\d{12}$/)
+    expect(s.selection).toEqual({ kind: 'wall', id: walls(s)[0]!.id })
+    expect(SceneSchema.safeParse(s.scene).success).toBe(true)
+  })
+
+  test('moveWallEnd moves one end and confirms the wall', () => {
+    const s = run(flat(), { type: 'moveWallEnd', id: wallId(4), end: 'b', to: [5, 3.5] })
+    expect(walls(s)[4]).toMatchObject({ a: [5, 0], b: [5, 3.5], prov: USER })
+    const t = run(flat(), { type: 'moveWallEnd', id: wallId(4), end: 'a', to: [5, 0.5] })
+    expect(walls(t)[4]).toMatchObject({ a: [5, 0.5], b: [5, 4] })
+  })
+
+  test('updateWall patches thickness and height', () => {
+    const s = run(flat(), {
+      type: 'updateWall',
+      id: wallId(0),
+      patch: { thicknessM: 0.3, heightM: 2.6 },
+    })
+    expect(walls(s)[0]).toMatchObject({ thicknessM: 0.3, heightM: 2.6, prov: USER })
+  })
+
+  test('deleteWall takes its openings along and drops a selection inside it', () => {
+    const doorId = smallFlat.levels[0]!.walls[0]!.openings[0]!.id
+    const picked = run(flat(), { type: 'select', selection: { kind: 'opening', id: doorId } })
+    const s = run(picked, { type: 'deleteWall', id: wallId(0) })
+    expect(walls(s)).toHaveLength(5)
+    expect(s.selection).toBeNull()
+  })
+
+  test('unknown ids change nothing and leave no history', () => {
+    const s = run(
+      flat(),
+      { type: 'deleteWall', id: 'nope' },
+      { type: 'moveWallEnd', id: 'nope', end: 'a', to: [0, 0] },
+      { type: 'updateWall', id: 'nope', patch: {} },
+      { type: 'addOpening', wallId: 'nope', kind: 'door', offsetM: 1 },
+      { type: 'updateOpening', id: 'nope', patch: {} },
+      { type: 'deleteOpening', id: 'nope' },
+      { type: 'updateRoom', id: 'nope', patch: {} },
+      { type: 'deleteRoom', id: 'nope' },
+      { type: 'setMaterialColor', id: 'nope', colorHex: '#000000' },
+      { type: 'assignPhoto', fileId: 'nope', roomId: null },
+      { type: 'confirm', path: '/levels/0/walls/99/prov' },
+    )
+    expect(s.past).toHaveLength(0)
+    expect(s.scene).toBe(smallFlat)
+  })
+})
+
+describe('openings', () => {
+  const addTo = (kind: 'door' | 'window' | 'opening') =>
+    run(flat(), { type: 'addOpening', wallId: wallId(1), kind, offsetM: 2 })
+  const lastOf = (s: EditorState) => walls(s)[1]!.openings.at(-1)!
+
+  test.each([
+    ['door', { widthM: 0.8, heightM: 2.1, sillM: 0 }],
+    ['window', { widthM: 1.2, heightM: 1.2, sillM: 0.9 }],
+    ['opening', { widthM: 0.8, heightM: 2.1, sillM: 0 }],
+  ] as const)('a new %s gets the defaults of section 3.6', (kind, expected) => {
+    const s = addTo(kind)
+    expect(lastOf(s)).toMatchObject({ type: kind, offsetM: 2, prov: USER, ...expected })
+    expect(s.selection).toEqual({ kind: 'opening', id: lastOf(s).id })
+    expect(SceneSchema.safeParse(s.scene).success).toBe(true)
+  })
+
+  test('update and delete', () => {
+    const added = addTo('window')
+    const id = lastOf(added).id
+    const s = run(added, { type: 'updateOpening', id, patch: { widthM: 1.5, offsetM: 3 } })
+    expect(lastOf(s)).toMatchObject({ widthM: 1.5, offsetM: 3, prov: USER })
+    const gone = run(s, { type: 'deleteOpening', id })
+    expect(walls(gone)[1]!.openings).toEqual(smallFlat.levels[0]!.walls[1]!.openings)
+    expect(gone.selection).toBeNull()
+  })
+})
+
+describe('rooms and photos', () => {
+  const square: [number, number][] = [
+    [0, 0],
+    [2, 0],
+    [2, 2],
+    [0, 2],
+  ]
+
+  test('addRoom creates a user room and selects it', () => {
+    const s = run(initEditor(emptyScene), { type: 'addRoom', polygon: square })
+    expect(rooms(s)[0]).toMatchObject({
+      polygon: square,
+      type: 'other',
+      name: '',
+      prov: USER,
+      labelProv: USER,
+    })
+    expect(s.selection).toEqual({ kind: 'room', id: rooms(s)[0]!.id })
+    expect(SceneSchema.safeParse(s.scene).success).toBe(true)
+  })
+
+  test('updateRoom confirms what changed: label for name and type, outline for the polygon', () => {
+    const id = rooms(flat())[0]!.id
+    const named = run(flat(), { type: 'updateRoom', id, patch: { name: 'Salon', type: 'living' } })
+    expect(rooms(named)[0]).toMatchObject({
+      name: 'Salon',
+      labelProv: USER,
+      prov: smallFlat.levels[0]!.rooms[0]!.prov,
+    })
+    const moved = run(flat(), {
+      type: 'updateRoom',
+      id,
+      patch: { polygon: square, floorMaterialId: 'mat_wall' },
+    })
+    expect(rooms(moved)[0]).toMatchObject({
+      polygon: square,
+      prov: USER,
+      floorMaterialId: 'mat_wall',
+    })
+    expect(rooms(moved)[0]!.labelProv).toEqual(smallFlat.levels[0]!.rooms[0]!.labelProv)
+  })
+
+  test('deleteRoom sends its photos back to unassigned', () => {
+    const id = rooms(flat())[0]!.id
+    const s = run(flat(), { type: 'deleteRoom', id })
+    expect(rooms(s)).toHaveLength(2)
+    expect(s.scene.photos.map((p) => p.roomId)).toEqual([null, 'r_bed', 'r_bath'])
+  })
+
+  test('assignPhoto sets the room by hand', () => {
+    const fileId = smallFlat.photos[2]!.fileId
+    const s = run(flat(), { type: 'assignPhoto', fileId, roomId: 'r_living' })
+    expect(s.scene.photos[2]).toMatchObject({ roomId: 'r_living', assignmentProv: USER })
+    expect(run(s, { type: 'assignPhoto', fileId, roomId: null }).scene.photos[2]!.roomId).toBeNull()
+  })
+})
+
+describe('tour, material, confirm', () => {
+  test('setTourStart normalises the yaw and keeps the eye height', () => {
+    const s = run(flat(), { type: 'setTourStart', position: [1, 1], yawDeg: -90 })
+    expect(s.scene.tour.start).toEqual({
+      position: [1, 1],
+      yawDeg: 270,
+      eyeHeightM: 1.6,
+      prov: USER,
+    })
+  })
+
+  test('setMaterialColor', () => {
+    const s = run(flat(), { type: 'setMaterialColor', id: 'mat_wall', colorHex: '#112233' })
+    expect(s.scene.materials[0]).toMatchObject({ colorHex: '#112233', prov: USER })
+  })
+
+  test('confirm turns the prov at the path into user (D-30), dropping its confidence', () => {
+    const path = '/levels/0/walls/2/openings/1/prov'
+    const s = run(flat(), { type: 'confirm', path })
+    expect(s.scene.levels[0]!.walls[2]!.openings[1]!.prov).toEqual(USER)
+    expect(smallFlat.levels[0]!.walls[2]!.openings[1]!.prov).toHaveProperty('confidence', 0.48)
+    expect(SceneSchema.safeParse(s.scene).success).toBe(true)
+  })
+
+  test('confirm only touches provenance fields', () => {
+    const s = run(
+      flat(),
+      { type: 'confirm', path: '/levels/0/walls/0/a' },
+      { type: 'confirm', path: '/photos/2/assignmentProv' },
+    )
+    expect(s.scene.levels[0]!.walls[0]!.a).toEqual([0, 0])
+    expect(s.scene.photos[2]!.assignmentProv).toEqual(USER)
+    expect(s.past).toHaveLength(1)
+  })
+})
+
+describe('setCalibration', () => {
+  const doubled = {
+    ...smallFlat.plan!.calibration,
+    metersPerPx: smallFlat.plan!.calibration.metersPerPx * 2,
+    method: 'reference',
+    prov: USER,
+    reference: { aPx: [0, 0], bPx: [10, 0], lengthM: 1 },
+  } as const
+
+  test('a new scale rescales what is already traced', () => {
+    const s = run(flat(), { type: 'setCalibration', calibration: doubled as never })
+    expect(walls(s)[0]!.b[0]).toBeCloseTo(16)
+    expect(s.scene.plan!.calibration).toEqual(doubled)
+    expect(SceneSchema.safeParse(s.scene).success).toBe(true)
+  })
+
+  test('same scale only swaps the calibration; no plan or out of range changes nothing', () => {
+    const same = { ...smallFlat.plan!.calibration, prov: USER } as never
+    const s = run(flat(), { type: 'setCalibration', calibration: same })
+    expect(walls(s)[0]!.b).toEqual([8, 0])
+    expect(s.scene.plan!.calibration.prov).toEqual(USER)
+    const noPlan = run(initEditor({ ...smallFlat, plan: null }), {
+      type: 'setCalibration',
+      calibration: doubled as never,
+    })
+    expect(noPlan.past).toHaveLength(0)
+    const huge = { ...doubled, metersPerPx: 9 } as never
+    expect(run(flat(), { type: 'setCalibration', calibration: huge }).past).toHaveLength(0)
+  })
+})
+
+describe('history', () => {
+  const move = (x: number): EditorAction => ({
+    type: 'moveWallEnd',
+    id: wallId(4),
+    end: 'b',
+    to: [5, x],
+  })
+
+  test('undo and redo walk the history and restore the scene object', () => {
+    const edited = run(flat(), move(3))
+    const undone = run(edited, { type: 'undo' })
+    expect(undone.scene).toBe(smallFlat)
+    expect(undone.future).toHaveLength(1)
+    expect(run(undone, { type: 'redo' }).scene).toBe(edited.scene)
+  })
+
+  test('undo and redo at the ends do nothing', () => {
+    const s = flat()
+    expect(run(s, { type: 'undo' })).toBe(s)
+    expect(run(s, { type: 'redo' })).toBe(s)
+  })
+
+  test('a new edit clears the redo stack', () => {
+    const s = run(flat(), move(3), { type: 'undo' }, move(2))
+    expect(s.future).toHaveLength(0)
+  })
+
+  test('an action that leaves the scene as it was is not a step', () => {
+    const s = run(flat(), move(4), { type: 'select', selection: { kind: 'wall', id: wallId(0) } })
+    expect(s.past).toHaveLength(1)
+    expect(run(s, { type: 'setTourStart', position: [2.5, 2], yawDeg: 0 }).past).toHaveLength(1)
+    expect(s.selection).toEqual({ kind: 'wall', id: wallId(0) })
+  })
+
+  test('keeps the last 100 steps', () => {
+    let s = flat()
+    for (let i = 0; i < HISTORY_LIMIT + 5; i++) s = run(s, move(1 + i / 1000))
+    expect(s.past).toHaveLength(HISTORY_LIMIT)
+  })
+
+  test('undo drops a selection that no longer exists', () => {
+    const added = run(initEditor(cleanFlat), {
+      type: 'addWall',
+      a: [0, 0],
+      b: [1, 0],
+      thicknessM: 0.1,
+    })
+    expect(run(added, { type: 'undo' }).selection).toBeNull()
+  })
+
+  test('select accepts every kind and null', () => {
+    const photo = { kind: 'photo', id: smallFlat.photos[0]!.fileId } as const
+    expect(run(flat(), { type: 'select', selection: photo }).selection).toEqual(photo)
+    expect(
+      run(flat(), { type: 'select', selection: { kind: 'start', id: 'start' } }).selection,
+    ).toEqual({ kind: 'start', id: 'start' })
+    expect(
+      run(flat(), { type: 'select', selection: { kind: 'room', id: 'gone' } }).selection,
+    ).toBeNull()
+  })
+})
+
+test('the default reducer generates real uuids', async () => {
+  const { editorReducer } = await import('./editor')
+  const s = editorReducer(initEditor(emptyScene), {
+    type: 'addWall',
+    a: [0, 0],
+    b: [1, 0],
+    thicknessM: 0.2,
+  })
+  expect(SceneSchema.safeParse(s.scene as Scene).success).toBe(true)
+})
