@@ -67,7 +67,7 @@ const SURFACES = [
 ]
 const NOT_USED_ON: Record<string, string[]> = {
   'color-fg-accent': ['color-control-hover', 'color-avatar', 'color-step-idle'],
-  'color-warning': ['color-avatar'],
+  'color-warning': ['color-control-hover', 'color-avatar'],
 }
 const TEXT_PAIRS = TEXT_COLORS.flatMap((fg) =>
   SURFACES.filter((bg) => !NOT_USED_ON[fg]?.includes(bg)).map((bg): [string, string] => [fg, bg]),

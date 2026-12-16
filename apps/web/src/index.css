@@ -56,6 +56,8 @@
      taupe-deep on every surface, caramel-deep on the light surfaces. */
   --color-taupe-deep: #62554f;
   --color-caramel-deep: #875a41;
+  /* Derived, not Figma (no warning state in the file): the Figma mustard darkened to 5:1 as text. */
+  --color-amber-deep: #855300;
 
   /* 2. Semantic. */
   --color-canvas: var(--color-cream);
@@ -79,10 +81,12 @@
   --color-field-border: var(--color-taupe);
   --color-track: var(--color-sand-8);
   /* Graphic caramel reaches 3:1 on canvas and surface only: on surface-subtle, selected and tile
-     (2.7 to 2.9) icons use fg-accent. fg-accent is not used on control-hover, avatar or step-idle. */
+     (2.7 to 2.9) icons use fg-accent. fg-accent is not used on control-hover, avatar or step-idle; warning not on control-hover or avatar. */
   --color-accent: var(--color-caramel);
   --color-success: var(--color-sage);
   --color-danger: var(--color-brick);
+  /* Needs attention but is not an error: dashed low-confidence strokes, "Set it", review hints. */
+  --color-warning: var(--color-amber-deep);
   --color-action: var(--color-ink);
   --color-action-hover: color-mix(in srgb, var(--color-ink) 85%, var(--color-white));
   --color-focus: var(--color-ink);
@@ -234,6 +238,7 @@
     --color-accent: #d99b74;
     --color-success: #8fb79f;
     --color-danger: #ea8a73;
+    --color-warning: #e0b45c;
     --color-action: var(--color-cream);
     --color-action-hover: color-mix(in srgb, var(--color-cream) 85%, var(--color-canvas));
     --color-focus: var(--color-cream);
