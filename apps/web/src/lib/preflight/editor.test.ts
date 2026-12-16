@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { Scene as SceneSchema } from '../scene/schema'
+import { Scene as SceneSchema, type Calibration, type Scene } from '../scene/schema'
 import {
   HISTORY_LIMIT,
   actions,
@@ -231,7 +231,7 @@ describe('setCalibration', () => {
 
 describe('setCalibration refuses what the backend would', () => {
   const cal = cleanFlat.plan!.calibration
-  const reference = { aPx: [0, 0], bPx: [10, 0], lengthM: 1 } as const
+  const reference: NonNullable<Calibration['reference']> = { aPx: [0, 0], bPx: [10, 0], lengthM: 1 }
 
   test('a calibration with the wrong provenance for its method changes nothing', () => {
     const state = initEditor(cleanFlat)

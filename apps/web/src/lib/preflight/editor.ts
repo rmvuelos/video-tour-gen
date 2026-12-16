@@ -2,9 +2,8 @@
 // Everything the person touches becomes prov `user`. The reducer is pure and does not validate ranges: the
 // server answers 422 on save and the UI shows the issues. New ids travel in the action; build
 // those actions with `actions`.
-import { normalizeYaw, rescale } from '../scene/geometry'
+import { normalizeYaw } from '../scene/geometry'
 import {
-  Scene as SceneSchema,
   type Calibration,
   type Level,
   type Opening,
@@ -13,7 +12,9 @@ import {
   type Scene,
   type Wall,
 } from '../scene/schema'
-import { deepEqual } from './same'
+import { canRecalibrate } from './calibration'
+import { USER, confirmAt } from './confirm'
+import { deepEqual, merge } from './same'
 
 export const HISTORY_LIMIT = 100
 
@@ -56,7 +57,6 @@ export type EditorAction =
   | { type: 'undo' }
   | { type: 'redo' }
 
-const USER = { source: 'user' } as const
 const DEFAULT_SIZE = {
   door: { widthM: 0.8, heightM: 2.1, sillM: 0 },
   window: { widthM: 1.2, heightM: 1.2, sillM: 0.9 },
@@ -109,11 +109,6 @@ const withLevel = (scene: Scene, patch: Partial<Level>): Scene => ({
   ...scene,
   levels: [{ ...level(scene), ...patch }],
 })
-/** The same object when every patched field already holds that value: no-ops stay no-ops. */
-const merge = <T extends object>(obj: T, patch: Partial<T>): T =>
-  (Object.keys(patch) as (keyof T)[]).every((key) => deepEqual(obj[key], patch[key]))
-    ? obj
-    : { ...obj, ...patch }
 const mapWalls = (scene: Scene, fn: (wall: Wall) => Wall): Scene => {
   const walls = level(scene).walls.map(fn)
   return walls.some((w, i) => w !== level(scene).walls[i]) ? withLevel(scene, { walls }) : scene
@@ -121,27 +116,6 @@ const mapWalls = (scene: Scene, fn: (wall: Wall) => Wall): Scene => {
 const mapRooms = (scene: Scene, fn: (room: Room) => Room): Scene => {
   const rooms = level(scene).rooms.map(fn)
   return rooms.some((r, i) => r !== level(scene).rooms[i]) ? withLevel(scene, { rooms }) : scene
-}
-
-/** Sets the prov at a JSON pointer to `user`; any other path is left alone. */
-function confirmAt(node: unknown, keys: string[]): unknown {
-  const [head, ...rest] = keys
-  if (head === undefined) return deepEqual(node, USER) ? node : USER
-  if (node === null || typeof node !== 'object' || !(head in node)) return node
-  const child = (node as Record<string, unknown>)[head]
-  const next = confirmAt(child, rest)
-  if (next === child) return node
-  if (Array.isArray(node)) return node.map((item, i) => (String(i) === head ? next : item))
-  return { ...node, [head]: next }
-}
-
-function calibrate(scene: Scene, calibration: Calibration): Scene {
-  if (!scene.plan || deepEqual(scene.plan.calibration, calibration)) return scene
-  const k = calibration.metersPerPx / scene.plan.calibration.metersPerPx
-  const scaled = k === 1 ? scene : rescale(scene, k)
-  const next = { ...scaled, plan: { ...scene.plan, calibration } }
-  // shortcut: a rescale can push points past the schema limits, then it is refused whole.
-  return k === 1 || SceneSchema.safeParse(next).success ? next : scene
 }
 
 const exists = (scene: Scene, sel: Selection): boolean => {
@@ -165,6 +139,11 @@ function commit(state: EditorState, scene: Scene, selection: Selection): EditorS
 
 const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
   commit(state, scene, selection)
+
+function recalibrated(scene: Scene, calibration: Calibration): Scene {
+  const result = canRecalibrate(scene, calibration)
+  return result.ok ? result.scene : scene
+}
 
 function movedWallEnd(wall: Wall, end: 'a' | 'b', to: Point): Wall {
   return merge(wall, end === 'a' ? { a: to, prov: USER } : { b: to, prov: USER })
@@ -271,14 +250,9 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return edit(state, { ...withLevel(scene, { rooms }), photos })
     }
     case 'setCalibration':
-      return edit(state, calibrate(scene, action.calibration))
+      return edit(state, recalibrated(scene, action.calibration))
     case 'confirm':
-      return edit(
-        state,
-        /(prov|Prov)$/.test(action.path)
-          ? (confirmAt(scene, action.path.split('/').slice(1)) as Scene)
-          : scene,
-      )
+      return edit(state, confirmAt(scene, action.path))
     case 'assignPhoto': {
       const photos = scene.photos.map((p) =>
         p.fileId === action.fileId ? merge(p, { roomId: action.roomId, assignmentProv: USER }) : p,
