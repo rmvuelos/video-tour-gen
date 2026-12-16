@@ -14,6 +14,7 @@ import {
 } from '../scene'
 import type { Scene } from '../scene/schema'
 import type { EditorState } from './editor'
+import { deepEqual } from './same'
 
 const AUTOSAVE_DEBOUNCE_MS = 800
 const RETRY_DELAYS_MS = [1000, 2000, 4000]
@@ -31,20 +32,6 @@ const SAVED: AutosaveState = { status: 'saved', issues: [], code: null }
 
 const retryable = (error: unknown) =>
   !(error instanceof ApiRequestError) || error.status >= 500 || RETRYABLE_4XX.has(error.status)
-
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
-  if (Array.isArray(a) !== Array.isArray(b)) return false
-  const [ka, kb] = [Object.keys(a), Object.keys(b)]
-  return (
-    ka.length === kb.length &&
-    ka.every(
-      (k) =>
-        k in b && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
-    )
-  )
-}
 
 function createAutosaver(
   projectId: string,
@@ -96,7 +83,7 @@ function createAutosaver(
   async function serverHoldsSent(): Promise<boolean> {
     try {
       const draft = await getSceneDraft(projectId, control.signal)
-      if (draft === null || !sameJson(draft.scene, sent)) return false
+      if (draft === null || !deepEqual(draft.scene, sent)) return false
       ;[revision, saved] = [draft.revision, sent]
       syncUnloadWarning()
       return true
