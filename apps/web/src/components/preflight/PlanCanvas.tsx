@@ -1,11 +1,23 @@
-import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
+import { mToPx } from '../../lib/scene/geometry'
+import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
 import {
   HaloLayer,
+  focusVisible,
   OpeningShape,
   PinShape,
   RoomShape,
@@ -13,29 +25,49 @@ import {
   WallShape,
   type ItemProps,
 } from './PlanShapes'
+import { usePlanView } from './use-plan-view'
+import { ZoomControls } from './ZoomControls'
 
 const HELP =
-  'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection.'
+  'Arrow keys move between elements; Enter selects; Esc clears. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
+const EDGE_PX = 8 // an element closer than this to the edge of the canvas counts as hidden
+const CONTROLS_BAND_PX = 80 // the strip along the bottom that the controls and chips cover
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
 
-type Props = { planUrl: string | null; widthPx: number; heightPx: number }
+type Props = {
+  planUrl: string | null
+  widthPx: number
+  heightPx: number
+  /** Brings a point (metres) to the middle of the view; a new `nonce` asks again. */
+  reveal?: { point: Point; nonce: number } | null
+}
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
-export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
+export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const helpId = useId()
   const [ref, size] = useElementSize<HTMLDivElement>(FALLBACK_SIZE)
   const [focused, setFocused] = useState<{ key: string; visible: boolean } | null>(null)
   const [tabStop, setTabStop] = useState<string | null>(null)
-  const draw = useMemo(
-    () => planDraw(scene, effectiveCalibration(scene, heightPx).calibration),
+  const calibration = useMemo(
+    () => effectiveCalibration(scene, heightPx).calibration,
     [scene, heightPx],
   )
+  const draw = useMemo(() => planDraw(scene, calibration), [scene, calibration])
   const items = useMemo(() => planItems(scene), [scene])
   const labels = new Map(items.map((i) => [itemKey(i), i.label]))
-  // screen pixels per plan pixel: the image is fitted whole ("meet")
-  const scale = Math.min(size.width / widthPx, size.height / heightPx)
+  const content = useMemo(() => ({ w: widthPx, h: heightPx }), [widthPx, heightPx])
+  const nav = usePlanView(ref, content, size)
+  const { view } = nav
+  const handled = useRef<number | null>(null)
+  const { center } = nav
+  useEffect(() => {
+    if (!reveal || handled.current === reveal.nonce) return
+    handled.current = reveal.nonce
+    center(mToPx(reveal.point, calibration))
+  }, [reveal, center, calibration])
+  const scale = size.width / view.w // screen pixels per plan pixel
 
   const onSelect = useCallback<ItemProps['onSelect']>(
     (kind, id) => dispatch({ type: 'select', selection: { kind, id } }),
@@ -70,16 +102,62 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
     }
   }
 
+  /** A focused element must not sit under the controls or past the edge (WCAG 2.4.11). */
+  function onFocus(e: FocusEvent<HTMLDivElement>) {
+    const target = e.target as Element
+    if (!target.hasAttribute('data-plan-item') || !focusVisible(target)) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const r = target.getBoundingClientRect()
+    const hidden =
+      r.left < box.left + EDGE_PX ||
+      r.right > box.right - EDGE_PX ||
+      r.top < box.top + EDGE_PX ||
+      r.bottom > box.bottom - CONTROLS_BAND_PX
+    if (!hidden || !box.width || !box.height) return
+    const [fx, fy] = [
+      ((r.left + r.right) / 2 - box.left) / box.width,
+      ((r.top + r.bottom) / 2 - box.top) / box.height,
+    ]
+    nav.center([view.x + fx * view.w, view.y + fy * view.h])
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
+    const target = e.target as Element
+    const onCanvas = target === e.currentTarget
+    if (!onCanvas && !target.hasAttribute('data-plan-item')) return
+    if (e.key === ' ') {
+      e.preventDefault() // no page scroll
+      nav.setSpace(true)
+      return
+    }
+    const zoom = {
+      '+': nav.zoomIn,
+      '=': nav.zoomIn,
+      '-': nav.zoomOut,
+      _: nav.zoomOut,
+      '0': nav.fitAll,
+    }[e.key]
+    if (zoom) {
+      e.preventDefault()
+      return zoom()
+    }
     if (e.key === 'Escape') {
       if (selection === null) return
       e.preventDefault()
       dispatch({ type: 'select', selection: null })
       return
     }
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (step === undefined) return
+    const arrow = {
+      ArrowRight: [1, 0],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowUp: [0, -1],
+    }[e.key]
+    if (!arrow) return
     e.preventDefault()
+    if (e.altKey) return nav.pan(arrow[0]!, arrow[1]!)
+    const step = arrow[0]! + arrow[1]!
     const stops = [...e.currentTarget.querySelectorAll<SVGElement>('[data-plan-item]')]
     const at = stops.findIndex((s) => s === document.activeElement)
     const next = at === -1 ? 0 : (at + step + stops.length) % stops.length
@@ -88,65 +166,79 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
 
   return (
     <div>
-      <div
-        ref={ref}
-        role="application"
-        aria-label="Floor plan"
-        aria-describedby={helpId}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        className="h-canvas w-full overflow-hidden rounded-card-lg bg-surface"
-      >
-        <svg
-          viewBox={`0 0 ${widthPx} ${heightPx}`}
-          className="size-full"
-          onClick={(e) => {
-            if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
-              dispatch({ type: 'select', selection: null })
-            }
-          }}
+      <div className="relative">
+        <div
+          ref={ref}
+          role="application"
+          aria-label="Floor plan"
+          aria-describedby={helpId}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onFocus={onFocus}
+          onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
+          onBlur={nav.reset}
+          {...nav.gestureProps}
+          className={`relative h-canvas w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
         >
-          {planUrl && (
-            <image
-              href={planUrl}
-              x={0}
-              y={0}
-              width={widthPx}
-              height={heightPx}
-              opacity={0.6}
-              preserveAspectRatio="xMidYMid meet"
+          <svg
+            viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+            className="size-full"
+            onClick={(e) => {
+              if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
+                dispatch({ type: 'select', selection: null })
+              }
+            }}
+          >
+            {planUrl && (
+              <image
+                href={planUrl}
+                x={0}
+                y={0}
+                width={widthPx}
+                height={heightPx}
+                opacity={0.6}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            )}
+            <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
+            {draw.rooms.map((room) => (
+              <RoomShape
+                key={room.id}
+                room={room}
+                scale={scale}
+                {...propsFor('room', room.id, room.tone)}
+              />
+            ))}
+            {draw.walls.map((wall) => (
+              <g key={wall.id}>
+                <WallShape wall={wall} {...propsFor('wall', wall.id, wall.tone)} />
+                {wall.openings.map((opening) => (
+                  <OpeningShape
+                    key={opening.id}
+                    opening={opening}
+                    {...propsFor('opening', opening.id, opening.tone)}
+                  />
+                ))}
+              </g>
+            ))}
+            {draw.pins.map((pin) => (
+              <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
+            ))}
+            <HaloLayer
+              draw={draw}
+              selected={selection ? itemKey(selection) : null}
+              focused={focused?.visible ? focused.key : null}
             />
-          )}
-          <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
-          {draw.rooms.map((room) => (
-            <RoomShape
-              key={room.id}
-              room={room}
-              scale={scale}
-              {...propsFor('room', room.id, room.tone)}
-            />
-          ))}
-          {draw.walls.map((wall) => (
-            <g key={wall.id}>
-              <WallShape wall={wall} {...propsFor('wall', wall.id, wall.tone)} />
-              {wall.openings.map((opening) => (
-                <OpeningShape
-                  key={opening.id}
-                  opening={opening}
-                  {...propsFor('opening', opening.id, opening.tone)}
-                />
-              ))}
-            </g>
-          ))}
-          {draw.pins.map((pin) => (
-            <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
-          ))}
-          <HaloLayer
-            draw={draw}
-            selected={selection ? itemKey(selection) : null}
-            focused={focused?.visible ? focused.key : null}
+          </svg>
+        </div>
+        <div className="absolute bottom-3 left-3">
+          <ZoomControls
+            onZoomIn={nav.zoomIn}
+            onZoomOut={nav.zoomOut}
+            onFit={nav.fitAll}
+            onPan={nav.pan}
           />
-        </svg>
+        </div>
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">

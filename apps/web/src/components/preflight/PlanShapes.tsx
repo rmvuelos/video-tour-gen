@@ -71,7 +71,7 @@ function Item({
 }
 
 /** `:focus-visible` where the browser has it; elsewhere every focus counts. */
-function focusVisible(el: Element): boolean {
+export function focusVisible(el: Element): boolean {
   try {
     return el.matches(':focus-visible')
   } catch {

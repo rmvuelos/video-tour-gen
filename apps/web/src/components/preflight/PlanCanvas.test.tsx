@@ -31,7 +31,7 @@ describe('PlanCanvas structure', () => {
     expect(help).toBeVisible()
     expect(help).toHaveTextContent(/arrow keys/i)
     expect(help).toHaveTextContent(/enter/i)
-    expect(help).toHaveTextContent(/escape/i)
+    expect(help).toHaveTextContent(/esc/i)
   })
 
   test('shows the plan image behind the drawing at 60 percent', () => {
@@ -54,7 +54,7 @@ describe('PlanCanvas structure', () => {
 
   test('has one button per room, wall and opening', () => {
     setup()
-    expect(screen.getAllByRole('button')).toHaveLength(14)
+    expect(document.querySelectorAll('[data-plan-item]')).toHaveLength(14)
     expect(item('Wall 1, 8.00 m')).toBeInTheDocument()
     expect(item('Door on wall 1, 0.90 m wide')).toBeInTheDocument()
   })
@@ -148,7 +148,7 @@ describe('PlanCanvas keyboard', () => {
     await user.keyboard('{Enter}')
     expect(pressed(/^Room Salón/)).toBe('true')
     await user.tab()
-    expect(screen.getByRole('application').contains(document.activeElement)).toBe(false)
+    expect(document.activeElement!.hasAttribute('data-plan-item')).toBe(false)
   })
 
   test('Space selects the focused element too', async () => {
