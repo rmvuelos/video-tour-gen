@@ -202,12 +202,12 @@ describe('describeSelection', () => {
       'Eye height': '1.60 m',
     })
   })
-  test('default data says so', () => {
-    expect(
-      Object.fromEntries(describeSelection(cleanFlat, { kind: 'start', id: 'start' })!.rows).Source,
-    ).toBe('Confirmed by you')
-    expect(
-      Object.fromEntries(describeSelection(smallFlat, { kind: 'start', id: 'start' })!.rows).Source,
-    ).toBe('Default value')
+  test('says where the data came from', () => {
+    const source = (scene: Scene) =>
+      Object.fromEntries(describeSelection(scene, { kind: 'wall', id: 'w_s' })!.rows).Source
+    expect(source(cleanFlat)).toBe('Confirmed by you')
+    const scene = structuredClone(smallFlat)
+    scene.levels[0]!.walls[0]!.prov = { source: 'default' }
+    expect(source(scene)).toBe('Default value')
   })
 })
