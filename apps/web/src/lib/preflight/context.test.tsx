@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, test, vi } from 'vitest'
-import { PreflightProvider, usePreflight } from './context'
+import { PreflightProvider, usePreflight, usePreflightDispatch } from './context'
 import { actions } from './editor'
 import { emptyScene } from './test-scene'
 
@@ -9,7 +9,44 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <PreflightProvider initialScene={emptyScene}>{children}</PreflightProvider>
 )
 
+describe('usePreflightDispatch', () => {
+  test('is stable and its consumers do not render when the state changes', () => {
+    let renders = 0
+    const { result } = renderHook(
+      () => {
+        renders++
+        return usePreflightDispatch()
+      },
+      { wrapper },
+    )
+    const first = result.current
+    const both = renderHook(() => usePreflight(), { wrapper })
+    act(() => both.result.current.dispatch(actions.addWall([0, 0], [1, 0], 0.2)))
+    expect(both.result.current.state.scene.levels[0]!.walls).toHaveLength(1)
+    expect(result.current).toBe(first)
+    expect(renders).toBe(1)
+  })
+
+  test('throws outside the provider', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(() => renderHook(() => usePreflightDispatch())).toThrow(/PreflightProvider/)
+    vi.restoreAllMocks()
+  })
+})
+
 describe('usePreflight', () => {
+  test('hands out the same value until the state changes', () => {
+    const { result, rerender } = renderHook(() => usePreflight(), { wrapper })
+    const first = result.current
+    rerender()
+    expect(result.current).toBe(first)
+    act(() => result.current.dispatch({ type: 'select', selection: null }))
+    expect(result.current).toBe(first)
+    act(() => result.current.dispatch(actions.addWall([0, 0], [1, 0], 0.2)))
+    expect(result.current).not.toBe(first)
+    expect(result.current.dispatch).toBe(first.dispatch)
+  })
+
   test('starts from the scene it is given, with no history', () => {
     const { result } = renderHook(() => usePreflight(), { wrapper })
     expect(result.current.state.scene).toBe(emptyScene)
