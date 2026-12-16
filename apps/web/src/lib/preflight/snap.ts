@@ -2,7 +2,7 @@
 // previous point > 5 cm grid. The caller skips it while Alt is held.
 import type { Point, Scene } from '../scene/schema'
 
-export type SnapKind = 'endpoint' | 'axis' | 'angle' | 'grid'
+type SnapKind = 'endpoint' | 'axis' | 'angle' | 'grid'
 export type Snap = { point: Point; kind: SnapKind; wallId?: string }
 export type SnapOptions = { radiusM: number; from?: Point; gridM?: number }
 
