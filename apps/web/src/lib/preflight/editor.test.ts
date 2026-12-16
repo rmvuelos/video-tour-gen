@@ -1,18 +1,16 @@
-import { describe, expect, test } from 'vitest'
-import { Scene as SceneSchema, type Scene } from '../scene/schema'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { Scene as SceneSchema } from '../scene/schema'
 import {
   HISTORY_LIMIT,
-  createEditorReducer,
+  actions,
+  editorReducer,
   initEditor,
   type EditorAction,
   type EditorState,
 } from './editor'
 import { cleanFlat, emptyScene, smallFlat } from './test-scene'
 
-let counter = 0
-const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, '0')}`
-const reducer = createEditorReducer(uuid)
-const run = (state: EditorState, ...actions: EditorAction[]) => actions.reduce(reducer, state)
+const run = (state: EditorState, ...list: EditorAction[]) => list.reduce(editorReducer, state)
 const walls = (s: EditorState) => s.scene.levels[0]!.walls
 const rooms = (s: EditorState) => s.scene.levels[0]!.rooms
 const USER = { source: 'user' }
@@ -23,6 +21,7 @@ describe('walls', () => {
   test('addWall takes the thickness it is given, marks it user and selects it', () => {
     const s = run(initEditor(emptyScene), {
       type: 'addWall',
+      id: 'wall_new',
       a: [0, 0],
       b: [4, 0],
       thicknessM: 0.1,
@@ -30,7 +29,7 @@ describe('walls', () => {
     expect(walls(s)).toEqual([
       expect.objectContaining({ a: [0, 0], b: [4, 0], thicknessM: 0.1, prov: USER, openings: [] }),
     ])
-    expect(walls(s)[0]!.id).toMatch(/^wall_0{8}-0{4}-4000-8000-\d{12}$/)
+    expect(walls(s)[0]!.id).toBe('wall_new')
     expect(s.selection).toEqual({ kind: 'wall', id: walls(s)[0]!.id })
     expect(SceneSchema.safeParse(s.scene).success).toBe(true)
   })
@@ -65,7 +64,7 @@ describe('walls', () => {
       { type: 'deleteWall', id: 'nope' },
       { type: 'moveWallEnd', id: 'nope', end: 'a', to: [0, 0] },
       { type: 'updateWall', id: 'nope', patch: {} },
-      { type: 'addOpening', wallId: 'nope', kind: 'door', offsetM: 1 },
+      { type: 'addOpening', id: 'opening_x', wallId: 'nope', kind: 'door', offsetM: 1 },
       { type: 'updateOpening', id: 'nope', patch: {} },
       { type: 'deleteOpening', id: 'nope' },
       { type: 'updateRoom', id: 'nope', patch: {} },
@@ -81,7 +80,7 @@ describe('walls', () => {
 
 describe('openings', () => {
   const addTo = (kind: 'door' | 'window' | 'opening') =>
-    run(flat(), { type: 'addOpening', wallId: wallId(1), kind, offsetM: 2 })
+    run(flat(), { type: 'addOpening', id: 'opening_new', wallId: wallId(1), kind, offsetM: 2 })
   const lastOf = (s: EditorState) => walls(s)[1]!.openings.at(-1)!
 
   test.each([
@@ -115,7 +114,7 @@ describe('rooms and photos', () => {
   ]
 
   test('addRoom creates a user room and selects it', () => {
-    const s = run(initEditor(emptyScene), { type: 'addRoom', polygon: square })
+    const s = run(initEditor(emptyScene), { type: 'addRoom', id: 'room_new', polygon: square })
     expect(rooms(s)[0]).toMatchObject({
       polygon: square,
       type: 'other',
@@ -277,6 +276,7 @@ describe('history', () => {
   test('undo drops a selection that no longer exists', () => {
     const added = run(initEditor(cleanFlat), {
       type: 'addWall',
+      id: 'wall_new',
       a: [0, 0],
       b: [1, 0],
       thicknessM: 0.1,
@@ -296,13 +296,48 @@ describe('history', () => {
   })
 })
 
-test('the default reducer generates real uuids', async () => {
-  const { editorReducer } = await import('./editor')
-  const s = editorReducer(initEditor(emptyScene), {
-    type: 'addWall',
-    a: [0, 0],
-    b: [1, 0],
-    thicknessM: 0.2,
+describe('actions', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('build creating actions with ids the schema accepts, outside the reducer', () => {
+    const wall = actions.addWall([0, 0], [1, 0], 0.2)
+    const opening = actions.addOpening('wall_a', 'door', 1)
+    const room = actions.addRoom([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ])
+    expect(wall).toMatchObject({ type: 'addWall', a: [0, 0], b: [1, 0], thicknessM: 0.2 })
+    expect(opening).toMatchObject({
+      type: 'addOpening',
+      wallId: 'wall_a',
+      kind: 'door',
+      offsetM: 1,
+    })
+    expect(room).toMatchObject({ type: 'addRoom', name: '', roomType: 'other' })
+    const scene = [wall, opening, room].reduce(editorReducer, initEditor(emptyScene)).scene
+    expect(scene.levels[0]!.walls[0]!.id).toMatch(/^wall_[0-9a-f-]{36}$/)
+    expect(actions.addWall([0, 0], [1, 0], 0.2)).not.toEqual(wall)
   })
-  expect(SceneSchema.safeParse(s.scene as Scene).success).toBe(true)
+
+  test('take the id as a last argument for tests', () => {
+    expect(actions.addWall([0, 0], [1, 0], 0.2, 'wall_fixed')).toMatchObject({ id: 'wall_fixed' })
+    expect(
+      actions.addRoom(
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+        ],
+        { name: 'Hall', roomType: 'hallway' },
+        'room_fixed',
+      ),
+    ).toMatchObject({ id: 'room_fixed', name: 'Hall', roomType: 'hallway' })
+  })
+
+  test('still make valid ids where crypto.randomUUID does not exist', () => {
+    vi.stubGlobal('crypto', {})
+    const { id } = actions.addWall([0, 0], [1, 0], 0.2)
+    expect(id).toMatch(/^wall_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
 })
