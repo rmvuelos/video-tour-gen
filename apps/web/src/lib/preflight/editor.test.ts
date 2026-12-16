@@ -229,6 +229,91 @@ describe('setCalibration', () => {
   })
 })
 
+describe('deleting and adding rooms keeps the draft consistent', () => {
+  const living = smallFlat.levels[0]!.rooms[0]!.id
+  const bath = smallFlat.levels[0]!.rooms[2]!.id
+  const DEFAULT = { source: 'default' }
+
+  test('photos of a deleted room go back to unassigned with a default provenance', () => {
+    const s = run(flat(), { type: 'deleteRoom', id: living })
+    expect(s.scene.photos[0]).toMatchObject({ roomId: null, assignmentProv: DEFAULT })
+    expect(s.scene.photos[1]).toEqual(smallFlat.photos[1])
+  })
+
+  test('a tour start left outside every room moves to the centre of the largest one', () => {
+    const s = run(flat(), { type: 'deleteRoom', id: living })
+    expect(s.scene.tour.start).toEqual({
+      ...smallFlat.tour.start,
+      position: [6.5, 2.8],
+      prov: DEFAULT,
+    })
+  })
+
+  test('a tour start still inside a room stays where it is', () => {
+    expect(run(flat(), { type: 'deleteRoom', id: bath }).scene.tour).toBe(smallFlat.tour)
+  })
+
+  test('with no room left the start stays: the backend cannot be satisfied then', () => {
+    const only = {
+      ...smallFlat,
+      levels: [{ ...smallFlat.levels[0]!, rooms: [smallFlat.levels[0]!.rooms[0]!] }],
+    }
+    const s = run(initEditor(only), { type: 'deleteRoom', id: living })
+    expect(s.scene.tour).toBe(only.tour)
+  })
+
+  test('adding the first room, or reshaping one, pulls the start into a room', () => {
+    const added = run(
+      initEditor(emptyScene),
+      actions.addRoom(
+        [
+          [10, 10],
+          [12, 10],
+          [12, 12],
+          [10, 12],
+        ],
+        {},
+        'room_a',
+      ),
+    )
+    expect(added.scene.tour.start).toMatchObject({ position: [11, 11], prov: DEFAULT })
+    const around = run(added, { type: 'setTourStart', position: [10.5, 10.5], yawDeg: 0 })
+    const grown = run(
+      around,
+      actions.addRoom(
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        {},
+        'room_b',
+      ),
+    )
+    expect(grown.scene.tour.start.position).toEqual([10.5, 10.5])
+    const moved = run(around, {
+      type: 'updateRoom',
+      id: 'room_a',
+      patch: {
+        polygon: [
+          [0, 0],
+          [2, 0],
+          [2, 2],
+          [0, 2],
+        ],
+      },
+    })
+    expect(moved.scene.tour.start).toMatchObject({ position: [1, 1], prov: DEFAULT })
+  })
+
+  test('assigning a photo to a room that does not exist changes nothing', () => {
+    const state = flat()
+    const fileId = smallFlat.photos[2]!.fileId
+    expect(editorReducer(state, { type: 'assignPhoto', fileId, roomId: 'r_ghost' })).toBe(state)
+  })
+})
+
 describe('setCalibration refuses what the backend would', () => {
   const cal = cleanFlat.plan!.calibration
   const reference: NonNullable<Calibration['reference']> = { aPx: [0, 0], bPx: [10, 0], lengthM: 1 }
