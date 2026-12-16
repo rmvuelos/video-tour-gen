@@ -7,7 +7,7 @@ export type ApprovalIssue = {
   code: 'scale_not_calibrated' | 'photo_unassigned' | 'no_rooms' | 'low_confidence'
 }
 
-const REVIEW_BELOW = 0.6
+export const REVIEW_BELOW = 0.6
 const LEVEL = '/levels/0'
 
 function provEntries(scene: Scene): [string, Prov][] {

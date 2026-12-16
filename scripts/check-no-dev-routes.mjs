@@ -10,6 +10,9 @@ const MARKERS = [
   'SceneDevPage',
   'small-flat in 3D',
   'Loading 3D view',
+  'PreflightDevPage',
+  'preflight editor (dev)',
+  'Loading the editor',
   'OrbitControls',
   '@react-three',
 ]

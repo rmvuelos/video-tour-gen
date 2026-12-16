@@ -53,7 +53,7 @@ function contrast(fg: string, bg: string): number {
 
 // Every semantic text color against every semantic surface it can sit on (WCAG AA, 4.5:1).
 // Exceptions are documented in index.css: fg-accent is not used on these surfaces.
-const TEXT_COLORS = ['color-fg', 'color-fg-muted', 'color-fg-accent']
+const TEXT_COLORS = ['color-fg', 'color-fg-muted', 'color-fg-accent', 'color-warning']
 const SURFACES = [
   'color-canvas',
   'color-surface',
@@ -67,6 +67,7 @@ const SURFACES = [
 ]
 const NOT_USED_ON: Record<string, string[]> = {
   'color-fg-accent': ['color-control-hover', 'color-avatar', 'color-step-idle'],
+  'color-warning': ['color-control-hover', 'color-avatar'],
 }
 const TEXT_PAIRS = TEXT_COLORS.flatMap((fg) =>
   SURFACES.filter((bg) => !NOT_USED_ON[fg]?.includes(bg)).map((bg): [string, string] => [fg, bg]),
@@ -85,6 +86,7 @@ const GRAPHICS = [
   'color-accent',
   'color-success',
   'color-danger',
+  'color-warning',
   'color-icon-muted',
   'color-focus',
   'color-field-border',
