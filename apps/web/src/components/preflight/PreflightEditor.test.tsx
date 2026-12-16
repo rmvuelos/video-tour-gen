@@ -269,3 +269,12 @@ describe('small screens reflow (320 px)', () => {
     expect(chips).toHaveClass('max-sm:static')
   })
 })
+
+describe('the controls do not crowd the chips', () => {
+  test('the zoom and move buttons sit under the plan, not in the chip row over it', () => {
+    setup(1280)
+    const controls = screen.getByRole('group', { name: 'Zoom' })
+    expect(controls.closest('.absolute')).toBeNull()
+    expect(controls.closest('.max-sm\\:static')).toBeNull()
+  })
+})

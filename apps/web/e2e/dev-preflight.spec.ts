@@ -110,3 +110,11 @@ test('/dev/preflight: at 320 px nothing scrolls sideways and the chips sit below
     .boundingBox())!
   expect(chip.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1)
 })
+
+test('/dev/preflight: at 1280 the two chips share one row over the plan', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/dev/preflight')
+  const review = (await page.getByText('4 items to review').boundingBox())!
+  const photos = (await page.getByText('3 / 3 photos assigned').boundingBox())!
+  expect(Math.abs(review.y - photos.y)).toBeLessThan(4)
+})
