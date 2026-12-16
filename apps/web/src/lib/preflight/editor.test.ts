@@ -258,9 +258,13 @@ describe('history', () => {
   })
 
   test('an action that leaves the scene as it was is not a step', () => {
-    const s = run(flat(), move(4), { type: 'select', selection: { kind: 'wall', id: wallId(0) } })
-    expect(s.past).toHaveLength(1)
-    expect(run(s, { type: 'setTourStart', position: [2.5, 2], yawDeg: 0 }).past).toHaveLength(1)
+    const s = run(
+      initEditor(cleanFlat),
+      move(4),
+      { type: 'deleteRoom', id: 'nope' },
+      { type: 'select', selection: { kind: 'wall', id: wallId(0) } },
+    )
+    expect(s.past).toHaveLength(0)
     expect(s.selection).toEqual({ kind: 'wall', id: wallId(0) })
   })
 
