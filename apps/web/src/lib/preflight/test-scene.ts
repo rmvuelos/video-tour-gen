@@ -10,3 +10,12 @@ export const emptyScene: Scene = {
   levels: [{ ...smallFlat.levels[0]!, walls: [], rooms: [] }],
   photos: [],
 }
+
+/** The small flat with every model-read datum confirmed (prov `user`): nothing to review. */
+export const cleanFlat = Scene.parse(
+  JSON.parse(JSON.stringify(smallFlat), (_key, value: unknown) =>
+    value !== null && typeof value === 'object' && 'source' in value && 'confidence' in value
+      ? { source: 'user' }
+      : value,
+  ),
+)
