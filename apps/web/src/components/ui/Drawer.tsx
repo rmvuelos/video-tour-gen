@@ -5,6 +5,10 @@ import { Icon } from './Icon'
 type Props = {
   id: string
   label: string
+  /** Edge it comes from; the left one is the main menu. */
+  side?: keyof typeof SIDES
+  /** Accessible name of the close button. */
+  closeLabel?: string
   onClose: () => void
   /** Gets the focus back on close (the menu button). */
   returnFocus: RefObject<HTMLElement | null>
@@ -13,16 +17,31 @@ type Props = {
   children: ReactNode
 }
 
+const SIDES = {
+  left: 'inset-y-0 left-0 w-sidebar max-w-full border-r',
+  right: 'inset-y-0 right-0 w-summary max-w-full border-l',
+  bottom: 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-card-lg border-t',
+}
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
 
 /**
- * Modal panel from the left edge. The caller makes the rest of the page `inert`; the panel takes
+ * Modal panel from an edge (the left one by default). The caller makes the rest of the page `inert`; the panel takes
  * the focus on open, keeps Tab inside, blocks the page scroll, closes with Escape (unless
  * something inside already used it), the scrim or its button, and returns the focus on unmount.
  * The close button sits in a fixed header, so it never scrolls away with the menu.
  */
-export function Drawer({ id, label, onClose, returnFocus, fallbackFocus, children }: Props) {
+export function Drawer({
+  id,
+  label,
+  side = 'left',
+  closeLabel = 'Close menu',
+  onClose,
+  returnFocus,
+  fallbackFocus,
+  children,
+}: Props) {
   const panel = useRef<HTMLDivElement>(null)
   const close = useRef<HTMLButtonElement>(null)
 
@@ -58,14 +77,15 @@ export function Drawer({ id, label, onClose, returnFocus, fallbackFocus, childre
         role="dialog"
         aria-modal="true"
         aria-label={label}
+        data-side={side}
         onKeyDown={onKeyDown}
-        className="fixed inset-y-0 left-0 z-30 flex w-sidebar max-w-full flex-col border-r border-field-border bg-surface shadow-card"
+        className={`fixed z-30 flex flex-col border-field-border bg-surface shadow-card ${SIDES[side]}`}
       >
         <div className="flex shrink-0 justify-end p-2">
           <button
             ref={close}
             type="button"
-            aria-label="Close menu"
+            aria-label={closeLabel}
             onClick={onClose}
             className="inline-flex size-touch cursor-pointer items-center justify-center rounded-control text-fg hover:bg-control"
           >
