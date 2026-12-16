@@ -51,3 +51,62 @@ test('/dev/preflight: below 1280 the inspector opens from Details', async ({ pag
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
 })
+
+test('/dev/preflight: Alt + arrow moves the view without dragging', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const svg = canvas.locator('svg').first()
+  const x = async () => Number((await svg.getAttribute('viewBox'))!.split(' ')[0])
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await canvas.focus()
+  const before = await x()
+  await page.keyboard.press('Alt+ArrowRight')
+  expect(await x()).toBeGreaterThan(before)
+  await page.getByRole('button', { name: 'Pan left' }).click()
+  expect(await x()).toBeCloseTo(before, 3)
+})
+
+test('/dev/preflight: Tab enters and leaves the canvas in two presses', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  await canvas.focus()
+  await page.keyboard.press('Tab') // the one element in the tab order
+  await expect(canvas.locator('[data-plan-item]:focus')).toHaveCount(1)
+  await page.keyboard.press('Tab') // out of the canvas, to the controls
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(canvas).toBeFocused()
+})
+
+test('/dev/preflight: widening the window with Details open leaves a usable editor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/dev/preflight')
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(page.getByRole('dialog', { name: 'Details' })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Inspector' })).toBeVisible()
+  await page.getByRole('button', { name: 'Zoom in' }).click() // not inert
+})
+
+test('/dev/preflight: at 320 px nothing scrolls sideways and the chips sit below the plan', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  await expect(canvas).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const plan = (await canvas.boundingBox())!
+  const chip = (await page
+    .getByText(/to review|Nothing to review/)
+    .first()
+    .boundingBox())!
+  expect(chip.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1)
+})
