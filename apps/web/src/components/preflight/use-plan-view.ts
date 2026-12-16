@@ -9,6 +9,7 @@ import {
 } from 'react'
 import type { Size } from '../../lib/use-element-size'
 import {
+  centerOn,
   fit,
   pinch,
   panBy,
@@ -127,5 +128,6 @@ export function usePlanView(
     zoomIn: () => update((v) => zoomAt(v, ZOOM_STEP, 0.5, 0.5, frame)),
     zoomOut: () => update((v) => zoomAt(v, 1 / ZOOM_STEP, 0.5, 0.5, frame)),
     fitAll: () => update(() => fit(frame)),
+    center: (px: Fraction) => update((v) => centerOn(v, px, frame)),
   }
 }

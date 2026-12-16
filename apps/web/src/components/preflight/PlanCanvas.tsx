@@ -1,7 +1,9 @@
-import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
+import { mToPx } from '../../lib/scene/geometry'
+import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
 import {
@@ -20,25 +22,39 @@ const HELP =
   'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection. Zoom with the wheel, a pinch, or the plus, minus and 0 keys; hold Space and drag, or use two fingers, to move the plan.'
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
 
-type Props = { planUrl: string | null; widthPx: number; heightPx: number }
+type Props = {
+  planUrl: string | null
+  widthPx: number
+  heightPx: number
+  /** Brings a point (metres) to the middle of the view; a new `nonce` asks again. */
+  reveal?: { point: Point; nonce: number } | null
+}
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
-export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
+export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const helpId = useId()
   const [ref, size] = useElementSize<HTMLDivElement>(FALLBACK_SIZE)
   const [focused, setFocused] = useState<{ key: string; visible: boolean } | null>(null)
   const [tabStop, setTabStop] = useState<string | null>(null)
-  const draw = useMemo(
-    () => planDraw(scene, effectiveCalibration(scene, heightPx).calibration),
+  const calibration = useMemo(
+    () => effectiveCalibration(scene, heightPx).calibration,
     [scene, heightPx],
   )
+  const draw = useMemo(() => planDraw(scene, calibration), [scene, calibration])
   const items = useMemo(() => planItems(scene), [scene])
   const labels = new Map(items.map((i) => [itemKey(i), i.label]))
   const content = useMemo(() => ({ w: widthPx, h: heightPx }), [widthPx, heightPx])
   const nav = usePlanView(ref, content, size)
   const { view } = nav
+  const handled = useRef<number | null>(null)
+  const { center } = nav
+  useEffect(() => {
+    if (!reveal || handled.current === reveal.nonce) return
+    handled.current = reveal.nonce
+    center(mToPx(reveal.point, calibration))
+  }, [reveal, center, calibration])
   const scale = size.width / view.w // screen pixels per plan pixel
 
   const onSelect = useCallback<ItemProps['onSelect']>(
