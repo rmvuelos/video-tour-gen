@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
@@ -37,6 +37,40 @@ function setup(width: number, scene: Scene = smallFlat) {
     </PreflightProvider>,
   )
   return { user }
+}
+// A viewport that can change width while the editor is open.
+function resizable(initial: number) {
+  document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
+  document.documentElement.style.setProperty('--breakpoint-sheet', '48rem')
+  let px = initial
+  const changes = new Set<() => void>()
+  const lists = new Map<string, MediaQueryList>()
+  window.matchMedia = vi.fn((media: string) => {
+    const rem = Number(/>= ([\d.]+)rem/.exec(media)![1])
+    const list = lists.get(media) ?? {
+      get matches() {
+        return px >= rem * 16
+      },
+      media,
+      addEventListener: (_: string, cb: () => void) => changes.add(cb),
+      removeEventListener: (_: string, cb: () => void) => changes.delete(cb),
+    }
+    lists.set(media, list as unknown as MediaQueryList)
+    return list
+  }) as unknown as typeof window.matchMedia
+  const user = userEvent.setup()
+  render(
+    <PreflightProvider initialScene={smallFlat}>
+      <PreflightEditor planUrl="/plan.png" widthPx={2400} heightPx={1200} declaredAreaM2={32} />
+    </PreflightProvider>,
+  )
+  return {
+    user,
+    resize: (next: number) => {
+      px = next
+      act(() => changes.forEach((cb) => cb()))
+    },
+  }
 }
 const view = () => {
   const [x, y, w, h] = document
@@ -142,5 +176,96 @@ describe.each([
     await user.click(screen.getByRole('button', { name: 'Show Window on wall 3' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(view().cx).toBeCloseTo(200 + 6.5 / 0.004, 6)
+  })
+})
+
+describe('widening the window with the Details drawer open', () => {
+  test('closes the drawer and leaves the editor usable, not inert', async () => {
+    const { user, resize } = resizable(1000)
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    expect(screen.getByRole('dialog', { name: 'Details' })).toBeInTheDocument()
+    resize(1400)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Inspector' })).toBeInTheDocument()
+    expect(document.querySelector('[inert]')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
+  })
+
+  test('narrowing again does not bring the drawer back by itself', async () => {
+    const { user, resize } = resizable(1000)
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    resize(1400)
+    resize(1000)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.querySelector('[inert]')).toBeNull()
+  })
+})
+
+describe('announcements and focus', () => {
+  test('a status region is there in plan mode and in 3D mode', async () => {
+    const { user } = setup(1920)
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '3D preview' }))
+    expect(screen.getByRole('status')).toBeInTheDocument()
+  })
+
+  test('Show says where it went and puts the focus on that element of the plan', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('To review', { selector: 'summary *' }))
+    await user.click(screen.getByRole('button', { name: 'Show Window on wall 3' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Centered on Window on wall 3')
+    expect(screen.getByRole('button', { name: /^Window on wall 3, 1.20 m wide/ })).toHaveFocus()
+  })
+
+  test('on a narrow screen the focus goes to the element, not back to Details', async () => {
+    const { user } = setup(500)
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    await user.click(screen.getByText('To review', { selector: 'summary *' }))
+    await user.click(screen.getByRole('button', { name: 'Show Window on wall 3' }))
+    expect(screen.getByRole('button', { name: /^Window on wall 3, 1.20 m wide/ })).toHaveFocus()
+  })
+
+  test('clearing the selection is announced', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByRole('button', { name: /^Room Baño/ }))
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('status')).toHaveTextContent('Selection cleared')
+  })
+
+  test('coming back from 3D does not centre on the old request again', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('To review', { selector: 'summary *' }))
+    await user.click(screen.getByRole('button', { name: 'Show Window on wall 3' }))
+    await user.click(screen.getByRole('button', { name: '3D preview' }))
+    await user.click(screen.getByRole('button', { name: 'Plan' }))
+    expect(view().cx).toBeCloseTo(1200, 6) // the whole plan, not the window
+  })
+})
+
+describe('Details button', () => {
+  test('points at the drawer it opens', async () => {
+    const { user } = setup(1000)
+    const button = screen.getByRole('button', { name: 'Details' })
+    expect(button).toHaveAttribute('aria-controls', 'preflight-details')
+    await user.click(button)
+    expect(screen.getByRole('dialog', { name: 'Details' })).toHaveAttribute(
+      'id',
+      'preflight-details',
+    )
+  })
+})
+
+describe('small screens reflow (320 px)', () => {
+  test('the tool bar row wraps, and leaves the canvas below the sm breakpoint', () => {
+    setup(320)
+    const row = screen.getByRole('toolbar', { name: 'Tools' }).parentElement!
+    expect(row).toHaveClass('flex-wrap', 'max-sm:static')
+  })
+
+  test('the chips leave the canvas too', () => {
+    setup(320)
+    const chips = screen.getByText('4 items to review').closest('p')!.parentElement!
+    expect(chips).toHaveClass('max-sm:static')
   })
 })

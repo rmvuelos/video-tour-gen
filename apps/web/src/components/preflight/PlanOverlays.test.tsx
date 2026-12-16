@@ -40,6 +40,8 @@ describe('ToolBar', () => {
     expect(buttons).toHaveLength(1)
     expect(bar).toContainElement(buttons[0]!)
     expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
+    // there is nothing to do with it yet: it shows a state, it does not offer an action
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-disabled', 'true')
   })
 })
 
