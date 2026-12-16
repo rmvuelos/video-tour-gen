@@ -182,7 +182,7 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
           onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
           onBlur={nav.reset}
           {...nav.gestureProps}
-          className={`relative h-canvas w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
+          className={`relative h-canvas max-sm:h-canvas-sm w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
         >
           <svg
             viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}

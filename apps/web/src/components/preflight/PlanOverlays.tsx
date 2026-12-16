@@ -5,7 +5,7 @@ import { Eyebrow } from '../ui/Eyebrow'
 import { Icon } from '../ui/Icon'
 
 const CHIP =
-  'flex min-h-[59px] items-center gap-3 rounded-panel bg-surface px-[18px] text-nav font-semibold text-fg shadow-card'
+  'flex min-h-[59px] items-center gap-3 rounded-panel bg-surface px-[18px] text-nav font-semibold text-fg shadow-card max-sm:min-h-10 max-sm:px-3 max-sm:text-label'
 
 export function ReviewChip({ count }: { count: number }) {
   const text =

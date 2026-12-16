@@ -199,6 +199,8 @@
   --spacing-summary: 449px;
   /* Height of the floor plan canvas (frame 6:388, 1071 x 515). */
   --spacing-canvas: 515px;
+  /* Derived: taller on phones, where the chips and zoom controls stack over the bottom edge. */
+  --spacing-canvas-sm: 35rem;
   /* Height of the inspector panel (frame 6:405); it scrolls inside. */
   --spacing-inspector: 550px;
   --spacing-hero: 38px;
