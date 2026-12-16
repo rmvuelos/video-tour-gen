@@ -84,7 +84,7 @@ describe('wide screens (1280 and up)', () => {
     const { user } = setup(1920)
     await user.click(screen.getByText('To review', { selector: 'summary *' }))
     await user.click(screen.getByRole('button', { name: 'Show Window on wall 3' }))
-    expect(screen.getByRole('button', { name: /^Window on wall 3/ })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Window on wall 3, 1.20 m wide/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )

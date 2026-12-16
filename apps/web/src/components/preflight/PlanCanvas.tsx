@@ -15,6 +15,7 @@ import { mToPx } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
+import { ChipRow } from './PlanOverlays'
 import {
   HaloLayer,
   focusVisible,
@@ -40,10 +41,12 @@ type Props = {
   heightPx: number
   /** Brings a point (metres) to the middle of the view; a new `nonce` asks again. */
   reveal?: { point: Point; nonce: number } | null
+  /** Status chips for the bottom corners; the zoom controls sit between them. */
+  chips?: { left: ReactNode; right: ReactNode }
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
-export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props) {
+export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const helpId = useId()
@@ -231,14 +234,14 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
             />
           </svg>
         </div>
-        <div className="absolute bottom-3 left-3">
+        <ChipRow left={chips?.left} right={chips?.right}>
           <ZoomControls
             onZoomIn={nav.zoomIn}
             onZoomOut={nav.zoomOut}
             onFit={nav.fitAll}
             onPan={nav.pan}
           />
-        </div>
+        </ChipRow>
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">
