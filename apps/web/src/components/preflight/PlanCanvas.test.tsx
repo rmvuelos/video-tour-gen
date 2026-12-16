@@ -74,6 +74,13 @@ describe('PlanCanvas structure', () => {
   })
 })
 
+test('the tour start arrow sits under the room labels, which stay legible', () => {
+  setup()
+  const arrow = screen.getByRole('img', { name: 'Tour start' })
+  const label = screen.getByText('Salón-cocina')
+  expect(arrow.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
 describe('PlanCanvas colors by provenance', () => {
   const tone = (name: string) => item(name).getAttribute('data-tone')
 

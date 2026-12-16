@@ -139,6 +139,10 @@
   /* Responsive (D-28, derived: Figma only has 1920). Below --breakpoint-nav the sidebar is a menu
      and the gutters shrink (small below 40rem, medium up to the breakpoint, then --spacing-gutter). */
   --breakpoint-nav: 64rem;
+  /* Pre-flight editor: canvas and inspector side by side from here (frame 02 at 1920); from
+     --breakpoint-sheet the inspector is a side drawer, below it a bottom sheet. */
+  --breakpoint-editor: 80rem;
+  --breakpoint-sheet: 48rem;
   --spacing-gutter-sm: 1rem;
   --spacing-gutter-md: 2.5rem;
   /* Touch target of the menu and close buttons. */
@@ -195,6 +199,8 @@
   --spacing-summary: 449px;
   /* Height of the floor plan canvas (frame 6:388, 1071 x 515). */
   --spacing-canvas: 515px;
+  /* Derived: taller on phones, where the chips and zoom controls stack over the bottom edge. */
+  --spacing-canvas-sm: 35rem;
   /* Height of the inspector panel (frame 6:405); it scrolls inside. */
   --spacing-inspector: 550px;
   --spacing-hero: 38px;

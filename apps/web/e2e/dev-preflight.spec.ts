@@ -1,16 +1,120 @@
 import { expect, test } from '@playwright/test'
 
-test('/dev/preflight: a room is selected with the keyboard', async ({ page }) => {
+const room = (page: import('@playwright/test').Page) =>
+  page.getByRole('button', { name: /^Room Dormitorio/ })
+
+test('/dev/preflight: a room is selected with the keyboard and the inspector shows it', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/dev/preflight')
   const canvas = page.getByRole('application', { name: 'Floor plan' })
   await expect(canvas).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Scene' })).toBeVisible()
   await canvas.focus()
   await page.keyboard.press('ArrowRight')
-  const room = page.getByRole('button', { name: /^Room Salón-cocina/ })
-  await expect(room).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(room(page)).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(room).toHaveAttribute('aria-pressed', 'true')
+  await expect(room(page)).toHaveAttribute('aria-pressed', 'true')
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await expect(inspector.getByRole('heading', { name: 'Room' })).toBeVisible()
+  await expect(inspector.getByText('Dormitorio', { exact: true })).toBeVisible()
+  await expect(inspector.getByText('7.2 m²')).toBeVisible()
+  // Esc on the canvas clears it and the inspector goes back to the scene
+  await room(page).focus()
   await page.keyboard.press('Escape')
-  await expect(room).toHaveAttribute('aria-pressed', 'false')
+  await expect(room(page)).toHaveAttribute('aria-pressed', 'false')
+  await expect(inspector.getByRole('heading', { name: 'Scene' })).toBeVisible()
+})
+
+test('/dev/preflight: the zoom buttons change the view and Fit brings it back', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const svg = page.getByRole('application', { name: 'Floor plan' }).locator('svg').first()
+  const box = () => svg.getAttribute('viewBox')
+  const initial = await box()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  expect(await box()).not.toBe(initial)
+  await page.getByRole('button', { name: 'Fit plan to view' }).click()
+  expect(await box()).toBe(initial)
+})
+
+test('/dev/preflight: below 1280 the inspector opens from Details', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/dev/preflight')
+  await expect(page.getByRole('region', { name: 'Inspector' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(page.getByRole('dialog', { name: 'Details' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('/dev/preflight: Alt + arrow moves the view without dragging', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const svg = canvas.locator('svg').first()
+  const x = async () => Number((await svg.getAttribute('viewBox'))!.split(' ')[0])
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await canvas.focus()
+  const before = await x()
+  await page.keyboard.press('Alt+ArrowRight')
+  expect(await x()).toBeGreaterThan(before)
+  await page.getByRole('button', { name: 'Pan left' }).click()
+  expect(await x()).toBeCloseTo(before, 3)
+})
+
+test('/dev/preflight: Tab enters and leaves the canvas in two presses', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  await canvas.focus()
+  await page.keyboard.press('Tab') // the one element in the tab order
+  await expect(canvas.locator('[data-plan-item]:focus')).toHaveCount(1)
+  await page.keyboard.press('Tab') // out of the canvas, to the controls
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(canvas).toBeFocused()
+})
+
+test('/dev/preflight: widening the window with Details open leaves a usable editor', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 800 })
+  await page.goto('/dev/preflight')
+  await page.getByRole('button', { name: 'Details' }).click()
+  await expect(page.getByRole('dialog', { name: 'Details' })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Inspector' })).toBeVisible()
+  await page.getByRole('button', { name: 'Zoom in' }).click() // not inert
+})
+
+test('/dev/preflight: at 320 px nothing scrolls sideways and the chips sit below the plan', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  await expect(canvas).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  const plan = (await canvas.boundingBox())!
+  const chip = (await page
+    .getByText(/to review|Nothing to review/)
+    .first()
+    .boundingBox())!
+  expect(chip.y).toBeGreaterThanOrEqual(plan.y + plan.height - 1)
+})
+
+test('/dev/preflight: at 1280 the two chips share one row over the plan', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/dev/preflight')
+  const review = (await page.getByText('4 items to review').boundingBox())!
+  const photos = (await page.getByText('3 / 3 photos assigned').boundingBox())!
+  expect(Math.abs(review.y - photos.y)).toBeLessThan(4)
 })

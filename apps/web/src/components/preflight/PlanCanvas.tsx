@@ -7,6 +7,7 @@ import {
   useState,
   type FocusEvent,
   type KeyboardEvent,
+  type ReactNode,
 } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
@@ -15,6 +16,7 @@ import { mToPx } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
+import { ChipRow } from './PlanOverlays'
 import {
   HaloLayer,
   focusVisible,
@@ -40,10 +42,12 @@ type Props = {
   heightPx: number
   /** Brings a point (metres) to the middle of the view; a new `nonce` asks again. */
   reveal?: { point: Point; nonce: number } | null
+  /** Status chips for the bottom corners; the zoom controls sit between them. */
+  chips?: { left: ReactNode; right: ReactNode }
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
-export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props) {
+export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const helpId = useId()
@@ -178,7 +182,7 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
           onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
           onBlur={nav.reset}
           {...nav.gestureProps}
-          className={`relative h-canvas w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
+          className={`relative h-canvas max-sm:h-canvas-sm w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
         >
           <svg
             viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
@@ -231,14 +235,15 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
             />
           </svg>
         </div>
-        <div className="absolute bottom-3 left-3">
-          <ZoomControls
-            onZoomIn={nav.zoomIn}
-            onZoomOut={nav.zoomOut}
-            onFit={nav.fitAll}
-            onPan={nav.pan}
-          />
-        </div>
+        <ChipRow left={chips?.left} right={chips?.right} />
+      </div>
+      <div className="mt-3">
+        <ZoomControls
+          onZoomIn={nav.zoomIn}
+          onZoomOut={nav.zoomOut}
+          onFit={nav.fitAll}
+          onPan={nav.pan}
+        />
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">

@@ -43,10 +43,12 @@ export function usePlanView(
     () => ({ content, aspect: size.width / size.height }),
     [content, size.width, size.height],
   )
-  const [stored, setStored] = useState(() => fit(frame))
-  const view = reaspect(stored, frame.aspect)
+  // null until the person moves the view: it then stays fitted as the canvas changes shape
+  const [stored, setStored] = useState<View | null>(null)
+  const view = stored ? reaspect(stored, frame.aspect) : fit(frame)
   const update = useCallback(
-    (change: (v: View) => View) => setStored((prev) => change(reaspect(prev, frame.aspect))),
+    (change: (v: View) => View) =>
+      setStored((prev) => change(prev ? reaspect(prev, frame.aspect) : fit(frame))),
     [frame],
   )
   const fraction = useCallback(
@@ -156,7 +158,7 @@ export function usePlanView(
     zoomIn: () => update((v) => zoomAt(v, ZOOM_STEP, 0.5, 0.5, frame)),
     zoomOut: () => update((v) => zoomAt(v, 1 / ZOOM_STEP, 0.5, 0.5, frame)),
     pan: (dx: number, dy: number) => update((v) => panBy(v, -dx * KEY_PAN, -dy * KEY_PAN, frame)),
-    fitAll: () => update(() => fit(frame)),
+    fitAll: () => setStored(null),
     center: (px: Fraction) => update((v) => centerOn(v, px, frame)),
   }
 }

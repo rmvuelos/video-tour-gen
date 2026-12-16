@@ -1,5 +1,5 @@
 import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import { PlanCanvas } from './PlanCanvas'
@@ -391,5 +391,50 @@ describe('focus is never hidden (WCAG 2.4.11)', () => {
     const before = view()
     focusAt(500, 200)
     expect(view()).toEqual(before)
+  })
+})
+
+describe('resizing', () => {
+  function withObserver() {
+    let notify: (entries: unknown[]) => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: (entries: unknown[]) => void) {
+          notify = callback
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    cleanup()
+    render(
+      <PreflightProvider initialScene={smallFlat}>
+        <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} />
+      </PreflightProvider>,
+    )
+    return (width: number, height: number) =>
+      act(() => notify([{ contentRect: { width, height } }]))
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('a view nobody moved keeps the whole plan in sight as the canvas changes shape', () => {
+    const resize = withObserver()
+    resize(2000, 400) // a much wider canvas
+    const { x, y, w, h } = view()
+    expect(w / h).toBeCloseTo(5, 6)
+    expect(y).toBeLessThan(0)
+    expect(y + h).toBeGreaterThan(1200)
+    expect(x + w / 2).toBeCloseTo(1200, 6)
+  })
+
+  test('a view the person zoomed keeps its centre and width', () => {
+    const resize = withObserver()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    const zoomed = view()
+    resize(600, 600)
+    const after = view()
+    expect(after.w).toBeCloseTo(zoomed.w, 6)
+    expect(after.x + after.w / 2).toBeCloseTo(zoomed.x + zoomed.w / 2, 6)
   })
 })

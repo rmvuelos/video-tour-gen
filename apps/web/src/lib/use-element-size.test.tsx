@@ -14,6 +14,16 @@ function Probe() {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('useElementSize', () => {
+  test('measures the box before the first paint, without waiting for the observer', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 300,
+      height: 200,
+    } as DOMRect)
+    render(<Probe />)
+    expect(screen.getByTestId('box')).toHaveTextContent('300x200')
+    vi.restoreAllMocks()
+  })
+
   test('keeps the fallback where there is no ResizeObserver', () => {
     render(<Probe />)
     expect(screen.getByTestId('box')).toHaveTextContent('10x20')

@@ -72,7 +72,7 @@ describe('Inspector without a selection', () => {
     expect(within(list).getByText('Window on wall 3')).toBeVisible()
     await user.click(within(list).getByRole('button', { name: 'Show Window on wall 3' }))
     expect(selection()).toContain('"opening"')
-    expect(onCenter).toHaveBeenCalledWith([6.5, 4])
+    expect(onCenter).toHaveBeenCalledWith([6.5, 4], 'Window on wall 3')
   })
 
   test('does not offer to confirm yet', async () => {
