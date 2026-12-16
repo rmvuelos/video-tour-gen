@@ -1,6 +1,6 @@
 import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi, type Mock } from 'vitest'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import { mToPx } from '../../lib/scene/geometry'
@@ -45,11 +45,11 @@ function Probe() {
 const walls = () => JSON.parse(screen.getByTestId('walls').textContent!) as typeof level.walls
 const past = () => Number(screen.getByTestId('past').textContent)
 
-let onAnnounce: ReturnType<typeof vi.fn>
+let onAnnounce: Mock<(text: string) => void>
 let app: HTMLElement
 let user: ReturnType<typeof userEvent.setup>
 beforeEach(() => {
-  onAnnounce = vi.fn()
+  onAnnounce = vi.fn<(text: string) => void>()
   user = userEvent.setup()
   render(
     <PreflightProvider initialScene={smallFlat}>
@@ -200,7 +200,7 @@ describe('dragging', () => {
   test('the end snaps to the end of another wall', async () => {
     await select('select east')
     drag([8, 4], [0.02, 4.01]) // the north-west corner of the flat
-    expect(eastNow().b).toEqual(level.walls.find((w) => w.b[0] === 0 && w.b[1] === 4)?.b ?? [0, 4])
+    expect(eastNow().b).toEqual([0, 4])
   })
 
   test('Alt turns the snapping off', async () => {

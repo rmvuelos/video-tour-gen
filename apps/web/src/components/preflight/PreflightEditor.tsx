@@ -118,6 +118,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 heightPx={heightPx}
                 reveal={reveal}
                 chips={chips}
+                onAnnounce={setAnnouncement}
               />
             ) : (
               <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
