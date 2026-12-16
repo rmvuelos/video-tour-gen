@@ -6,10 +6,10 @@ import { SceneConflictError, SceneInvalidError, saveSceneDraft, type SceneIssue 
 import type { Scene } from '../scene/schema'
 import type { EditorState } from './editor'
 
-export const AUTOSAVE_DEBOUNCE_MS = 800
+const AUTOSAVE_DEBOUNCE_MS = 800
 const RETRY_DELAYS_MS = [1000, 2000, 4000]
 
-export type AutosaveStatus = 'saved' | 'saving' | 'error' | 'conflict' | 'invalid'
+type AutosaveStatus = 'saved' | 'saving' | 'error' | 'conflict' | 'invalid'
 export type AutosaveState = {
   status: AutosaveStatus
   issues: SceneIssue[]
