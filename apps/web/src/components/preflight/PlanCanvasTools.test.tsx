@@ -3,7 +3,7 @@ import { describe, expect, test, vi, type Mock } from 'vitest'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { emptyScene, smallFlat } from '../../lib/preflight/test-scene'
 import type { Tool } from '../../lib/preflight/tools'
-import type { Scene } from '../../lib/scene/schema'
+import type { Point, Scene } from '../../lib/scene/schema'
 import { PlanCanvas } from './PlanCanvas'
 import { clickAt, client, placeCanvas, pointer } from './plan-test-utils'
 
@@ -63,7 +63,7 @@ describe('Wall tool', () => {
   test('a click starts a wall and says what to do next', () => {
     setup('wall')
     clickAt([1, 1])
-    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/started.*next corner/i))
+    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/started.*click each corner/i))
     expect(walls()).toHaveLength(0)
   })
 
@@ -84,8 +84,10 @@ describe('Wall tool', () => {
     clickAt([2, 1])
     clickAt([2, 3])
     expect(walls().at(-1)).toMatchObject({ a: [2, 1], b: [2, 3], thicknessM: 0.1 })
-    clickAt([9, 3])
-    expect(walls().at(-1)!.thicknessM).toBe(0.2)
+    key('Escape')
+    clickAt([8, 4])
+    clickAt([9, 4])
+    expect(walls().at(-1)).toMatchObject({ a: [8, 4], b: [9, 4], thicknessM: 0.2 })
   })
 
   test('shows the next segment with its length while the pointer moves, and nothing before', () => {
@@ -97,7 +99,8 @@ describe('Wall tool', () => {
     pointer('pointermove', client([4.02, 1.01]))
     expect(preview()).toHaveTextContent('3.00 m')
     fireEvent.pointerLeave(document.querySelector('svg')!)
-    expect(preview()).toBeNull()
+    expect(preview()).not.toHaveTextContent('m') // the length goes with the pointer
+    expect(preview()!.querySelectorAll('line')).toHaveLength(0)
   })
 
   test('a double click ends the chain without adding a corner', () => {
@@ -212,7 +215,7 @@ describe('Room tool', () => {
       [10, 10],
       [14, 10],
       [14, 14],
-    ] as const)
+    ] as Point[])
       clickAt(p, { shiftKey: true })
     clickAt([14, 14], { detail: 2 })
     expect(rooms()).toHaveLength(1)
@@ -220,7 +223,7 @@ describe('Room tool', () => {
       [20, 10],
       [24, 10],
       [24, 14],
-    ] as const)
+    ] as Point[])
       clickAt(p, { shiftKey: true })
     clickAt([20.02, 10.01])
     expect(rooms()).toHaveLength(2)
@@ -243,7 +246,7 @@ describe('Room tool', () => {
       [2, 2],
       [2, 0],
       [0, 2],
-    ] as const)
+    ] as Point[])
       clickAt(p, { shiftKey: true })
     key('Enter')
     expect(rooms()).toHaveLength(0)
@@ -253,7 +256,7 @@ describe('Room tool', () => {
       [10, 10],
       [10.5, 10],
       [10.5, 10.5],
-    ] as const)
+    ] as Point[])
       clickAt(p, { shiftKey: true })
     key('Enter')
     expect(rooms()).toHaveLength(0)

@@ -36,3 +36,10 @@ export function wallThickness(scene: Scene, a: Point, b: Point): number {
     my < Math.max(...ys) - MARGIN_M
   return inside ? INTERIOR_M : PERIMETER_M
 }
+
+/** What each tool needs the person to know, read after the general instructions. */
+export const TOOL_HELP: Record<Tool, string> = {
+  select: '',
+  wall: 'Wall tool: click to start a wall and click each corner. Double-click or Esc to finish. Alt turns snapping off.',
+  room: 'Room tool: click inside a closed loop of walls to make the room. Shift and click draws the outline by hand; Enter or double-click closes it, Esc discards it.',
+}

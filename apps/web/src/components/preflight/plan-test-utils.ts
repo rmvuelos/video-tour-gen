@@ -1,10 +1,10 @@
 // Shared by the canvas tests: where a point of the plan is on the screen, and pointer events.
 import { createEvent, fireEvent } from '@testing-library/react'
+import { smallFlat } from '../../lib/preflight/test-scene'
 import { mToPx } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
-import { smallFlat } from '../../lib/preflight/test-scene'
 
-export const RECT = { left: 100, top: 50, width: 1000, height: 500 }
+const RECT = { left: 100, top: 50, width: 1000, height: 500 }
 const CAL = smallFlat.plan!.calibration
 
 /** Gives the canvas the box the tests do their sums in. */
@@ -27,21 +27,19 @@ export function client(m: Point) {
   }
 }
 
-export function pointer(type: string, init: Record<string, unknown>) {
+// jsdom has no PointerEvent, and the fields of its MouseEvent are read-only: set them by hand
+function fire(type: string, init: Record<string, unknown>) {
   const svg = document.querySelector('svg')!
-  fireEvent(
-    svg,
-    Object.assign(createEvent(type, svg, { bubbles: true }), {
-      pointerId: 1,
-      button: 0,
-      isPrimary: true,
-      ...init,
-    }),
-  )
+  const event = createEvent(type, svg, { bubbles: true })
+  for (const [key, value] of Object.entries(init)) {
+    Object.defineProperty(event, key, { value, configurable: true })
+  }
+  fireEvent(svg, event)
 }
 
+export const pointer = (type: string, init: Record<string, unknown>) =>
+  fire(type, { pointerId: 1, button: 0, isPrimary: true, ...init })
+
 /** A click on a point of the plan, as the browser sends it (`detail` counts the clicks). */
-export function clickAt(m: Point, init: Record<string, unknown> = {}) {
-  const svg = document.querySelector('svg')!
-  fireEvent(svg, createEvent('click', svg, { bubbles: true, detail: 1, ...client(m), ...init }))
-}
+export const clickAt = (m: Point, init: Record<string, unknown> = {}) =>
+  fire('click', { detail: 1, ...client(m), ...init })
