@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 export type Size = { width: number; height: number }
 
@@ -6,6 +6,10 @@ export type Size = { width: number; height: number }
 export function useElementSize<T extends Element>(fallback: Size): [RefObject<T | null>, Size] {
   const ref = useRef<T>(null)
   const [size, setSize] = useState(fallback)
+  useLayoutEffect(() => {
+    const { width, height } = ref.current?.getBoundingClientRect() ?? { width: 0, height: 0 }
+    if (width > 0 && height > 0) setSize({ width, height })
+  }, [])
   useEffect(() => {
     const node = ref.current
     if (!node || typeof ResizeObserver === 'undefined') return
