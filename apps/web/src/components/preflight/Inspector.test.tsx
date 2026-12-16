@@ -21,8 +21,7 @@ function setup(scene: Scene = smallFlat, props: Parameters<typeof Inspector>[0] 
   )
   return { user }
 }
-const row = (label: string) =>
-  screen.getByText(label, { selector: 'dt, summary *' }).closest('div')!
+const row = (label: string) => screen.getByText(label).closest('[data-row]') as HTMLElement
 const open = (user: ReturnType<typeof userEvent.setup>, label: string) =>
   user.click(screen.getByText(label, { selector: 'summary *' }))
 const selection = () => screen.getByTestId('selection').textContent
@@ -46,13 +45,13 @@ describe('Inspector without a selection', () => {
     setup({ ...smallFlat, plan: null })
     const scale = row('Scale')
     expect(scale).toHaveTextContent('Set it')
-    expect(within(scale).getByText('Set it').closest('dd')).toHaveClass('text-warning')
+    expect(within(scale).getByText('Set it').closest('[data-value]')).toHaveClass('text-warning')
     expect(screen.getByText(/default scale/i)).toBeInTheDocument()
   })
 
   test('warns when the rooms are far from the declared area', () => {
     setup(smallFlat, { declaredAreaM2: 45 })
-    expect(row('Floor area').querySelector('dd')).toHaveClass('text-warning')
+    expect(row('Floor area').querySelector('[data-value]')).toHaveClass('text-warning')
   })
 
   test('lists the rooms with name, type and area when opened', async () => {
@@ -122,7 +121,7 @@ describe('Inspector without a selection', () => {
 })
 
 describe('Inspector with a selection', () => {
-  async function select(name: string) {
+  async function select(name: string | RegExp) {
     const { user } = setup()
     await open(user, 'All elements')
     await user.click(screen.getByRole('button', { name }))
@@ -145,14 +144,41 @@ describe('Inspector with a selection', () => {
   })
 
   test('goes back to the scene', async () => {
-    const user = await select(/^Room Baño/ as unknown as string)
+    const user = await select(/^Room Baño/)
     await user.click(screen.getByRole('button', { name: 'Back to scene' }))
     expect(selection()).toBe('null')
     expect(screen.getByRole('heading', { name: 'Scene' })).toBeInTheDocument()
   })
 
-  test('announces the change of content', async () => {
+  test('moves the focus to the new heading, so it is not lost with the list', async () => {
     await select('Wall 1, 8.00 m')
-    expect(screen.getByRole('heading', { name: 'Wall' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('heading', { name: 'Wall' })).toHaveFocus()
+  })
+
+  test('and back to the scene heading', async () => {
+    const user = await select('Wall 1, 8.00 m')
+    await user.click(screen.getByRole('button', { name: 'Back to scene' }))
+    expect(screen.getByRole('heading', { name: 'Scene' })).toHaveFocus()
+  })
+})
+
+test('a selection made on the canvas does not take the focus', () => {
+  function Outside() {
+    const { dispatch } = usePreflight()
+    return (
+      <button onClick={() => dispatch({ type: 'select', selection: { kind: 'wall', id: 'w_s' } })}>
+        pick
+      </button>
+    )
+  }
+  const user = userEvent.setup()
+  render(
+    <PreflightProvider initialScene={smallFlat}>
+      <Outside />
+      <Inspector />
+    </PreflightProvider>,
+  )
+  return user.click(screen.getByRole('button', { name: 'pick' })).then(() => {
+    expect(screen.getByRole('heading', { name: 'Wall' })).not.toHaveFocus()
   })
 })
