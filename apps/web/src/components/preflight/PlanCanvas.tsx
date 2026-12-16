@@ -86,7 +86,6 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
     stops[next]?.focus()
   }
 
-  const selectedLabel = selection && labels.get(itemKey(selection))
   return (
     <div>
       <div
@@ -153,9 +152,6 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
       <p id={helpId} className="mt-2 text-label text-fg-muted">
         {HELP}
       </p>
-      <div role="status" className="sr-only">
-        {selectedLabel && `Selected: ${selectedLabel}`}
-      </div>
     </div>
   )
 }
