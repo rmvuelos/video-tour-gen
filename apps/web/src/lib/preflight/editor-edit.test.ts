@@ -19,8 +19,8 @@ describe('moveWall', () => {
   })
 
   test('does nothing for an unknown id or for the same ends again', () => {
-    const move = { type: 'moveWall', id: wallId, a: [5, 0.5], b: [5, 4.5] } as const
-    expect(run({ ...move, id: 'nope' }).past).toHaveLength(0)
+    const move: EditorAction = { type: 'moveWall', id: wallId, a: [5, 0.5], b: [5, 4.5] }
+    expect(run({ ...move, id: 'nope' } as EditorAction).past).toHaveLength(0)
     expect(run(move, move).past).toHaveLength(1)
   })
 })
@@ -33,7 +33,7 @@ describe('setLevelHeight', () => {
   })
 
   test('the same height again is not another history step', () => {
-    const same = { type: 'setLevelHeight', heightM: 2.7 } as const
+    const same: EditorAction = { type: 'setLevelHeight', heightM: 2.7 }
     expect(run(same, same).past).toHaveLength(1)
   })
 })
