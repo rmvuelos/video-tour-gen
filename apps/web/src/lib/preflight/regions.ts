@@ -2,17 +2,20 @@
 // crossings and T junctions, ends within 1 cm merged); the bounded face that holds the point is
 // the room. shortcut: islands (a loop inside a loop) are not subtracted as holes; revisit if
 // rooms with pillars need it.
-import { polygonArea } from '../scene/geometry'
 import type { Point, Scene } from '../scene/schema'
 
 const TOL_M = 0.01
+// +-1000 m coordinates in 1 cm cells
+const CELL_OFFSET = 200_000
+const CELL_SPAN = 1_000_000
 
-const dist = (p: Point, q: Point) => Math.hypot(p[0] - q[0], p[1] - q[1])
+const mm = (v: number) => Math.round(v * 1000) / 1000
+const dist = (p: Point, q: Point) => Math.sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2)
 
 /** Parameters t in (0,1) along a->b where other walls cross it or end on it. */
 function splitParams(a: Point, b: Point, c: Point, d: Point): number[] {
   const [rx, ry] = [b[0] - a[0], b[1] - a[1]]
-  const len = Math.hypot(rx, ry)
+  const len = Math.sqrt(rx * rx + ry * ry)
   const out: number[] = []
   for (const e of [c, d]) {
     const t = ((e[0] - a[0]) * rx + (e[1] - a[1]) * ry) / (len * len)
@@ -33,30 +36,58 @@ function buildGraph(scene: Scene): { nodes: Point[]; adj: Set<number>[] } {
   const segs = scene.levels[0]!.walls.map((w) => [w.a, w.b] as const).filter(
     ([a, b]) => dist(a, b) > TOL_M,
   )
-  const nodes: Point[] = []
-  const adj: Set<number>[] = []
-  const node = (p: Point) => {
-    let i = nodes.findIndex((n) => dist(n, p) <= TOL_M)
-    if (i < 0) {
-      i = nodes.push(p) - 1
-      adj.push(new Set())
-    }
-    return i
-  }
-  segs.forEach(([a, b], i) => {
+  // every wall as the chain of points where it starts, ends, is crossed or is touched
+  const chains = segs.map(([a, b], i) => {
     const ts = segs.flatMap(([c, d], j) => (j === i ? [] : splitParams(a, b, c, d)))
-    const pts = [0, ...ts.sort((x, y) => x - y), 1].map((t): Point => [
+    return [0, ...ts.sort((x, y) => x - y), 1].map((t): Point => [
       a[0] + t * (b[0] - a[0]),
       a[1] + t * (b[1] - a[1]),
     ])
-    const ids = pts.map(node)
-    ids.slice(1).forEach((to, k) => {
-      const from = ids[k]!
-      if (from === to) return
+  })
+  const all = chains.flat()
+  // union-find over points within TOL_M of each other (spatial hash): independent of wall order
+  const parent = all.map((_, i) => i)
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)))
+  const cells = new Map<number, number[]>()
+  const cellKey = (x: number, y: number) => (x + CELL_OFFSET) * CELL_SPAN + y + CELL_OFFSET
+  all.forEach((p, i) => {
+    const [cx, cy] = [Math.floor(p[0] / TOL_M), Math.floor(p[1] / TOL_M)]
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const near = cells.get(cellKey(cx + dx, cy + dy))
+        if (near) {
+          for (const j of near) if (dist(all[j]!, p) <= TOL_M) parent[find(i)] = find(j)
+        }
+      }
+    }
+    const key = cellKey(cx, cy)
+    const cell = cells.get(key)
+    if (cell) cell.push(i)
+    else cells.set(key, [i])
+  })
+  const nodeOf = new Map<number, number>()
+  const members: Point[][] = []
+  const ids = all.map((p, i) => {
+    const root = find(i)
+    if (!nodeOf.has(root)) nodeOf.set(root, members.push([]) - 1)
+    members[nodeOf.get(root)!]!.push(p)
+    return nodeOf.get(root)!
+  })
+  const nodes = members.map((m): Point => [
+    m.reduce((s, p) => s + p[0], 0) / m.length,
+    m.reduce((s, p) => s + p[1], 0) / m.length,
+  ])
+  const adj = nodes.map(() => new Set<number>())
+  let offset = 0
+  for (const chain of chains) {
+    for (let k = 1; k < chain.length; k++) {
+      const [from, to] = [ids[offset + k - 1]!, ids[offset + k]!]
+      if (from === to) continue
       adj[from]!.add(to)
       adj[to]!.add(from)
-    })
-  })
+    }
+    offset += chain.length
+  }
   return { nodes, adj }
 }
 
@@ -99,33 +130,41 @@ function corners(poly: Point[]): Point[] {
 export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
   const { nodes, adj } = buildGraph(scene)
   pruneSpurs(adj)
-  const angle = (u: number, v: number) =>
-    Math.atan2(nodes[v]![1] - nodes[u]![1], nodes[v]![0] - nodes[u]![0])
-  const seen = new Set<string>()
-  let best: Point[] | null = null
+  // neighbours of each node counter-clockwise; the next edge of u -> v is the one just before
+  // v -> u in that order (the first turn clockwise)
+  const around = adj.map((set, v) =>
+    [...set].sort(
+      (p, q) =>
+        Math.atan2(nodes[p]![1] - nodes[v]![1], nodes[p]![0] - nodes[v]![0]) -
+        Math.atan2(nodes[q]![1] - nodes[v]![1], nodes[q]![0] - nodes[v]![0]),
+    ),
+  )
+  const count = nodes.length
+  const seen = new Set<number>()
+  let best: number[] | null = null
   let bestArea = Infinity
   for (const [u0, set] of adj.entries()) {
     for (const v0 of set) {
-      if (seen.has(`${u0}>${v0}`)) continue
+      if (seen.has(u0 * count + v0)) continue
       const cycle: number[] = []
-      for (let [u, v] = [u0, v0]; !seen.has(`${u}>${v}`);) {
-        seen.add(`${u}>${v}`)
+      for (let [u, v] = [u0, v0]; !seen.has(u * count + v);) {
+        seen.add(u * count + v)
         cycle.push(u)
-        // next edge: the neighbour of v that comes first clockwise after the way back to u
-        const back = angle(v, u)
-        const turn = (w: number) =>
-          (((back - angle(v, w)) % (2 * Math.PI)) + 4 * Math.PI) % (2 * Math.PI)
-        const w = [...adj[v]!].filter((n) => n !== u).sort((p, q) => turn(p) - turn(q))[0] ?? u
+        const ring = around[v]!
+        const w = ring[(ring.indexOf(u) + ring.length - 1) % ring.length]!
         ;[u, v] = [v, w]
       }
       const poly = cycle.map((i) => nodes[i]!)
-      const area = polygonArea(poly)
-      const ccw = poly.reduce((s, p, i) => {
+      const signed = poly.reduce((sum, p, i) => {
         const q = poly[(i + 1) % poly.length]!
-        return s + p[0] * q[1] - q[0] * p[1]
+        return sum + p[0] * q[1] - q[0] * p[1]
       }, 0)
-      if (ccw > 0 && area < bestArea && inside(point, poly)) [best, bestArea] = [poly, area]
+      if (signed > 0 && signed / 2 < bestArea && inside(point, poly)) {
+        ;[best, bestArea] = [cycle, signed / 2]
+      }
     }
   }
-  return best && corners(best)
+  // a cycle that walks a node twice (a bridge to an island) is not a simple room
+  if (!best || new Set(best).size !== best.length) return null
+  return corners(best.map((i) => nodes[i]!)).map((p): Point => [mm(p[0]), mm(p[1])])
 }
