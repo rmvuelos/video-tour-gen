@@ -361,3 +361,35 @@ describe('reveal', () => {
     expect(view().x + view().w / 2).toBeCloseTo(2200, 6)
   })
 })
+
+describe('focus is never hidden (WCAG 2.4.11)', () => {
+  const rectOf = (left: number, top: number) =>
+    ({ left, top, width: 20, height: 20, right: left + 20, bottom: top + 20 }) as DOMRect
+  const focusAt = (left: number, top: number) => {
+    const item = screen.getByRole('button', { name: /^Room Salón/ })
+    item.getBoundingClientRect = () => rectOf(left, top)
+    fireEvent.focus(item)
+  }
+  const centre = () => ({ x: view().x + view().w / 2, y: view().y + view().h / 2 })
+
+  test('an element out of the view is brought to the middle', () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    const before = view()
+    focusAt(1500, 300) // 1510 px: 1.41 canvas widths from the left edge
+    expect(centre().x).toBeCloseTo(before.x + 1.41 * before.w, 6)
+    expect(view().w).toBe(before.w)
+  })
+
+  test('so is one under the controls at the bottom', () => {
+    const before = centre()
+    focusAt(300, 520) // inside the box but in the bottom strip the controls cover
+    expect(centre().y).toBeGreaterThan(before.y)
+  })
+
+  test('an element in the free zone leaves the view alone', () => {
+    const before = view()
+    focusAt(500, 200)
+    expect(view()).toEqual(before)
+  })
+})
