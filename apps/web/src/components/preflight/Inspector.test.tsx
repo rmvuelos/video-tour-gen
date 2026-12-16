@@ -37,7 +37,7 @@ describe('Inspector without a selection', () => {
     setup(smallFlat, { declaredAreaM2: 32 })
     expect(row('Scale')).toHaveTextContent('1 m = 250 px · from area')
     expect(row('Floor area')).toHaveTextContent('32.0 m² of 32 m² (usable)')
-    expect(row('Wall height')).toHaveTextContent('2.50 m')
+    expect(screen.getByLabelText('Wall height (m)')).toHaveValue('2.50')
     expect(row('Photos')).toHaveTextContent('3 / 3 assigned')
   })
 
@@ -135,8 +135,8 @@ describe('Inspector with a selection', () => {
   test('shows the title and the data of the element, and nothing of the scene', async () => {
     await select('Wall 1, 8.00 m')
     expect(screen.getByRole('heading', { name: 'Wall' })).toBeInTheDocument()
-    expect(row('Length')).toHaveTextContent('8.00 m')
-    expect(row('Thickness')).toHaveTextContent('0.20 m')
+    expect(screen.getByLabelText('Length (m)')).toHaveValue('8.00')
+    expect(screen.getByLabelText('Thickness (m)')).toHaveValue('0.20')
     expect(screen.queryByText('Floor area')).toBeNull()
     expect(screen.queryByRole('list', { name: 'Materials' })).toBeNull()
   })
@@ -144,7 +144,7 @@ describe('Inspector with a selection', () => {
   test('titles an opening by its type', async () => {
     await select('Window on wall 3, 1.20 m wide')
     expect(screen.getByRole('heading', { name: 'Window' })).toBeInTheDocument()
-    expect(row('Sill')).toHaveTextContent('0.90 m')
+    expect(screen.getByLabelText('Sill (m)')).toHaveValue('0.90')
   })
 
   test('goes back to the scene', async () => {
