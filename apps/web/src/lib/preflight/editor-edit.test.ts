@@ -18,10 +18,10 @@ describe('moveWall', () => {
     expect(SceneSchema.safeParse(s.scene).success).toBe(true)
   })
 
-  test('does nothing for an unknown id or the same ends', () => {
-    const wall = smallFlat.levels[0]!.walls[4]!
-    expect(run({ type: 'moveWall', id: 'nope', a: [0, 0], b: [1, 1] }).past).toHaveLength(0)
-    expect(run({ type: 'moveWall', id: wallId, a: wall.a, b: wall.b }).past).toHaveLength(0)
+  test('does nothing for an unknown id or for the same ends again', () => {
+    const move = { type: 'moveWall', id: wallId, a: [5, 0.5], b: [5, 4.5] } as const
+    expect(run({ ...move, id: 'nope' }).past).toHaveLength(0)
+    expect(run(move, move).past).toHaveLength(1)
   })
 })
 

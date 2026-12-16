@@ -39,6 +39,8 @@ type RoomPatch = Partial<Pick<Room, 'name' | 'type' | 'polygon' | 'floorMaterial
 export type EditorAction =
   | { type: 'addWall'; id: string; a: Point; b: Point; thicknessM: number }
   | { type: 'moveWallEnd'; id: string; end: 'a' | 'b'; to: Point }
+  | { type: 'moveWall'; id: string; a: Point; b: Point }
+  | { type: 'setLevelHeight'; heightM: number }
   | { type: 'updateWall'; id: string; patch: Partial<Pick<Wall, 'thicknessM' | 'heightM'>> }
   | { type: 'deleteWall'; id: string }
   | { type: 'addOpening'; id: string; wallId: string; kind: Opening['type']; offsetM: number }
@@ -191,6 +193,17 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         state,
         mapWalls(scene, (w) => (w.id === action.id ? movedWallEnd(w, action.end, action.to) : w)),
       )
+    case 'moveWall':
+      return edit(
+        state,
+        mapWalls(scene, (w) =>
+          w.id === action.id ? merge(w, { a: action.a, b: action.b, prov: USER }) : w,
+        ),
+      )
+    case 'setLevelHeight': {
+      const next = merge(level(scene), { heightM: action.heightM, heightProv: USER })
+      return edit(state, next === level(scene) ? scene : withLevel(scene, next))
+    }
     case 'updateWall':
       return edit(
         state,
