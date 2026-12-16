@@ -321,3 +321,11 @@ def test_tour_start_within_a_millimetre_of_a_room_is_inside() -> None:
     far = validate_scene(build(lambda d: d["tour"]["start"].update(position=[-0.01, 2])))
     assert near == []
     assert [i.code for i in far] == ["tour_start_outside_room"]
+
+
+def test_scene_without_rooms_has_no_tour_start_issue() -> None:
+    def empty(d: dict[str, Any]) -> None:
+        rooms(d).clear()
+        d["photos"].clear()
+
+    assert validate_scene(build(empty)) == []

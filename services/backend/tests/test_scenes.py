@@ -231,6 +231,47 @@ def test_revision_0_creates_the_scene_of_a_ready_project_and_moves_it_to_preflig
     assert pool.ran("update projects") == [("preflight", PROJECT_ID, USER.id)]
 
 
+def empty_scene() -> dict[str, Any]:
+    empty = scene()
+    empty["levels"][0]["rooms"] = []
+    empty["photos"] = []
+    return empty
+
+
+def test_revision_0_accepts_an_empty_draft_without_rooms(
+    client: TestClient, pool: FakePool
+) -> None:
+    set_project(pool, "ready")
+    set_draft(pool, [])
+
+    response = client.put(URL, json={"revision": 0, "scene": empty_scene()})
+
+    assert response.status_code == 200
+    assert response.json()["revision"] == 1
+
+
+def test_tour_start_outside_every_room_is_still_422(client: TestClient) -> None:
+    far = scene()
+    far["tour"]["start"]["position"] = [500, 500]
+
+    response = client.put(URL, json={"revision": 3, "scene": far})
+
+    assert response.status_code == 422
+    assert [d["code"] for d in error(response)["details"]] == ["tour_start_outside_room"]
+
+
+def test_approving_an_empty_draft_is_blocked_by_no_rooms(
+    client: TestClient, pool: FakePool
+) -> None:
+    set_draft(pool, [stored(empty_scene())])
+
+    response = client.post(f"{URL}/approve", json={"revision": 3})
+
+    assert response.status_code == 422
+    assert error(response)["code"] == "approval_blocked"
+    assert [d["code"] for d in error(response)["details"]] == ["no_rooms"]
+
+
 def test_revision_0_when_a_draft_exists_is_409(client: TestClient) -> None:
     response = client.put(URL, json={"revision": 0, "scene": scene()})
 

@@ -159,7 +159,8 @@ def validate_scene(
     issues += _calibration(scene)
     broken = any(i.code == "polygon_not_simple" for i in room_issues)
     # a broken polygon may be the room that holds the start: do not pile a second issue on it
-    if not broken and not any(p.distance(start) <= EPS for p in polygons):
+    # no rooms: the empty pre-flight draft; approval blocks it with `no_rooms`
+    if polygons and not broken and not any(p.distance(start) <= EPS for p in polygons):
         issues.append(Issue("/tour/start/position", "tour_start_outside_room"))
     if (
         plan_file_ids is not None
