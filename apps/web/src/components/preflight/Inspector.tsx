@@ -149,13 +149,17 @@ function SceneRows({
         <ul aria-label="All elements" className="flex flex-col items-start gap-1">
           {planItems(scene).map((item) => (
             <li key={itemKey(item)}>
-              <button
-                type="button"
-                onClick={() => pick({ kind: item.kind, id: item.id })}
-                className={LINK}
-              >
-                {item.label}
-              </button>
+              {item.kind === 'photo' || item.kind === 'start' ? (
+                <span className="px-2 py-1 text-label text-fg-muted">{item.label}</span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => pick({ kind: item.kind, id: item.id })}
+                  className={LINK}
+                >
+                  {item.label}
+                </button>
+              )}
             </li>
           ))}
         </ul>
