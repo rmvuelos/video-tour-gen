@@ -145,4 +145,159 @@ describe('roomPolygonAt', () => {
     expect(polygonArea(roomPolygonAt(nested, [2, 2])!)).toBeCloseTo(4)
     expect(polygonArea(roomPolygonAt(nested, [0.5, 0.5])!)).toBeCloseTo(16)
   })
+
+  test('is null when the loop is tied to an island by a bridge wall', () => {
+    const island = scene(
+      ...square(),
+      [
+        [1, 1],
+        [3, 1],
+      ],
+      [
+        [3, 1],
+        [3, 3],
+      ],
+      [
+        [3, 3],
+        [1, 3],
+      ],
+      [
+        [1, 3],
+        [1, 1],
+      ],
+      [
+        [0, 2],
+        [1, 2],
+      ],
+    )
+    expect(roomPolygonAt(island, [0.5, 0.5])).toBeNull()
+    expect(polygonArea(roomPolygonAt(island, [2, 2])!)).toBeCloseTo(4)
+  })
+
+  test('merges the three crossings of walls that meet at one point', () => {
+    const cross = scene(
+      ...square(),
+      [
+        [0, 0],
+        [4, 4],
+      ],
+      [
+        [0, 4],
+        [4, 0],
+      ],
+      [
+        [0, 2],
+        [4, 2],
+      ],
+    )
+    const bottom = roomPolygonAt(cross, [2, 0.5])
+    expect(polygonArea(bottom!)).toBeCloseTo(4)
+    expect(bottom).toHaveLength(3)
+  })
+
+  test('overlapping collinear walls still close the loop', () => {
+    const overlap = scene(
+      [
+        [0, 0],
+        [3, 0],
+      ],
+      [
+        [1, 0],
+        [4, 0],
+      ],
+      [
+        [4, 0],
+        [4, 4],
+      ],
+      [
+        [4, 4],
+        [0, 4],
+      ],
+      [
+        [0, 4],
+        [0, 0],
+      ],
+    )
+    expect(polygonArea(roomPolygonAt(overlap, [2, 2])!)).toBeCloseTo(16)
+  })
+
+  test('does not depend on the order of the walls or on chained 1 cm gaps', () => {
+    const walls: [Point, Point][] = [
+      [
+        [0, 0],
+        [4, 0],
+      ],
+      [
+        [4, 0.008],
+        [4, 4],
+      ],
+      [
+        [4, 4],
+        [0, 4],
+      ],
+      [
+        [0, 4],
+        [0, 0.008],
+      ],
+      [
+        [0, 0.016],
+        [0, 0.02],
+      ],
+    ]
+    const forward = roomPolygonAt(scene(...walls), [2, 2])
+    const backward = roomPolygonAt(scene(...[...walls].reverse()), [2, 2])
+    expect(forward).not.toBeNull()
+    expect(sorted(backward)).toEqual(sorted(forward))
+  })
+
+  test('rounds the vertices to the millimetre', () => {
+    const polygon = roomPolygonAt(
+      scene(
+        [
+          [0.0004, 0],
+          [4.1236, 0],
+        ],
+        [
+          [4.1236, 0],
+          [4.1236, 4],
+        ],
+        [
+          [4.1236, 4],
+          [0, 4],
+        ],
+        [
+          [0, 4],
+          [0.0004, 0],
+        ],
+      ),
+      [2, 2],
+    )
+    expect(sorted(polygon)).toEqual([
+      [0, 0],
+      [0, 4],
+      [4.124, 0],
+      [4.124, 4],
+    ])
+  })
+
+  test('handles 200 walls in under 50 ms', () => {
+    const lines: [Point, Point][] = []
+    for (let i = 0; i < 100; i++) {
+      lines.push(
+        [
+          [0, i],
+          [100, i],
+        ],
+        [
+          [i, 0],
+          [i, 100],
+        ],
+      )
+    }
+    const lattice = scene(...lines)
+    const start = performance.now()
+    const polygon = roomPolygonAt(lattice, [50.5, 50.5])
+    expect(performance.now() - start).toBeLessThan(50)
+    expect(polygonArea(polygon!)).toBeCloseTo(1)
+  })
 })
