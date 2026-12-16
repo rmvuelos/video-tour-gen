@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
@@ -192,4 +192,28 @@ describe('pan', () => {
 test('the canvas takes its aspect from its size, so nothing is letterboxed', () => {
   const { w, h } = view()
   expect(w / h).toBeCloseTo(1071 / 515, 6)
+})
+
+describe('reveal', () => {
+  const mount = (reveal: { point: [number, number]; nonce: number } | null) => (
+    <PreflightProvider initialScene={smallFlat}>
+      <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} reveal={reveal} />
+    </PreflightProvider>
+  )
+
+  test('centres the view on a point in metres, once per request', () => {
+    cleanup()
+    const { rerender } = render(mount(null))
+    const before = view()
+    rerender(mount({ point: [8, 4], nonce: 1 })) // (8, 4) m -> (2200, 100) px
+    const after = view()
+    expect(after.x + after.w / 2).toBeCloseTo(2200, 6)
+    expect(after.y + after.h / 2).toBeCloseTo(100, 6)
+    expect(after.w).toBe(before.w) // moved, not zoomed
+    fireEvent.click(screen.getByRole('button', { name: 'Fit plan to view' }))
+    rerender(mount({ point: [8, 4], nonce: 1 })) // same request again: nothing happens
+    expect(view().x + view().w / 2).toBeCloseTo(1200, 6)
+    rerender(mount({ point: [8, 4], nonce: 2 }))
+    expect(view().x + view().w / 2).toBeCloseTo(2200, 6)
+  })
 })
