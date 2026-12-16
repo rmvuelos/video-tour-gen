@@ -31,7 +31,7 @@ export function PhotosChip({ assigned, total }: { assigned: number; total: numbe
   )
 }
 
-/** Only Select until the drawing tools land. */
+/** Only Select until the drawing tools land: it shows the active tool, it does nothing yet. */
 export function ToolBar() {
   return (
     <div
@@ -42,6 +42,7 @@ export function ToolBar() {
       <button
         type="button"
         aria-pressed="true"
+        aria-disabled="true"
         className="flex h-8 cursor-pointer items-center gap-2 rounded-pill bg-selected px-3 text-fg-muted"
       >
         <Icon src={select} size="sm" />
@@ -92,7 +93,7 @@ export function ChipRow({
   children?: ReactNode
 }) {
   return (
-    <div className="pointer-events-none absolute inset-x-6 bottom-6 flex flex-wrap items-end justify-between gap-3 [&>*]:pointer-events-auto">
+    <div className="pointer-events-none absolute inset-x-6 bottom-6 flex flex-wrap items-end justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mt-3 [&>*]:pointer-events-auto">
       {left}
       {children}
       {right}

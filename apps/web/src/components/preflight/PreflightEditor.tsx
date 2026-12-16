@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
 import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
@@ -32,8 +32,30 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const [mode, setMode] = useState<ViewMode>('plan')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [reveal, setReveal] = useState<{ point: Point; nonce: number } | null>(null)
+  const [announcement, setAnnouncement] = useState('')
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
+
+  // below the wide breakpoint the drawer is the only inspector; widening drops it, narrowing
+  // does not bring it back by itself
+  if (wide && drawerOpen) setDrawerOpen(false) // adjusting state while rendering, as React allows
+  const open = drawerOpen && !wide
+
+  // Show moves the focus to the element it selected on the plan, after the drawer's own cleanup
+  const revealNonce = reveal?.nonce
+  useEffect(() => {
+    if (revealNonce === undefined) return
+    root.current
+      ?.querySelector<SVGElement>('[data-plan-item][aria-pressed="true"]')
+      ?.focus({ preventScroll: true })
+  }, [revealNonce])
+
+  const selected = state.selection !== null
+  const wasSelected = useRef(false)
+  useEffect(() => {
+    if (wasSelected.current && !selected) setAnnouncement('Selection cleared')
+    wasSelected.current = selected
+  }, [selected])
 
   const photos = photosSummary(state.scene)
   const chips = {
@@ -43,7 +65,8 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const inspector = (
     <Inspector
       declaredAreaM2={declaredAreaM2}
-      onCenter={(point) => {
+      onCenter={(point, name) => {
+        setAnnouncement(`Centered on ${name}`)
         setReveal((prev) => ({ point, nonce: (prev?.nonce ?? 0) + 1 }))
         setDrawerOpen(false) // the drawer covers the canvas: close it to show where it went
       }}
@@ -52,8 +75,11 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
 
   return (
     <div ref={root} tabIndex={-1} className="outline-none">
+      <div role="status" className="sr-only">
+        {announcement}
+      </div>
       <div
-        inert={drawerOpen}
+        inert={open}
         className={wide ? 'grid grid-cols-[minmax(0,1fr)_var(--spacing-summary)] gap-card' : ''}
       >
         <div className="relative">
@@ -63,7 +89,8 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 ref={detailsButton}
                 variant="secondary"
                 aria-haspopup="dialog"
-                aria-expanded={drawerOpen}
+                aria-controls="preflight-details"
+                aria-expanded={open}
                 onClick={() => setDrawerOpen(true)}
               >
                 Details
@@ -71,9 +98,15 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
             </div>
           )}
           <div className="relative">
-            <div className="absolute top-6 right-6 left-6 z-10 flex items-start justify-between gap-3 [&>*]:pointer-events-auto pointer-events-none">
+            <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
               {mode === 'plan' ? <ToolBar /> : <span />}
-              <ViewToggle mode={mode} onChange={setMode} />
+              <ViewToggle
+                mode={mode}
+                onChange={(next) => {
+                  setMode(next)
+                  setReveal(null) // consumed: coming back to the plan must not centre again
+                }}
+              />
             </div>
             {mode === 'plan' ? (
               <PlanCanvas
@@ -95,7 +128,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
         </div>
         {wide && inspector}
       </div>
-      {!wide && drawerOpen && (
+      {open && (
         <Drawer
           id="preflight-details"
           label="Details"

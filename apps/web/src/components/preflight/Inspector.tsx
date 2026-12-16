@@ -22,7 +22,7 @@ type Props = {
   /** The m² the person declared for the project; the rooms are compared against it. */
   declaredAreaM2?: number | undefined
   /** Asked to bring a point (metres) into view on the canvas. */
-  onCenter?: ((point: Point) => void) | undefined
+  onCenter?: ((point: Point, name: string) => void) | undefined
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'
@@ -99,7 +99,7 @@ function SceneRows({
     const place = locate(scene, path)
     if (!place) return
     pick(place.selection)
-    if (place.point) onCenter?.(place.point)
+    if (place.point) onCenter?.(place.point, describePath(scene, path))
   }
 
   return (
