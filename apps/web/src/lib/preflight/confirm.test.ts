@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import type { Scene } from '../scene/schema'
 import { reviewItems } from './approval'
-import { confirmAt } from './confirm'
+import { USER, confirmAt } from './confirm'
 import { smallFlat } from './test-scene'
 
-const USER = { source: 'user' }
 const level = (s: Scene) => s.levels[0]!
 
 describe('confirmAt', () => {
