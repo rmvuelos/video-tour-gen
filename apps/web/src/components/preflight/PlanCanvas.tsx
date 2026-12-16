@@ -13,9 +13,11 @@ import {
   WallShape,
   type ItemProps,
 } from './PlanShapes'
+import { usePlanView } from './use-plan-view'
+import { ZoomControls } from './ZoomControls'
 
 const HELP =
-  'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection.'
+  'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection. Zoom with the wheel, a pinch, or the plus, minus and 0 keys; hold Space and drag, or use two fingers, to move the plan.'
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
 
 type Props = { planUrl: string | null; widthPx: number; heightPx: number }
@@ -34,8 +36,10 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
   )
   const items = useMemo(() => planItems(scene), [scene])
   const labels = new Map(items.map((i) => [itemKey(i), i.label]))
-  // screen pixels per plan pixel: the image is fitted whole ("meet")
-  const scale = Math.min(size.width / widthPx, size.height / heightPx)
+  const content = useMemo(() => ({ w: widthPx, h: heightPx }), [widthPx, heightPx])
+  const nav = usePlanView(ref, content, size)
+  const { view } = nav
+  const scale = size.width / view.w // screen pixels per plan pixel
 
   const onSelect = useCallback<ItemProps['onSelect']>(
     (kind, id) => dispatch({ type: 'select', selection: { kind, id } }),
@@ -71,6 +75,15 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === ' ') nav.setSpace(true)
+    const zoom = {
+      '+': nav.zoomIn,
+      '=': nav.zoomIn,
+      '-': nav.zoomOut,
+      _: nav.zoomOut,
+      '0': nav.fitAll,
+    }[e.key]
+    if (zoom) return zoom()
     if (e.key === 'Escape') {
       if (selection === null) return
       e.preventDefault()
@@ -95,10 +108,13 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
         aria-describedby={helpId}
         tabIndex={0}
         onKeyDown={onKeyDown}
-        className="h-canvas w-full overflow-hidden rounded-card-lg bg-surface"
+        onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
+        onBlur={() => nav.setSpace(false)}
+        {...nav.gestureProps}
+        className={`relative h-canvas w-full touch-none overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
       >
         <svg
-          viewBox={`0 0 ${widthPx} ${heightPx}`}
+          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
           className="size-full"
           onClick={(e) => {
             if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
@@ -147,6 +163,9 @@ export function PlanCanvas({ planUrl, widthPx, heightPx }: Props) {
             focused={focused?.visible ? focused.key : null}
           />
         </svg>
+        <div className="absolute bottom-3 left-3">
+          <ZoomControls onZoomIn={nav.zoomIn} onZoomOut={nav.zoomOut} onFit={nav.fitAll} />
+        </div>
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">
