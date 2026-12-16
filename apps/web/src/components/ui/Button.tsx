@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 import arrow from '../../assets/icons/arrow.svg'
 import { Icon } from './Icon'
 
-type Variant = 'primary' | 'secondary' | 'cta'
+type Variant = 'primary' | 'secondary' | 'danger' | 'cta'
 
 // aria-disabled dims the colors, not the element: opacity would dim the focus ring too (1.4.11).
 // The transparent 2px border is invisible but forced-colors mode paints it, so the button keeps
@@ -12,6 +12,8 @@ const VARIANTS: Record<Variant, string> = {
     'min-h-btn-pill min-w-btn-pill-w rounded-pill bg-action px-6 text-label font-medium text-fg-on-action enabled:not-aria-disabled:hover:bg-action-hover aria-disabled:bg-action/(--opacity-disabled) aria-disabled:text-fg-on-action/(--opacity-disabled)',
   secondary:
     'min-h-btn-soft min-w-btn-soft-w rounded-pill bg-control px-6 text-label font-medium text-fg enabled:not-aria-disabled:hover:bg-control-hover aria-disabled:bg-control/(--opacity-disabled) aria-disabled:text-fg/(--opacity-disabled)',
+  danger:
+    'min-h-btn-soft min-w-btn-soft-w rounded-pill bg-control px-6 text-label font-medium text-danger enabled:not-aria-disabled:hover:bg-control-hover aria-disabled:bg-control/(--opacity-disabled) aria-disabled:text-danger/(--opacity-disabled)',
   cta: 'min-h-btn-cta gap-btn-cta-gap rounded-control bg-action pr-btn-cta-end pl-btn-cta-start text-body font-semibold text-fg-on-action enabled:not-aria-disabled:hover:bg-action-hover aria-disabled:bg-action/(--opacity-disabled) aria-disabled:text-fg-on-action/(--opacity-disabled)',
 }
 

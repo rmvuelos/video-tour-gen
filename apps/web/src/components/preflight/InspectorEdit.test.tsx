@@ -128,6 +128,7 @@ describe('a wall', () => {
     const { user } = await setup(wall)
     await type(user, 'Thickness (m)', '2{Enter}')
     expect(screen.getByRole('alert')).toHaveTextContent('Between 0.05 and 1 m')
+    await user.keyboard('{Escape}')
     await type(user, 'Length (m)', '1{Enter}')
     expect(screen.getByRole('alert')).toHaveTextContent('opening')
     expect(levelNow().walls[0]).toMatchObject({ thicknessM: 0.2, b: [8, 0] })
@@ -176,8 +177,9 @@ describe('an opening', () => {
     const { user } = await setup(opening)
     await type(user, 'Distance from wall start (m)', '0.1{Enter}')
     expect(screen.getByRole('alert')).toHaveTextContent('leave the wall')
+    await user.keyboard('{Escape}')
     await type(user, 'Sill (m)', '1{Enter}')
-    expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('taller')
+    expect(screen.getByRole('alert')).toHaveTextContent('taller')
     expect(levelNow().walls[0]!.openings[0]).toMatchObject({ offsetM: 2, sillM: 0 })
   })
 
@@ -209,11 +211,9 @@ describe('a room', () => {
     expect(edited.floorMaterialId).toBe(smallFlat.materials.find((m) => m.name === 'Madera')!.id)
   })
 
-  test('refuses a name over 60 characters', async () => {
-    const { user } = await setup(room)
-    await type(user, 'Name', 'a'.repeat(61) + '{Enter}')
-    expect(screen.getByRole('alert')).toHaveTextContent('60')
-    expect(levelNow().rooms.find((r) => r.id === bath.id)!.name).toBe('Baño')
+  test('stops typing at 60 characters', async () => {
+    await setup(room)
+    expect(screen.getByLabelText('Name')).toHaveAttribute('maxlength', '60')
   })
 
   test('Delete announces the room', async () => {

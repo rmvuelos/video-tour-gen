@@ -86,24 +86,26 @@ const Wall = z.strictObject({
   openings: z.array(Opening).max(20),
 })
 
+export const ROOM_TYPES = [
+  'living',
+  'kitchen',
+  'living_kitchen',
+  'bedroom',
+  'bathroom',
+  'hallway',
+  'dining',
+  'office',
+  'storage',
+  'terrace',
+  'other',
+] as const
+
 const Room = z.strictObject({
   id,
   polygon: z.array(point).min(3).max(200),
   prov: Prov,
   name: z.string().max(60),
-  type: z.enum([
-    'living',
-    'kitchen',
-    'living_kitchen',
-    'bedroom',
-    'bathroom',
-    'hallway',
-    'dining',
-    'office',
-    'storage',
-    'terrace',
-    'other',
-  ]),
+  type: z.enum(ROOM_TYPES),
   labelProv: Prov,
   floorMaterialId: id.optional(),
 })

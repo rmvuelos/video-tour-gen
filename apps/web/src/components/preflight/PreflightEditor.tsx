@@ -65,6 +65,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const inspector = (
     <Inspector
       declaredAreaM2={declaredAreaM2}
+      onAnnounce={setAnnouncement}
       onCenter={(point, name) => {
         setAnnouncement(`Centered on ${name}`)
         setReveal((prev) => ({ point, nonce: (prev?.nonce ?? 0) + 1 }))
