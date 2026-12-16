@@ -130,12 +130,11 @@ describe('PlanCanvas selection', () => {
     expect(pressed(/^Room Baño/)).toBe('false')
   })
 
-  test('announces what got selected', async () => {
+  test('says what is selected only through aria-pressed, with no second announcement', async () => {
     const { user } = setup()
     await user.click(item(/^Room Baño/))
-    expect(screen.getByRole('status')).toHaveTextContent('Selected: Room Baño, 4.8 m²')
-    await user.keyboard('{Escape}')
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(pressed(/^Room Baño/)).toBe('true')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 
