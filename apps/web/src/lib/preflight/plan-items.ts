@@ -2,10 +2,8 @@
 // inspector shows it as the text alternative of the drawing (WCAG 1.1.1, 2.1.1).
 import { polygonArea } from '../scene/geometry'
 import type { Scene } from '../scene/schema'
-import type { EditorState } from './editor'
 
-export type Selection = EditorState['selection']
-export type ItemKind = 'wall' | 'opening' | 'room'
+type ItemKind = 'wall' | 'opening' | 'room'
 export type PlanItem = { kind: ItemKind; id: string; label: string }
 
 export const itemKey = (item: { kind: string; id: string }) => `${item.kind}:${item.id}`
