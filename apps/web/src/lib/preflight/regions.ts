@@ -2,9 +2,12 @@
 // crossings and T junctions, ends within 1 cm merged); the bounded face that holds the point is
 // the room. shortcut: islands (a loop inside a loop) are not subtracted as holes; revisit if
 // rooms with pillars need it.
-import type { Point, Scene } from '../scene/schema'
+import { polygonArea } from '../scene/geometry'
+import type { Point, Room, Scene } from '../scene/schema'
+import { centroid } from './tour-start'
 
 const TOL_M = 0.01
+const SAME_ROOM_M = 0.05 // two loops with the same area and middle within this are one space
 // +-1000 m coordinates in 1 cm cells
 const CELL_OFFSET = 200_000
 const CELL_SPAN = 1_000_000
@@ -132,8 +135,10 @@ export function simplePolygon(points: Point[]): Point[] | null {
   return ring.length < 3 ? null : ring
 }
 
-/** The polygon (on the wall axes, counter-clockwise) of the closed loop that holds `point`. */
-export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
+type Face = { points: Point[]; area: number; simple: boolean }
+
+/** Every bounded face of the wall graph, counter-clockwise; `simple` is false when it walks a node twice. */
+function faces(scene: Scene): Face[] {
   const { nodes, adj } = buildGraph(scene)
   pruneSpurs(adj)
   // neighbours of each node counter-clockwise; the next edge of u -> v is the one just before
@@ -147,8 +152,7 @@ export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
   )
   const count = nodes.length
   const seen = new Set<number>()
-  let best: number[] | null = null
-  let bestArea = Infinity
+  const out: Face[] = []
   for (const [u0, set] of adj.entries()) {
     for (const v0 of set) {
       if (seen.has(u0 * count + v0)) continue
@@ -165,12 +169,74 @@ export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
         const q = poly[(i + 1) % poly.length]!
         return sum + p[0] * q[1] - q[0] * p[1]
       }, 0)
-      if (signed > 0 && signed / 2 < bestArea && inside(point, poly)) {
-        ;[best, bestArea] = [cycle, signed / 2]
+      // negative: the outside of a loop
+      if (signed > 0) {
+        out.push({ points: poly, area: signed / 2, simple: new Set(cycle).size === cycle.length })
       }
     }
   }
+  return out
+}
+
+/** The polygon (on the wall axes, counter-clockwise) of the closed loop that holds `point`. */
+export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
+  const holding = faces(scene).filter((f) => inside(point, f.points))
+  const best = holding.reduce<Face | null>((a, f) => (a && a.area <= f.area ? a : f), null)
   // a cycle that walks a node twice (a bridge to an island) is not a simple room
-  if (!best || new Set(best).size !== best.length) return null
-  return simplePolygon(best.map((i) => nodes[i]!))
+  return best?.simple ? simplePolygon(best.points) : null
+}
+
+/** The room that already is this space (same area, same middle), or null. */
+export function existingRoomAt(scene: Scene, polygon: Point[]): Room | null {
+  const [area, [cx, cy]] = [polygonArea(polygon), centroid(polygon)]
+  return (
+    scene.levels[0]!.rooms.find((r) => {
+      const [x, y] = centroid(r.polygon)
+      return (
+        Math.abs(polygonArea(r.polygon) - area) <= 0.01 * area &&
+        Math.hypot(x - cx, y - cy) <= SAME_ROOM_M
+      )
+    }) ?? null
+  )
+}
+
+/** The closed loops of walls that are not a room yet: what "Add room" can offer. */
+export function enclosedSpaces(scene: Scene): Point[][] {
+  return faces(scene)
+    .filter((f) => f.simple)
+    .map((f) => simplePolygon(f.points))
+    .filter((polygon): polygon is Point[] => polygon !== null)
+    .filter((polygon) => existingRoomAt(scene, polygon) === null)
+}
+
+const orient = (a: Point, b: Point, c: Point) =>
+  Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+const onSegment = (a: Point, b: Point, p: Point) =>
+  Math.min(a[0], b[0]) <= p[0] &&
+  p[0] <= Math.max(a[0], b[0]) &&
+  Math.min(a[1], b[1]) <= p[1] &&
+  p[1] <= Math.max(a[1], b[1])
+
+function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
+  const [o1, o2, o3, o4] = [orient(a, b, c), orient(a, b, d), orient(c, d, a), orient(c, d, b)]
+  if (o1 !== o2 && o3 !== o4) return true
+  return (
+    (o1 === 0 && onSegment(a, b, c)) ||
+    (o2 === 0 && onSegment(a, b, d)) ||
+    (o3 === 0 && onSegment(c, d, a)) ||
+    (o4 === 0 && onSegment(c, d, b))
+  )
+}
+
+/** True when two edges that are not neighbours meet: the backend rejects it as not simple. */
+export function selfIntersects(polygon: Point[]): boolean {
+  const n = polygon.length
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue // the closing edge touches the first by definition
+      if (segmentsMeet(polygon[i]!, polygon[(i + 1) % n]!, polygon[j]!, polygon[(j + 1) % n]!))
+        return true
+    }
+  }
+  return false
 }
