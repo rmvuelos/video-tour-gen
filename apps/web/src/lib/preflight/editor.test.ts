@@ -229,6 +229,29 @@ describe('setCalibration', () => {
   })
 })
 
+describe('setCalibration refuses what the backend would', () => {
+  const cal = cleanFlat.plan!.calibration
+  const reference = { aPx: [0, 0], bPx: [10, 0], lengthM: 1 } as const
+
+  test('a calibration with the wrong provenance for its method changes nothing', () => {
+    const state = initEditor(cleanFlat)
+    const wrong = { ...cal, method: 'assumed' } as const
+    expect(editorReducer(state, { type: 'setCalibration', calibration: wrong })).toBe(state)
+    const same = { ...cal, method: 'reference', reference, prov: { source: 'default' } } as const
+    expect(editorReducer(state, { type: 'setCalibration', calibration: same })).toBe(state)
+  })
+
+  test('confirming an assumed calibration does nothing', () => {
+    const plan = cleanFlat.plan!
+    const assumed = {
+      ...cleanFlat,
+      plan: { ...plan, calibration: { ...cal, method: 'assumed', prov: { source: 'default' } } },
+    } as Scene
+    const state = initEditor(assumed)
+    expect(editorReducer(state, { type: 'confirm', path: '/plan/calibration/prov' })).toBe(state)
+  })
+})
+
 describe('history', () => {
   const move = (x: number): EditorAction => ({
     type: 'moveWallEnd',
