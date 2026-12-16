@@ -21,6 +21,10 @@ describe('planItems', () => {
       'opening:o_door_bath',
       'opening:o_door_bed',
       'wall:w_i2',
+      `photo:${smallFlat.photos[0]!.fileId}`,
+      `photo:${smallFlat.photos[1]!.fileId}`,
+      `photo:${smallFlat.photos[2]!.fileId}`,
+      'start:start',
     ])
   })
 
@@ -31,6 +35,13 @@ describe('planItems', () => {
     expect(label('w_i2')).toBe('Wall 6, 3.00 m')
     expect(label('o_entry')).toBe('Door on wall 1, 0.90 m wide')
     expect(label('o_win_bed')).toBe('Window on wall 3, 1.20 m wide')
+  })
+
+  test('photos and the tour start are elements too, with their room', () => {
+    const label = (id: string) => items.find((i) => i.id === id)!.label
+    expect(label(smallFlat.photos[0]!.fileId)).toBe('Photo 1, in Salón-cocina')
+    expect(label(smallFlat.photos[2]!.fileId)).toBe('Photo 3, in Baño, no position on the plan')
+    expect(label('start')).toBe('Tour start')
   })
 
   test('an unnamed room and an open gap still read well', () => {
@@ -44,8 +55,8 @@ describe('planItems', () => {
     )
   })
 
-  test('has nothing for an empty scene', () => {
-    expect(planItems(emptyScene)).toEqual([])
+  test('has only the tour start for an empty scene', () => {
+    expect(planItems(emptyScene)).toEqual([{ kind: 'start', id: 'start', label: 'Tour start' }])
   })
 })
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
@@ -15,7 +15,12 @@ function setup(scene: Scene = smallFlat) {
   )
   return { user }
 }
-const item = (name: RegExp | string) => screen.getByRole('button', { name })
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// canvas names end with the provenance (", detected"), so a string is matched as a prefix
+const item = (name: RegExp | string) =>
+  screen.getByRole('button', {
+    name: typeof name === 'string' ? new RegExp(`^${escape(name)}`) : name,
+  })
 const pressed = (name: RegExp | string) => item(name).getAttribute('aria-pressed')
 
 describe('PlanCanvas structure', () => {
@@ -100,7 +105,7 @@ describe('PlanCanvas selection', () => {
     expect(pressed('Wall 1, 8.00 m')).toBe('false')
     await user.click(item('Wall 1, 8.00 m'))
     expect(pressed('Wall 1, 8.00 m')).toBe('true')
-    expect(item('Wall 1, 8.00 m').querySelector('[data-halo="selected"]')).not.toBeNull()
+    expect(document.querySelector('[data-halo="selected"]')).not.toBeNull()
   })
 
   test('selecting another element moves the selection', async () => {
@@ -135,17 +140,37 @@ describe('PlanCanvas selection', () => {
 })
 
 describe('PlanCanvas keyboard', () => {
-  test('Tab reaches the elements and Enter or Space selects the focused one', async () => {
+  test('Tab goes to the canvas, then to one element, and the next Tab leaves', async () => {
     const { user } = setup()
-    await user.tab() // the canvas itself
+    await user.tab()
     expect(screen.getByRole('application')).toHaveFocus()
     await user.tab()
     expect(item(/^Room Salón/)).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(pressed(/^Room Salón/)).toBe('true')
     await user.tab()
+    expect(screen.getByRole('application').contains(document.activeElement)).toBe(false)
+  })
+
+  test('Space selects the focused element too', async () => {
+    const { user } = setup()
+    item(/^Room Dormitorio/).focus()
     await user.keyboard(' ')
     expect(pressed(/^Room Dormitorio/)).toBe('true')
+  })
+
+  test('only one element is a tab stop, and it follows the focus', async () => {
+    const { user } = setup()
+    const stops = () =>
+      [...document.querySelectorAll('[data-plan-item]')].filter(
+        (n) => n.getAttribute('tabindex') === '0',
+      )
+    expect(stops()).toHaveLength(1)
+    expect(stops()[0]).toBe(item(/^Room Salón/))
+    item(/^Room Salón/).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(stops()).toHaveLength(1)
+    expect(stops()[0]).toBe(item(/^Room Dormitorio/))
   })
 
   test('arrows walk the elements forward and back, and wrap around', async () => {
@@ -170,13 +195,15 @@ describe('PlanCanvas keyboard', () => {
     expect(item(/^Room Salón/)).toHaveFocus()
   })
 
-  test('the focused element gets a visible ring', async () => {
+  test('the focused element gets a ring in the top layer, above every wall', () => {
     setup()
-    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).toBeNull()
-    fireEvent.focus(item(/^Room Salón/))
-    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).not.toBeNull()
-    fireEvent.blur(item(/^Room Salón/))
-    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).toBeNull()
+    expect(document.querySelector('[data-halo="focus"]')).toBeNull()
+    act(() => item(/^Room Salón/).focus())
+    const halo = document.querySelector('[data-halo="focus"]')!
+    expect(halo).not.toBeNull()
+    expect(halo.parentElement!.lastElementChild).toBe(halo.closest('[data-halo-layer]'))
+    act(() => item(/^Room Salón/).blur())
+    expect(document.querySelector('[data-halo="focus"]')).toBeNull()
   })
 
   test('other keys do nothing', async () => {
@@ -184,5 +211,36 @@ describe('PlanCanvas keyboard', () => {
     item(/^Room Salón/).focus()
     await user.keyboard('a')
     expect(pressed(/^Room Salón/)).toBe('false')
+  })
+})
+
+describe('PlanCanvas provenance without color', () => {
+  test('names the provenance of each element', () => {
+    const scene = structuredClone(smallFlat)
+    scene.levels[0]!.walls[0]!.prov = { source: 'detected', confidence: 0.4 }
+    setup(scene)
+    expect(screen.getByRole('button', { name: 'Wall 1, 8.00 m, needs review' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Wall 2, 4.00 m, detected' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Wall 6, 3.00 m, confirmed' })).toBeInTheDocument()
+  })
+
+  test('detected walls have their own outline, not the dashes of review', () => {
+    setup()
+    const outline = item('Wall 2').querySelector('polygon[data-outline="detected"]')!
+    expect(outline).not.toBeNull()
+    expect(outline.getAttribute('stroke-dasharray')).not.toBe('6 4')
+  })
+
+  test('has a key with the three line styles under the plan', () => {
+    setup()
+    const key = screen.getByRole('list', { name: 'Line key' })
+    expect(key).toHaveTextContent('Confirmed')
+    expect(key).toHaveTextContent('Detected')
+    expect(key).toHaveTextContent('Needs review')
+  })
+
+  test('lines have a light outline so they read on a dark plan', () => {
+    setup()
+    expect(item('Wall 1').querySelector('[data-contrast]')).not.toBeNull()
   })
 })
