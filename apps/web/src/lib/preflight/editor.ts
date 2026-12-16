@@ -1,6 +1,7 @@
 // Pure, immutable state of the pre-flight editor: the draft scene plus undo/redo and the selection.
-// Everything the person touches becomes prov `user`. The reducer does not validate ranges: the
-// server answers 422 on save and the UI shows the issues. Ids come from an injectable uuid.
+// Everything the person touches becomes prov `user`. The reducer is pure and does not validate ranges: the
+// server answers 422 on save and the UI shows the issues. New ids travel in the action; build
+// those actions with `actions`.
 import { normalizeYaw, rescale } from '../scene/geometry'
 import {
   Scene as SceneSchema,
@@ -31,14 +32,14 @@ type OpeningPatch = Partial<Pick<Opening, 'type' | 'offsetM' | 'widthM' | 'heigh
 type RoomPatch = Partial<Pick<Room, 'name' | 'type' | 'polygon' | 'floorMaterialId'>>
 
 export type EditorAction =
-  | { type: 'addWall'; a: Point; b: Point; thicknessM: number }
+  | { type: 'addWall'; id: string; a: Point; b: Point; thicknessM: number }
   | { type: 'moveWallEnd'; id: string; end: 'a' | 'b'; to: Point }
   | { type: 'updateWall'; id: string; patch: Partial<Pick<Wall, 'thicknessM' | 'heightM'>> }
   | { type: 'deleteWall'; id: string }
-  | { type: 'addOpening'; wallId: string; kind: Opening['type']; offsetM: number }
+  | { type: 'addOpening'; id: string; wallId: string; kind: Opening['type']; offsetM: number }
   | { type: 'updateOpening'; id: string; patch: OpeningPatch }
   | { type: 'deleteOpening'; id: string }
-  | { type: 'addRoom'; polygon: Point[]; name?: string; roomType?: Room['type'] }
+  | { type: 'addRoom'; id: string; polygon: Point[]; name?: string; roomType?: Room['type'] }
   | { type: 'updateRoom'; id: string; patch: RoomPatch }
   | { type: 'deleteRoom'; id: string }
   | { type: 'setCalibration'; calibration: Calibration }
@@ -56,6 +57,39 @@ const DEFAULT_SIZE = {
   window: { widthM: 1.2, heightM: 1.2, sillM: 0.9 },
   opening: { widthM: 0.8, heightM: 2.1, sillM: 0 },
 } as const
+
+function randomUuid(): string {
+  if (typeof globalThis.crypto?.randomUUID === 'function') return globalThis.crypto.randomUUID()
+  // not a secure context: ids only need to be unique, not secret
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const n = Math.floor(Math.random() * 16)
+    return (c === 'x' ? n : (n & 0x3) | 0x8).toString(16)
+  })
+}
+
+/** Builders for the creating actions: the id is made here so the reducer stays pure. */
+export const actions = {
+  addWall: (a: Point, b: Point, thicknessM: number, id = `wall_${randomUuid()}`) =>
+    ({ type: 'addWall', id, a, b, thicknessM }) as const,
+  addOpening: (
+    wallId: string,
+    kind: Opening['type'],
+    offsetM: number,
+    id = `opening_${randomUuid()}`,
+  ) => ({ type: 'addOpening', id, wallId, kind, offsetM }) as const,
+  addRoom: (
+    polygon: Point[],
+    options: { name?: string; roomType?: Room['type'] } = {},
+    id = `room_${randomUuid()}`,
+  ) =>
+    ({
+      type: 'addRoom',
+      id,
+      polygon,
+      name: options.name ?? '',
+      roomType: options.roomType ?? 'other',
+    }) as const,
+}
 
 export const initEditor = (scene: Scene): EditorState => ({
   scene,
@@ -116,173 +150,166 @@ function commit(state: EditorState, scene: Scene, selection: Selection): EditorS
   return { scene, past, future: [], selection: kept }
 }
 
-/** `newUuid` is injectable so tests get stable ids. */
-export function createEditorReducer(newUuid: () => string = () => crypto.randomUUID()) {
-  const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
-    commit(state, scene, selection)
+const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
+  commit(state, scene, selection)
 
-  return function reducer(state: EditorState, action: EditorAction): EditorState {
-    const { scene } = state
-    switch (action.type) {
-      case 'addWall': {
-        const wall: Wall = {
-          id: `wall_${newUuid()}`,
-          a: action.a,
-          b: action.b,
-          thicknessM: action.thicknessM,
-          prov: USER,
-          openings: [],
-        }
-        const next = withLevel(scene, { walls: [...level(scene).walls, wall] })
-        return edit(state, next, { kind: 'wall', id: wall.id })
+export function editorReducer(state: EditorState, action: EditorAction): EditorState {
+  const { scene } = state
+  switch (action.type) {
+    case 'addWall': {
+      const wall: Wall = {
+        id: action.id,
+        a: action.a,
+        b: action.b,
+        thicknessM: action.thicknessM,
+        prov: USER,
+        openings: [],
       }
-      case 'moveWallEnd':
-        return edit(
-          state,
-          mapWalls(scene, (w) =>
-            w.id === action.id ? { ...w, [action.end]: action.to, prov: USER } : w,
-          ),
-        )
-      case 'updateWall':
-        return edit(
-          state,
-          mapWalls(scene, (w) => (w.id === action.id ? { ...w, ...action.patch, prov: USER } : w)),
-        )
-      case 'deleteWall':
-        return edit(
-          state,
-          withLevel(scene, { walls: level(scene).walls.filter((w) => w.id !== action.id) }),
-        )
-      case 'addOpening': {
-        const opening: Opening = {
-          id: `opening_${newUuid()}`,
-          type: action.kind,
-          offsetM: action.offsetM,
-          ...DEFAULT_SIZE[action.kind],
-          prov: USER,
-        }
-        const next = mapWalls(scene, (w) =>
-          w.id === action.wallId ? { ...w, openings: [...w.openings, opening] } : w,
-        )
-        return edit(
-          state,
-          next,
-          next === scene ? state.selection : { kind: 'opening', id: opening.id },
-        )
+      const next = withLevel(scene, { walls: [...level(scene).walls, wall] })
+      return edit(state, next, { kind: 'wall', id: wall.id })
+    }
+    case 'moveWallEnd':
+      return edit(
+        state,
+        mapWalls(scene, (w) =>
+          w.id === action.id ? { ...w, [action.end]: action.to, prov: USER } : w,
+        ),
+      )
+    case 'updateWall':
+      return edit(
+        state,
+        mapWalls(scene, (w) => (w.id === action.id ? { ...w, ...action.patch, prov: USER } : w)),
+      )
+    case 'deleteWall':
+      return edit(
+        state,
+        withLevel(scene, { walls: level(scene).walls.filter((w) => w.id !== action.id) }),
+      )
+    case 'addOpening': {
+      const opening: Opening = {
+        id: action.id,
+        type: action.kind,
+        offsetM: action.offsetM,
+        ...DEFAULT_SIZE[action.kind],
+        prov: USER,
       }
-      case 'updateOpening':
-        return edit(
-          state,
-          mapWalls(scene, (w) =>
-            w.openings.some((o) => o.id === action.id)
-              ? {
-                  ...w,
-                  openings: w.openings.map((o) =>
-                    o.id === action.id ? { ...o, ...action.patch, prov: USER } : o,
-                  ),
-                }
-              : w,
-          ),
-        )
-      case 'deleteOpening':
-        return edit(
-          state,
-          mapWalls(scene, (w) =>
-            w.openings.some((o) => o.id === action.id)
-              ? { ...w, openings: w.openings.filter((o) => o.id !== action.id) }
-              : w,
-          ),
-        )
-      case 'addRoom': {
-        const room: Room = {
-          id: `room_${newUuid()}`,
-          polygon: action.polygon,
-          prov: USER,
-          name: action.name ?? '',
-          type: action.roomType ?? 'other',
-          labelProv: USER,
-        }
-        const next = withLevel(scene, { rooms: [...level(scene).rooms, room] })
-        return edit(state, next, { kind: 'room', id: room.id })
+      const next = mapWalls(scene, (w) =>
+        w.id === action.wallId ? { ...w, openings: [...w.openings, opening] } : w,
+      )
+      return edit(
+        state,
+        next,
+        next === scene ? state.selection : { kind: 'opening', id: opening.id },
+      )
+    }
+    case 'updateOpening':
+      return edit(
+        state,
+        mapWalls(scene, (w) =>
+          w.openings.some((o) => o.id === action.id)
+            ? {
+                ...w,
+                openings: w.openings.map((o) =>
+                  o.id === action.id ? { ...o, ...action.patch, prov: USER } : o,
+                ),
+              }
+            : w,
+        ),
+      )
+    case 'deleteOpening':
+      return edit(
+        state,
+        mapWalls(scene, (w) =>
+          w.openings.some((o) => o.id === action.id)
+            ? { ...w, openings: w.openings.filter((o) => o.id !== action.id) }
+            : w,
+        ),
+      )
+    case 'addRoom': {
+      const room: Room = {
+        id: action.id,
+        polygon: action.polygon,
+        prov: USER,
+        name: action.name ?? '',
+        type: action.roomType ?? 'other',
+        labelProv: USER,
       }
-      case 'updateRoom': {
-        const { patch } = action
-        const label = 'name' in patch || 'type' in patch
-        return edit(
-          state,
-          mapRooms(scene, (r) =>
-            r.id !== action.id
-              ? r
-              : {
-                  ...r,
-                  ...patch,
-                  ...('polygon' in patch ? { prov: USER } : {}),
-                  ...(label ? { labelProv: USER } : {}),
-                },
-          ),
-        )
+      const next = withLevel(scene, { rooms: [...level(scene).rooms, room] })
+      return edit(state, next, { kind: 'room', id: room.id })
+    }
+    case 'updateRoom': {
+      const { patch } = action
+      const label = 'name' in patch || 'type' in patch
+      return edit(
+        state,
+        mapRooms(scene, (r) =>
+          r.id !== action.id
+            ? r
+            : {
+                ...r,
+                ...patch,
+                ...('polygon' in patch ? { prov: USER } : {}),
+                ...(label ? { labelProv: USER } : {}),
+              },
+        ),
+      )
+    }
+    case 'deleteRoom': {
+      const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
+      if (rooms.length === level(scene).rooms.length) return state
+      const photos = scene.photos.map((p) => (p.roomId === action.id ? { ...p, roomId: null } : p))
+      return edit(state, { ...withLevel(scene, { rooms }), photos })
+    }
+    case 'setCalibration':
+      return edit(state, calibrate(scene, action.calibration))
+    case 'confirm':
+      return edit(
+        state,
+        /(prov|Prov)$/.test(action.path)
+          ? (confirmAt(scene, action.path.split('/').slice(1)) as Scene)
+          : scene,
+      )
+    case 'assignPhoto':
+      return edit(state, {
+        ...scene,
+        photos: scene.photos.map((p) =>
+          p.fileId === action.fileId ? { ...p, roomId: action.roomId, assignmentProv: USER } : p,
+        ),
+      })
+    case 'setTourStart': {
+      const start = {
+        ...scene.tour.start,
+        position: action.position,
+        yawDeg: normalizeYaw(action.yawDeg),
+        prov: USER,
       }
-      case 'deleteRoom': {
-        const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
-        if (rooms.length === level(scene).rooms.length) return state
-        const photos = scene.photos.map((p) =>
-          p.roomId === action.id ? { ...p, roomId: null } : p,
-        )
-        return edit(state, { ...withLevel(scene, { rooms }), photos })
+      return edit(state, { ...scene, tour: { start } })
+    }
+    case 'setMaterialColor':
+      return edit(state, {
+        ...scene,
+        materials: scene.materials.map((m) =>
+          m.id === action.id ? { ...m, colorHex: action.colorHex, prov: USER } : m,
+        ),
+      })
+    case 'select':
+      return commit(state, scene, action.selection)
+    case 'undo': {
+      const previous = state.past.at(-1)
+      if (!previous) return state
+      const kept = exists(previous, state.selection) ? state.selection : null
+      return {
+        scene: previous,
+        past: state.past.slice(0, -1),
+        future: [scene, ...state.future],
+        selection: kept,
       }
-      case 'setCalibration':
-        return edit(state, calibrate(scene, action.calibration))
-      case 'confirm':
-        return edit(
-          state,
-          /(prov|Prov)$/.test(action.path)
-            ? (confirmAt(scene, action.path.split('/').slice(1)) as Scene)
-            : scene,
-        )
-      case 'assignPhoto':
-        return edit(state, {
-          ...scene,
-          photos: scene.photos.map((p) =>
-            p.fileId === action.fileId ? { ...p, roomId: action.roomId, assignmentProv: USER } : p,
-          ),
-        })
-      case 'setTourStart': {
-        const start = {
-          ...scene.tour.start,
-          position: action.position,
-          yawDeg: normalizeYaw(action.yawDeg),
-          prov: USER,
-        }
-        return edit(state, { ...scene, tour: { start } })
-      }
-      case 'setMaterialColor':
-        return edit(state, {
-          ...scene,
-          materials: scene.materials.map((m) =>
-            m.id === action.id ? { ...m, colorHex: action.colorHex, prov: USER } : m,
-          ),
-        })
-      case 'select':
-        return commit(state, scene, action.selection)
-      case 'undo': {
-        const previous = state.past.at(-1)
-        if (!previous) return state
-        const kept = exists(previous, state.selection) ? state.selection : null
-        return {
-          scene: previous,
-          past: state.past.slice(0, -1),
-          future: [scene, ...state.future],
-          selection: kept,
-        }
-      }
-      case 'redo': {
-        const [next, ...future] = state.future
-        if (!next) return state
-        const kept = exists(next, state.selection) ? state.selection : null
-        return { scene: next, past: [...state.past, scene], future, selection: kept }
-      }
+    }
+    case 'redo': {
+      const [next, ...future] = state.future
+      if (!next) return state
+      const kept = exists(next, state.selection) ? state.selection : null
+      return { scene: next, past: [...state.past, scene], future, selection: kept }
     }
   }
 }
-
-export const editorReducer = createEditorReducer()

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 import { PreflightProvider, usePreflight } from './context'
+import { actions } from './editor'
 import { emptyScene } from './test-scene'
 
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -17,7 +18,7 @@ describe('usePreflight', () => {
 
   test('dispatch edits and undoes the scene', () => {
     const { result } = renderHook(() => usePreflight(), { wrapper })
-    act(() => result.current.dispatch({ type: 'addWall', a: [0, 0], b: [1, 0], thicknessM: 0.2 }))
+    act(() => result.current.dispatch(actions.addWall([0, 0], [1, 0], 0.2)))
     expect(result.current.state.scene.levels[0]!.walls).toHaveLength(1)
     act(() => result.current.dispatch({ type: 'undo' }))
     expect(result.current.state.scene).toBe(emptyScene)
