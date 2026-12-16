@@ -29,6 +29,44 @@ afterEach(() => {
 })
 
 describe('useMinWidth', () => {
+  it('reads the token once, not on every render', () => {
+    document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
+    const read = vi.spyOn(window, 'getComputedStyle')
+    const { rerender } = render(<Probe token="--breakpoint-editor" />)
+    const first = read.mock.calls.length
+    rerender(<Probe token="--breakpoint-editor" />)
+    rerender(<Probe token="--breakpoint-editor" />)
+    expect(read.mock.calls.length).toBe(first)
+    read.mockRestore()
+  })
+
+  it('keeps looking when the stylesheet arrives late, and settles on wide', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Probe token="--breakpoint-editor" />)
+      expect(screen.getByText('narrow')).toBeInTheDocument()
+      document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
+      act(() => {
+        vi.advanceTimersByTime(500)
+      })
+      expect(screen.getByText('wide')).toBeInTheDocument()
+      expect(window.matchMedia).toHaveBeenCalledWith('(width >= 80rem)')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('stops looking on unmount', () => {
+    vi.useFakeTimers()
+    try {
+      const { unmount } = render(<Probe token="--breakpoint-editor" />)
+      unmount()
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('asks the media query built from the breakpoint token', () => {
     document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
     render(<Probe token="--breakpoint-editor" />)
