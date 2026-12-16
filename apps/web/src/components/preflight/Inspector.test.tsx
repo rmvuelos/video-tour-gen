@@ -114,7 +114,11 @@ describe('Inspector without a selection', () => {
     const { user } = setup()
     await open(user, 'All elements')
     const list = screen.getByRole('list', { name: 'All elements' })
-    expect(within(list).getAllByRole('button')).toHaveLength(14)
+    expect(within(list).getAllByRole('button')).toHaveLength(14) // the ones that can be selected
+    // photo pins and the tour start are listed too, with their data, as plain text
+    expect(within(list).getAllByRole('listitem')).toHaveLength(18)
+    expect(within(list).getByText('Photo 1, in Salón-cocina')).toBeInTheDocument()
+    expect(within(list).getByText('Tour start')).toBeInTheDocument()
     await user.click(within(list).getByRole('button', { name: 'Wall 1, 8.00 m' }))
     expect(selection()).toBe('{"kind":"wall","id":"w_s"}')
   })
