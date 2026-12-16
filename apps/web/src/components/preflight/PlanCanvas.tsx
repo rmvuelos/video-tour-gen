@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
@@ -8,6 +17,7 @@ import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
 import {
   HaloLayer,
+  focusVisible,
   OpeningShape,
   PinShape,
   RoomShape,
@@ -20,6 +30,8 @@ import { ZoomControls } from './ZoomControls'
 
 const HELP =
   'Arrow keys move between elements; Enter selects; Esc clears. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
+const EDGE_PX = 8 // an element closer than this to the edge of the canvas counts as hidden
+const CONTROLS_BAND_PX = 80 // the strip along the bottom that the controls and chips cover
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
 
 type Props = {
@@ -90,6 +102,25 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
     }
   }
 
+  /** A focused element must not sit under the controls or past the edge (WCAG 2.4.11). */
+  function onFocus(e: FocusEvent<HTMLDivElement>) {
+    const target = e.target as Element
+    if (!target.hasAttribute('data-plan-item') || !focusVisible(target)) return
+    const box = e.currentTarget.getBoundingClientRect()
+    const r = target.getBoundingClientRect()
+    const hidden =
+      r.left < box.left + EDGE_PX ||
+      r.right > box.right - EDGE_PX ||
+      r.top < box.top + EDGE_PX ||
+      r.bottom > box.bottom - CONTROLS_BAND_PX
+    if (!hidden || !box.width || !box.height) return
+    const [fx, fy] = [
+      ((r.left + r.right) / 2 - box.left) / box.width,
+      ((r.top + r.bottom) / 2 - box.top) / box.height,
+    ]
+    nav.center([view.x + fx * view.w, view.y + fy * view.h])
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
     const target = e.target as Element
@@ -143,6 +174,7 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
           aria-describedby={helpId}
           tabIndex={0}
           onKeyDown={onKeyDown}
+          onFocus={onFocus}
           onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
           onBlur={nav.reset}
           {...nav.gestureProps}
