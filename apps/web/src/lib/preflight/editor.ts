@@ -15,6 +15,7 @@ import {
 import { canRecalibrate } from './calibration'
 import { USER, confirmAt } from './confirm'
 import { deepEqual, merge } from './same'
+import { defaultTourStart, pointInPolygon } from './tour-start'
 
 export const HISTORY_LIMIT = 100
 
@@ -57,6 +58,7 @@ export type EditorAction =
   | { type: 'undo' }
   | { type: 'redo' }
 
+const DEFAULT = { source: 'default' } as const
 const DEFAULT_SIZE = {
   door: { widthM: 0.8, heightM: 2.1, sillM: 0 },
   window: { widthM: 1.2, heightM: 1.2, sillM: 0.9 },
@@ -139,6 +141,17 @@ function commit(state: EditorState, scene: Scene, selection: Selection): EditorS
 
 const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
   commit(state, scene, selection)
+
+/** The tour must start inside a room (the backend rejects it otherwise): put it in the largest. */
+function startInsideARoom(scene: Scene): Scene {
+  const { rooms } = level(scene)
+  const { start } = scene.tour
+  if (rooms.some((r) => pointInPolygon(start.position, r.polygon))) return scene
+  const position = defaultTourStart(rooms)
+  // shortcut: with no room left there is nothing valid to point at; the backend will say so
+  if (position === null) return scene
+  return { ...scene, tour: { start: { ...start, position, prov: DEFAULT } } }
+}
 
 function recalibrated(scene: Scene, calibration: Calibration): Scene {
   const result = canRecalibrate(scene, calibration)
@@ -229,7 +242,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         labelProv: USER,
       }
       const next = withLevel(scene, { rooms: [...level(scene).rooms, room] })
-      return edit(state, next, { kind: 'room', id: room.id })
+      return edit(state, startInsideARoom(next), { kind: 'room', id: room.id })
     }
     case 'updateRoom': {
       const { patch } = action
@@ -238,22 +251,26 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...('polygon' in patch ? { prov: USER } : {}),
         ...(label ? { labelProv: USER } : {}),
       }
-      return edit(
-        state,
-        mapRooms(scene, (r) => (r.id === action.id ? merge(r, { ...patch, ...stamp }) : r)),
+      const next = mapRooms(scene, (r) =>
+        r.id === action.id ? merge(r, { ...patch, ...stamp }) : r,
       )
+      return edit(state, 'polygon' in patch ? startInsideARoom(next) : next)
     }
     case 'deleteRoom': {
       const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
       if (rooms.length === level(scene).rooms.length) return state
-      const photos = scene.photos.map((p) => (p.roomId === action.id ? { ...p, roomId: null } : p))
-      return edit(state, { ...withLevel(scene, { rooms }), photos })
+      const photos = scene.photos.map((p) =>
+        p.roomId === action.id ? { ...p, roomId: null, assignmentProv: DEFAULT } : p,
+      )
+      return edit(state, startInsideARoom({ ...withLevel(scene, { rooms }), photos }))
     }
     case 'setCalibration':
       return edit(state, recalibrated(scene, action.calibration))
     case 'confirm':
       return edit(state, confirmAt(scene, action.path))
     case 'assignPhoto': {
+      if (action.roomId !== null && !level(scene).rooms.some((r) => r.id === action.roomId))
+        return state
       const photos = scene.photos.map((p) =>
         p.fileId === action.fileId ? merge(p, { roomId: action.roomId, assignmentProv: USER }) : p,
       )
