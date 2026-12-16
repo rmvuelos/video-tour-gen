@@ -113,3 +113,10 @@ export function validateLevelHeight(scene: Scene, heightM: number): string | nul
 
 export const validateRoomName = (name: string) =>
   name.length > 60 ? 'At most 60 characters' : null
+
+/** A wall that does not exist yet: inside the plane and long enough. */
+export function validateNewWall(a: Point, b: Point): string | null {
+  if ([...a, ...b].some((v) => Math.abs(v) > MAX_COORD))
+    return `Within ${MAX_COORD} m of the origin`
+  return wallLength(a, b) < MIN_WALL_M - 1e-9 ? `At least ${MIN_WALL_M} m long` : null
+}
