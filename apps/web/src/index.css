@@ -193,6 +193,8 @@
   --spacing-brand-mark: 47px;
   --spacing-plan-card: 110px;
   --spacing-summary: 449px;
+  /* Height of the floor plan canvas (frame 6:388, 1071 x 515). */
+  --spacing-canvas: 515px;
   --spacing-hero: 38px;
   --spacing-section: 45px;
   --spacing-stack: 29px;

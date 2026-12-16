@@ -72,20 +72,15 @@ describe('PlanCanvas structure', () => {
 describe('PlanCanvas colors by provenance', () => {
   const tone = (name: string) => item(name).getAttribute('data-tone')
 
-  test('detected walls are accent, confirmed ones are ink', () => {
+  test('detected walls are accent', () => {
     setup()
     expect(tone('Wall 1, 8.00 m')).toBe('detected')
-    setupAgain()
   })
-  function setupAgain() {
-    document.body.innerHTML = ''
-    render(
-      <PreflightProvider initialScene={cleanFlat}>
-        <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} />
-      </PreflightProvider>,
-    )
+
+  test('confirmed walls are ink', () => {
+    setup(cleanFlat)
     expect(tone('Wall 1, 8.00 m')).toBe('confirmed')
-  }
+  })
 
   test('low confidence is dashed in the warning color', () => {
     const scene = structuredClone(smallFlat)
