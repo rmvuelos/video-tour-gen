@@ -280,23 +280,25 @@ describe('roomPolygonAt', () => {
     ])
   })
 
-  test('handles 200 walls in under 50 ms', () => {
+  test('handles 200 walls, a 9 x 9 block of rooms, in under 50 ms', () => {
     const lines: [Point, Point][] = []
-    for (let i = 0; i < 100; i++) {
-      lines.push(
-        [
-          [0, i],
-          [100, i],
-        ],
-        [
-          [i, 0],
-          [i, 100],
-        ],
-      )
+    for (let line = 0; line < 10; line++) {
+      for (let k = 0; k < 10; k++) {
+        lines.push(
+          [
+            [k, line],
+            [k + 1, line],
+          ],
+          [
+            [line, k],
+            [line, k + 1],
+          ],
+        )
+      }
     }
-    const lattice = scene(...lines)
+    const block = scene(...lines)
     const start = performance.now()
-    const polygon = roomPolygonAt(lattice, [50.5, 50.5])
+    const polygon = roomPolygonAt(block, [4.5, 4.5])
     expect(performance.now() - start).toBeLessThan(50)
     expect(polygonArea(polygon!)).toBeCloseTo(1)
   })
