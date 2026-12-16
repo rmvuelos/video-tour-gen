@@ -73,30 +73,173 @@ describe('keyboard zoom', () => {
 })
 
 describe('wheel', () => {
-  test('zooms around the pointer and keeps the page from scrolling', () => {
+  test('ctrl or cmd + wheel zooms around the pointer and keeps the page from scrolling', () => {
     const start = view()
-    const wheel = createEvent.wheel(app, { deltaY: -200, clientX: 100, clientY: 50 }) // top-left
+    const wheel = createEvent.wheel(app, { deltaY: -100, ctrlKey: true, clientX: 100, clientY: 50 }) // top-left
     fireEvent(app, wheel)
     expect(wheel.defaultPrevented).toBe(true)
     const next = view()
     expect(next.w).toBeLessThan(start.w)
     expect(next.x).toBeCloseTo(start.x, 6) // the corner under the pointer stays put
     expect(next.y).toBeCloseTo(start.y, 6)
+    fireEvent.click(screen.getByRole('button', { name: 'Fit plan to view' }))
+    fireEvent.wheel(app, { deltaY: -100, metaKey: true, clientX: 600, clientY: 300 })
+    expect(view().w).toBeLessThan(start.w)
+  })
+
+  test('a plain wheel scrolls the page: it does not zoom nor get prevented', () => {
+    const start = view()
+    const wheel = createEvent.wheel(app, { deltaY: -200, clientX: 600, clientY: 300 })
+    fireEvent(app, wheel)
+    expect(wheel.defaultPrevented).toBe(false)
+    expect(view()).toEqual(start)
   })
 
   test('scrolling the other way zooms out', () => {
     const start = view()
-    fireEvent.wheel(app, { deltaY: 200, clientX: 600, clientY: 300 })
+    fireEvent.wheel(app, { deltaY: 100, ctrlKey: true, clientX: 600, clientY: 300 })
     expect(view().w).toBeGreaterThan(start.w)
   })
 
-  test('a pinch on a trackpad (ctrl + wheel) zooms faster', () => {
-    const plain = view()
-    fireEvent.wheel(app, { deltaY: -10, clientX: 600, clientY: 300 })
-    const slow = plain.w - view().w
-    fireEvent.click(screen.getByRole('button', { name: 'Fit plan to view' }))
+  test('a trackpad pinch (small deltas) zooms faster than a mouse wheel notch', () => {
+    const start = view()
     fireEvent.wheel(app, { deltaY: -10, ctrlKey: true, clientX: 600, clientY: 300 })
-    expect(plain.w - view().w).toBeGreaterThan(slow)
+    expect(view().w).toBeCloseTo(start.w / Math.exp(0.1), 6)
+  })
+
+  test('line-based wheels (Firefox) count as 16 px per line', () => {
+    const start = view()
+    fireEvent.wheel(app, { deltaY: -6, deltaMode: 1, ctrlKey: true, clientX: 600, clientY: 300 })
+    expect(view().w).toBeCloseTo(start.w / Math.exp(6 * 16 * 0.002), 6)
+  })
+})
+
+describe('keyboard guards', () => {
+  test('browser shortcuts (ctrl, cmd, alt + key) are left alone', () => {
+    const start = view()
+    for (const mod of [{ ctrlKey: true }, { metaKey: true }]) {
+      const e = createEvent.keyDown(app, { key: '+', ...mod })
+      fireEvent(app, e)
+      expect(e.defaultPrevented).toBe(false)
+    }
+    fireEvent.keyDown(app, { key: '0', ctrlKey: true })
+    expect(view()).toEqual(start)
+  })
+
+  test('plus, minus and zero are handled, so the page does not react to them', () => {
+    for (const key of ['+', '-', '0']) {
+      const e = createEvent.keyDown(app, { key })
+      fireEvent(app, e)
+      expect(e.defaultPrevented).toBe(true)
+    }
+  })
+
+  test('keys typed on a control inside the canvas are not hijacked', () => {
+    const start = view()
+    const fit = screen.getByRole('button', { name: 'Fit plan to view' })
+    const zoom = createEvent.keyDown(fit, { key: '+' })
+    fireEvent(fit, zoom)
+    expect(zoom.defaultPrevented).toBe(false)
+    fireEvent.keyDown(fit, { key: ' ' })
+    expect(app.style.cursor).toBe('')
+    expect(view()).toEqual(start)
+  })
+
+  test('the controls are not inside the application region', () => {
+    expect(app).not.toContainElement(screen.getByRole('button', { name: 'Zoom in' }))
+  })
+
+  test('space on the canvas is prevented, so the page does not scroll', () => {
+    const e = createEvent.keyDown(app, { key: ' ' })
+    fireEvent(app, e)
+    expect(e.defaultPrevented).toBe(true)
+  })
+})
+
+describe('moving the view without dragging', () => {
+  const zoomedIn = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    return view()
+  }
+
+  test('alt + arrows move the view by a tenth of it', () => {
+    const start = zoomedIn()
+    fireEvent.keyDown(app, { key: 'ArrowRight', altKey: true })
+    expect(view().x).toBeCloseTo(start.x + 0.1 * start.w, 6)
+    fireEvent.keyDown(app, { key: 'ArrowDown', altKey: true })
+    expect(view().y).toBeCloseTo(start.y + 0.1 * start.h, 6)
+    fireEvent.keyDown(app, { key: 'ArrowLeft', altKey: true })
+    fireEvent.keyDown(app, { key: 'ArrowUp', altKey: true })
+    expect(view().x).toBeCloseTo(start.x, 6)
+    expect(view().y).toBeCloseTo(start.y, 6)
+  })
+
+  test('the pan buttons do the same', () => {
+    const start = zoomedIn()
+    fireEvent.click(screen.getByRole('button', { name: 'Pan right' }))
+    expect(view().x).toBeCloseTo(start.x + 0.1 * start.w, 6)
+    fireEvent.click(screen.getByRole('button', { name: 'Pan down' }))
+    expect(view().y).toBeCloseTo(start.y + 0.1 * start.h, 6)
+    fireEvent.click(screen.getByRole('button', { name: 'Pan left' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pan up' }))
+    expect(view().x).toBeCloseTo(start.x, 6)
+    expect(view().y).toBeCloseTo(start.y, 6)
+  })
+
+  test('the instructions say how', () => {
+    expect(document.body).toHaveTextContent('Alt+arrows')
+  })
+})
+
+describe('gestures', () => {
+  test('a press on a control is not the start of a gesture', () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
+    const start = view()
+    const plus = screen.getByRole('button', { name: 'Zoom in' })
+    pointer('pointerdown', plus, { pointerId: 1, button: 1, clientX: 500, clientY: 300 })
+    pointer('pointermove', plus, { pointerId: 1, clientX: 600, clientY: 300 })
+    expect(view()).toEqual(start)
+  })
+
+  test('the middle button does not autoscroll', () => {
+    const down = createEvent.mouseDown(app, { button: 1 })
+    fireEvent(app, down)
+    expect(down.defaultPrevented).toBe(true)
+    const aux = createEvent(
+      'auxclick',
+      app,
+      Object.assign({ bubbles: true, cancelable: true }, { button: 1 }),
+    )
+    fireEvent(app, aux)
+    expect(aux.defaultPrevented).toBe(true)
+  })
+
+  test('a lost pointer capture forgets the finger, so a lone touch cannot pinch', () => {
+    const start = view()
+    pointer('pointerdown', app, { pointerId: 1, button: 0, clientX: 500, clientY: 300 })
+    fireEvent(app, createEvent('lostpointercapture', app, { bubbles: true }))
+    pointer('pointerdown', app, { pointerId: 2, button: 0, clientX: 700, clientY: 300 })
+    pointer('pointermove', app, { pointerId: 2, clientX: 900, clientY: 300 })
+    expect(view().w).toBe(start.w) // one finger only: nothing to pinch
+  })
+
+  test('blur forgets the fingers too', () => {
+    const start = view()
+    pointer('pointerdown', app, { pointerId: 1, button: 0, clientX: 500, clientY: 300 })
+    fireEvent.blur(app)
+    pointer('pointerdown', app, { pointerId: 2, button: 0, clientX: 700, clientY: 300 })
+    pointer('pointermove', app, { pointerId: 2, clientX: 900, clientY: 300 })
+    expect(view().w).toBe(start.w)
+  })
+
+  test('the page may scroll vertically until two fingers are down', () => {
+    expect(app.className).toContain('touch-pan-y')
+    pointer('pointerdown', app, { pointerId: 1, button: 0, clientX: 500, clientY: 300 })
+    pointer('pointerdown', app, { pointerId: 2, button: 0, clientX: 700, clientY: 300 })
+    expect(app.className).toContain('touch-none')
+    pointer('pointerup', app, { pointerId: 2 })
+    expect(app.className).toContain('touch-pan-y')
   })
 })
 
