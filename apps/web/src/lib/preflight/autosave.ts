@@ -1,13 +1,23 @@
 // Debounced autosave of the whole draft. One save at a time; a change during a save is queued and
-// only the latest goes out. A 409 stops saving for good (nothing is overwritten), a 422 waits for
-// the next edit, and network errors retry with a bounded backoff.
+// only the latest goes out. A 409 stops saving for good (nothing is overwritten) unless the server
+// turns out to hold exactly what was sent (the PUT answer got lost); a 422 or a client error waits
+// for the next edit; network and server errors retry with a bounded backoff that an edit cancels.
+// Unmounting with unsaved changes sends them once, unaborted.
 import { useEffect, useState } from 'react'
-import { SceneConflictError, SceneInvalidError, saveSceneDraft, type SceneIssue } from '../scene'
+import { ApiRequestError } from '../api'
+import {
+  SceneConflictError,
+  SceneInvalidError,
+  getSceneDraft,
+  saveSceneDraft,
+  type SceneIssue,
+} from '../scene'
 import type { Scene } from '../scene/schema'
 import type { EditorState } from './editor'
 
 const AUTOSAVE_DEBOUNCE_MS = 800
 const RETRY_DELAYS_MS = [1000, 2000, 4000]
+const RETRYABLE_4XX = new Set([408, 429])
 
 type AutosaveStatus = 'saved' | 'saving' | 'error' | 'conflict' | 'invalid'
 export type AutosaveState = {
@@ -19,6 +29,23 @@ export type AutosaveState = {
 
 const SAVED: AutosaveState = { status: 'saved', issues: [], code: null }
 
+const retryable = (error: unknown) =>
+  !(error instanceof ApiRequestError) || error.status >= 500 || RETRYABLE_4XX.has(error.status)
+
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const [ka, kb] = [Object.keys(a), Object.keys(b)]
+  return (
+    ka.length === kb.length &&
+    ka.every(
+      (k) =>
+        k in b && sameJson((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+    )
+  )
+}
+
 function createAutosaver(
   projectId: string,
   initial: { revision: number; scene: Scene },
@@ -27,31 +54,75 @@ function createAutosaver(
   let revision = initial.revision
   let saved = initial.scene
   let latest = initial.scene
+  let sent = initial.scene
   let busy = false
-  let stopped = false
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let conflicted = false
+  let quiet = false // unmounted with changes pending: finish the job, report nothing
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let wake: (() => void) | null = null
   let control = new AbortController()
+
   const report = (state: AutosaveState) => {
-    if (!control.signal.aborted) onChange(state)
+    if (!quiet && !control.signal.aborted) onChange(state)
   }
-  const sleep = (ms: number) => new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))
+  const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+  const syncUnloadWarning = () =>
+    latest !== saved
+      ? window.addEventListener('beforeunload', warn)
+      : window.removeEventListener('beforeunload', warn)
+
+  /** Resolves true when the wait ran out, false when an edit, an abort or stop() cut it short. */
+  const sleep = (ms: number) =>
+    new Promise<boolean>((resolve) => {
+      const done = (elapsed: boolean) => {
+        clearTimeout(retryTimer)
+        wake = null
+        resolve(elapsed)
+      }
+      wake = () => done(false)
+      retryTimer = setTimeout(() => done(true), ms)
+      control.signal.addEventListener('abort', wake, { once: true })
+    })
+
+  const schedule = () => {
+    clearTimeout(debounceTimer)
+    wake?.()
+    debounceTimer = setTimeout(() => void flush(), AUTOSAVE_DEBOUNCE_MS)
+    report({ ...SAVED, status: 'saving' })
+  }
+
+  /** After a 409: is the server already holding what we sent? Then take its revision. */
+  async function serverHoldsSent(): Promise<boolean> {
+    try {
+      const draft = await getSceneDraft(projectId, control.signal)
+      if (draft === null || !sameJson(draft.scene, sent)) return false
+      ;[revision, saved] = [draft.revision, sent]
+      syncUnloadWarning()
+      return true
+    } catch {
+      return false // cannot tell: it stays a real conflict
+    }
+  }
 
   async function flush() {
-    if (busy || stopped || control.signal.aborted) return
+    if (busy || conflicted || control.signal.aborted) return
     busy = true
     let failures = 0
     try {
       while (latest !== saved && !control.signal.aborted) {
         report({ ...SAVED, status: 'saving' })
-        const sent = latest
+        sent = latest
         try {
           const answer = await saveSceneDraft(projectId, revision, sent, control.signal)
           if (control.signal.aborted) return
           ;[revision, saved, failures] = [answer.revision, sent, 0]
+          syncUnloadWarning()
         } catch (error) {
           if (control.signal.aborted) return
           if (error instanceof SceneConflictError) {
-            stopped = true
+            if (error.code === 'revision_conflict' && (await serverHoldsSent())) continue
+            conflicted = true
             return report({ status: 'conflict', issues: [], code: error.code })
           }
           if (error instanceof SceneInvalidError) {
@@ -59,30 +130,40 @@ function createAutosaver(
           }
           report({ ...SAVED, status: 'error' })
           const delay = RETRY_DELAYS_MS[failures++]
-          if (delay === undefined) return
-          await sleep(delay)
+          if (quiet || delay === undefined || !retryable(error)) return
+          if (!(await sleep(delay)) && !quiet) return
         }
       }
       report(SAVED)
     } finally {
       busy = false
+      // an edit arrived while saving or waiting and nothing else will pick it up
+      if (!conflicted && !quiet && !control.signal.aborted && latest !== sent) schedule()
     }
   }
 
   return {
     start() {
       control = new AbortController()
+      quiet = false
     },
     push(scene: Scene) {
-      if (scene === latest || stopped) return
+      if (scene === latest || conflicted) return
       latest = scene
-      report({ ...SAVED, status: 'saving' })
-      clearTimeout(timer)
-      timer = setTimeout(() => void flush(), AUTOSAVE_DEBOUNCE_MS)
+      syncUnloadWarning()
+      schedule()
     },
     stop() {
-      clearTimeout(timer)
-      control.abort()
+      clearTimeout(debounceTimer)
+      window.removeEventListener('beforeunload', warn)
+      if (latest !== saved && !conflicted) {
+        quiet = true // the last edits must not die with the component
+        wake?.()
+        void flush()
+      } else {
+        wake?.()
+        control.abort()
+      }
     },
   }
 }
