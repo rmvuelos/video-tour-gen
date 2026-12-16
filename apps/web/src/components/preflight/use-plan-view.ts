@@ -22,14 +22,16 @@ import {
 const ZOOM_STEP = 1.25
 const WHEEL_SPEED = 0.002
 const PINCH_WHEEL_SPEED = 0.01 // a trackpad pinch arrives as ctrl + wheel with small deltas
+const PINCH_MAX_DELTA = 50 // a mouse wheel notch is 100 or more
+const KEY_PAN = 0.1 // fraction of the view per key press or button
 const LINE_PX = 16 // Firefox reports mouse wheels in lines
 const MIDDLE_BUTTON = 1
 
 type Fraction = [number, number]
 
 /**
- * The viewBox of the canvas and the gestures that move it: wheel, pinch, two-finger pan, middle
- * button, and space + drag. Nothing animates: a view change is immediate, so reduced motion needs
+ * The viewBox of the canvas and the gestures that move it: ctrl/cmd + wheel (a plain wheel scrolls
+ * the page), pinch, two-finger pan, middle button, and space + drag. Nothing animates: a view change is immediate, so reduced motion needs
  * no special case.
  */
 export function usePlanView(
@@ -61,14 +63,24 @@ export function usePlanView(
     if (!el) return
     // not a React prop: React listens to wheel as passive, which cannot stop the page scrolling
     const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return // let the page scroll
       e.preventDefault()
       const [fx, fy] = fraction(e)
       const delta = e.deltaY * (e.deltaMode === 1 ? LINE_PX : 1)
-      const speed = e.ctrlKey ? PINCH_WHEEL_SPEED : WHEEL_SPEED
+      const pinching = e.ctrlKey && Math.abs(delta) < PINCH_MAX_DELTA
+      const speed = pinching ? PINCH_WHEEL_SPEED : WHEEL_SPEED
       update((v) => zoomAt(v, Math.exp(-delta * speed), fx, fy, frame))
     }
+    // the middle button would start the browser's autoscroll
+    const noMiddle = (e: MouseEvent) => e.button === MIDDLE_BUTTON && e.preventDefault()
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    el.addEventListener('mousedown', noMiddle)
+    el.addEventListener('auxclick', noMiddle)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('mousedown', noMiddle)
+      el.removeEventListener('auxclick', noMiddle)
+    }
   }, [ref, fraction, update, frame])
 
   const pointers = useRef(new Map<number, Fraction>())
@@ -76,6 +88,12 @@ export function usePlanView(
   const moved = useRef(false)
   const space = useRef(false)
   const [spaceDown, setSpaceDown] = useState(false)
+  const [multiTouch, setMultiTouch] = useState(false)
+  const forget = () => {
+    pointers.current.clear()
+    dragging.current = null
+    setMultiTouch(false)
+  }
   const setSpace = (down: boolean) => {
     space.current = down
     setSpaceDown(down)
@@ -83,11 +101,13 @@ export function usePlanView(
 
   const gestureProps = {
     onPointerDown(e: PointerEvent<HTMLElement>) {
+      if ((e.target as Element).closest('button')) return // a press on a control is not a gesture
       if (pointers.current.size === 0) moved.current = false
       pointers.current.set(e.pointerId, fraction(e))
       const panning = e.button === MIDDLE_BUTTON || (e.button === 0 && space.current)
       if (pointers.current.size > 1) dragging.current = null
       else if (panning) dragging.current = e.pointerId
+      setMultiTouch(pointers.current.size > 1)
       if (panning || pointers.current.size > 1) {
         e.preventDefault() // no autoscroll on the middle button
         e.currentTarget.setPointerCapture?.(e.pointerId)
@@ -110,8 +130,10 @@ export function usePlanView(
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       pointers.current.delete(e.pointerId)
+      setMultiTouch(pointers.current.size > 1)
       if (dragging.current === e.pointerId) dragging.current = null
     },
+    onLostPointerCapture: forget,
     // the click that ends a drag must not select what is under the pointer
     onClickCapture(e: { stopPropagation: () => void }) {
       if (!moved.current) return
@@ -124,9 +146,16 @@ export function usePlanView(
     view,
     panReady: spaceDown,
     setSpace,
+    multiTouch,
+    /** Blur: forget the space key and any finger that never reported its end. */
+    reset: () => {
+      setSpace(false)
+      forget()
+    },
     gestureProps: { ...gestureProps, onPointerCancel: gestureProps.onPointerUp },
     zoomIn: () => update((v) => zoomAt(v, ZOOM_STEP, 0.5, 0.5, frame)),
     zoomOut: () => update((v) => zoomAt(v, 1 / ZOOM_STEP, 0.5, 0.5, frame)),
+    pan: (dx: number, dy: number) => update((v) => panBy(v, -dx * KEY_PAN, -dy * KEY_PAN, frame)),
     fitAll: () => update(() => fit(frame)),
     center: (px: Fraction) => update((v) => centerOn(v, px, frame)),
   }

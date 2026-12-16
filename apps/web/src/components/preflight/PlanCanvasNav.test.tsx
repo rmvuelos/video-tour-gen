@@ -209,7 +209,8 @@ describe('gestures', () => {
     const aux = createEvent(
       'auxclick',
       app,
-      Object.assign({ bubbles: true, cancelable: true }, { button: 1 }),
+      { button: 1 },
+      { EventType: 'MouseEvent', defaultInit: { bubbles: true, cancelable: true } },
     )
     fireEvent(app, aux)
     expect(aux.defaultPrevented).toBe(true)

@@ -19,7 +19,7 @@ import { usePlanView } from './use-plan-view'
 import { ZoomControls } from './ZoomControls'
 
 const HELP =
-  'Press Tab or the arrow keys to move between rooms, walls and openings, Enter to select one and Escape to clear the selection. Zoom with the wheel, a pinch, or the plus, minus and 0 keys; hold Space and drag, or use two fingers, to move the plan.'
+  'Arrow keys move between elements; Enter selects; Esc clears. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
 
 type Props = {
@@ -91,7 +91,15 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === ' ') nav.setSpace(true)
+    if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
+    const target = e.target as Element
+    const onCanvas = target === e.currentTarget
+    if (!onCanvas && !target.hasAttribute('data-plan-item')) return
+    if (e.key === ' ') {
+      e.preventDefault() // no page scroll
+      nav.setSpace(true)
+      return
+    }
     const zoom = {
       '+': nav.zoomIn,
       '=': nav.zoomIn,
@@ -99,16 +107,26 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
       _: nav.zoomOut,
       '0': nav.fitAll,
     }[e.key]
-    if (zoom) return zoom()
+    if (zoom) {
+      e.preventDefault()
+      return zoom()
+    }
     if (e.key === 'Escape') {
       if (selection === null) return
       e.preventDefault()
       dispatch({ type: 'select', selection: null })
       return
     }
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
-    if (step === undefined) return
+    const arrow = {
+      ArrowRight: [1, 0],
+      ArrowDown: [0, 1],
+      ArrowLeft: [-1, 0],
+      ArrowUp: [0, -1],
+    }[e.key]
+    if (!arrow) return
     e.preventDefault()
+    if (e.altKey) return nav.pan(arrow[0]!, arrow[1]!)
+    const step = arrow[0]! + arrow[1]!
     const stops = [...e.currentTarget.querySelectorAll<SVGElement>('[data-plan-item]')]
     const at = stops.findIndex((s) => s === document.activeElement)
     const next = at === -1 ? 0 : (at + step + stops.length) % stops.length
@@ -117,70 +135,77 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null }: Props)
 
   return (
     <div>
-      <div
-        ref={ref}
-        role="application"
-        aria-label="Floor plan"
-        aria-describedby={helpId}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-        onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
-        onBlur={() => nav.setSpace(false)}
-        {...nav.gestureProps}
-        className={`relative h-canvas w-full touch-none overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
-      >
-        <svg
-          viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
-          className="size-full"
-          onClick={(e) => {
-            if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
-              dispatch({ type: 'select', selection: null })
-            }
-          }}
+      <div className="relative">
+        <div
+          ref={ref}
+          role="application"
+          aria-label="Floor plan"
+          aria-describedby={helpId}
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
+          onBlur={nav.reset}
+          {...nav.gestureProps}
+          className={`relative h-canvas w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
         >
-          {planUrl && (
-            <image
-              href={planUrl}
-              x={0}
-              y={0}
-              width={widthPx}
-              height={heightPx}
-              opacity={0.6}
-              preserveAspectRatio="xMidYMid meet"
+          <svg
+            viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+            className="size-full"
+            onClick={(e) => {
+              if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
+                dispatch({ type: 'select', selection: null })
+              }
+            }}
+          >
+            {planUrl && (
+              <image
+                href={planUrl}
+                x={0}
+                y={0}
+                width={widthPx}
+                height={heightPx}
+                opacity={0.6}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            )}
+            <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
+            {draw.rooms.map((room) => (
+              <RoomShape
+                key={room.id}
+                room={room}
+                scale={scale}
+                {...propsFor('room', room.id, room.tone)}
+              />
+            ))}
+            {draw.walls.map((wall) => (
+              <g key={wall.id}>
+                <WallShape wall={wall} {...propsFor('wall', wall.id, wall.tone)} />
+                {wall.openings.map((opening) => (
+                  <OpeningShape
+                    key={opening.id}
+                    opening={opening}
+                    {...propsFor('opening', opening.id, opening.tone)}
+                  />
+                ))}
+              </g>
+            ))}
+            {draw.pins.map((pin) => (
+              <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
+            ))}
+            <HaloLayer
+              draw={draw}
+              selected={selection ? itemKey(selection) : null}
+              focused={focused?.visible ? focused.key : null}
             />
-          )}
-          <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
-          {draw.rooms.map((room) => (
-            <RoomShape
-              key={room.id}
-              room={room}
-              scale={scale}
-              {...propsFor('room', room.id, room.tone)}
-            />
-          ))}
-          {draw.walls.map((wall) => (
-            <g key={wall.id}>
-              <WallShape wall={wall} {...propsFor('wall', wall.id, wall.tone)} />
-              {wall.openings.map((opening) => (
-                <OpeningShape
-                  key={opening.id}
-                  opening={opening}
-                  {...propsFor('opening', opening.id, opening.tone)}
-                />
-              ))}
-            </g>
-          ))}
-          {draw.pins.map((pin) => (
-            <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
-          ))}
-          <HaloLayer
-            draw={draw}
-            selected={selection ? itemKey(selection) : null}
-            focused={focused?.visible ? focused.key : null}
-          />
-        </svg>
+          </svg>
+        </div>
         <div className="absolute bottom-3 left-3">
-          <ZoomControls onZoomIn={nav.zoomIn} onZoomOut={nav.zoomOut} onFit={nav.fitAll} />
+          <ZoomControls
+            onZoomIn={nav.zoomIn}
+            onZoomOut={nav.zoomOut}
+            onFit={nav.fitAll}
+            onPan={nav.pan}
+          />
         </div>
       </div>
       <PlanLegend />

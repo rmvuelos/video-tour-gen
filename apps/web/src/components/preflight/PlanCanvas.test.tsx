@@ -31,7 +31,7 @@ describe('PlanCanvas structure', () => {
     expect(help).toBeVisible()
     expect(help).toHaveTextContent(/arrow keys/i)
     expect(help).toHaveTextContent(/enter/i)
-    expect(help).toHaveTextContent(/escape/i)
+    expect(help).toHaveTextContent(/esc/i)
   })
 
   test('shows the plan image behind the drawing at 60 percent', () => {
