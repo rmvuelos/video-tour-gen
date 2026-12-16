@@ -307,6 +307,18 @@ describe('deleting and adding rooms keeps the draft consistent', () => {
     expect(moved.scene.tour.start).toMatchObject({ position: [1, 1], prov: DEFAULT })
   })
 
+  test('updating a room that does not exist changes nothing, not even the tour start', () => {
+    const lost = run(flat(), { type: 'setTourStart', position: [50, 50], yawDeg: 0 })
+    const polygon: [number, number][] = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]
+    expect(editorReducer(lost, { type: 'updateRoom', id: 'r_ghost', patch: { polygon } })).toBe(
+      lost,
+    )
+  })
+
   test('assigning a photo to a room that does not exist changes nothing', () => {
     const state = flat()
     const fileId = smallFlat.photos[2]!.fileId
@@ -471,14 +483,51 @@ describe('gestures', () => {
     expect(run(clean, { type: 'beginGesture' }, same, { type: 'endGesture' }).past).toHaveLength(0)
   })
 
-  test('undo and redo wait for the gesture to end; a second begin and a stray end are ignored', () => {
+  test('undo and redo wait for the gesture to end; a stray end is ignored', () => {
     const open = run(flat(), { type: 'beginGesture' }, drag(3))
     expect(run(open, { type: 'undo' })).toBe(open)
     expect(run(open, { type: 'redo' })).toBe(open)
-    const again = run(open, { type: 'beginGesture' }, drag(2))
-    expect(run(again, { type: 'endGesture' }).past).toEqual([smallFlat])
     const idle = flat()
     expect(run(idle, { type: 'endGesture' })).toBe(idle)
+  })
+
+  test('a begin with a gesture still open closes the first one as its own step', () => {
+    const first = run(flat(), { type: 'beginGesture' }, drag(3))
+    const second = run(first, { type: 'beginGesture' })
+    expect(second.past).toEqual([smallFlat])
+    expect(second.gesture).toBe(second.scene)
+    const done = run(second, drag(2), { type: 'endGesture' })
+    expect(done.past).toHaveLength(2)
+    expect(run(done, { type: 'undo' }).scene.levels[0]!.walls[4]!.b).toEqual([5, 3])
+    expect(run(first, { type: 'beginGesture' }).gesture).not.toBeNull()
+  })
+
+  test('cancelGesture goes back to where the gesture began, leaving no step', () => {
+    const mid = run(flat(), { type: 'beginGesture' }, drag(3), drag(2))
+    const cancelled = run(mid, { type: 'cancelGesture' })
+    expect(cancelled.scene).toBe(smallFlat)
+    expect(cancelled.gesture).toBeNull()
+    expect(cancelled.past).toHaveLength(0)
+    expect(run(cancelled, { type: 'undo' })).toBe(cancelled)
+  })
+
+  test('cancelGesture keeps the redo stack and does nothing without a gesture', () => {
+    const undone = run(flat(), drag(3), { type: 'undo' })
+    const cancelled = run(undone, { type: 'beginGesture' }, drag(1), { type: 'cancelGesture' })
+    expect(cancelled.future).toHaveLength(1)
+    expect(run(cancelled, { type: 'redo' }).scene.levels[0]!.walls[4]!.b).toEqual([5, 3])
+    const idle = flat()
+    expect(run(idle, { type: 'cancelGesture' })).toBe(idle)
+  })
+
+  test('cancelGesture drops a selection that only existed during the gesture', () => {
+    const opened = run(
+      flat(),
+      { type: 'beginGesture' },
+      actions.addWall([0, 0], [1, 0], 0.2, 'wall_tmp'),
+    )
+    expect(opened.selection).toEqual({ kind: 'wall', id: 'wall_tmp' })
+    expect(run(opened, { type: 'cancelGesture' }).selection).toBeNull()
   })
 
   test('a drag clears the redo stack when it ends', () => {
