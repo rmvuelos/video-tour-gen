@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { ApiRequestError } from '../api'
 import { SceneConflictError, SceneInvalidError } from '../scene'
 import { initEditor, type EditorState } from './editor'
-import { useAutosave } from './autosave'
+import { createAutosaver, useAutosave, type AutosaveState } from './autosave'
 import { emptyScene } from './test-scene'
 
 const api = vi.hoisted(() => ({ saveSceneDraft: vi.fn(), getSceneDraft: vi.fn() }))
@@ -322,5 +322,81 @@ describe('useAutosave', () => {
       await tick(800 + 1000 + 2000)
       expect(result.current.status).toBe('saved')
     })
+  })
+
+  test('undoing to the saved scene after a 422 leaves no timer looping', async () => {
+    api.saveSceneDraft.mockRejectedValue(new SceneInvalidError('scene_invalid', []))
+    const { result, rerender } = setup()
+    rerender({ state: edit(1) })
+    await tick(800)
+    expect(result.current.status).toBe('invalid')
+    rerender({ state: base })
+    await tick(800)
+    expect(result.current.status).toBe('saved')
+    expect(vi.getTimerCount()).toBe(0)
+    await tick(10_000)
+    expect(api.saveSceneDraft).toHaveBeenCalledTimes(1)
+  })
+
+  test('undoing to the saved scene after the retries ran out leaves no timer looping', async () => {
+    api.saveSceneDraft.mockRejectedValue(new TypeError('offline'))
+    const { result, rerender } = setup()
+    rerender({ state: edit(1) })
+    await tick(800 + 1000 + 2000 + 4000)
+    expect(result.current.status).toBe('error')
+    rerender({ state: base })
+    await tick(800)
+    expect(result.current.status).toBe('saved')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+})
+
+describe('createAutosaver, as the hook drives it', () => {
+  const states: AutosaveState[] = []
+  const make = () => {
+    states.length = 0
+    return createAutosaver('p1', { revision: 0, scene: base.scene }, (s) => states.push(s))
+  }
+
+  test('an abort while asking the server does not leave it stuck in conflict', async () => {
+    const saver = make()
+    saver.start()
+    api.saveSceneDraft.mockRejectedValueOnce(new SceneConflictError('revision_conflict'))
+    api.saveSceneDraft.mockReturnValue(ok(1))
+    api.getSceneDraft.mockImplementation(async () => {
+      saver.push(base.scene) // undone to what was saved...
+      saver.stop() // ...and the component goes away: nothing pending, so it aborts
+      return null
+    })
+    saver.push(edit(1).scene)
+    await tick(800)
+    saver.start() // a remount
+    saver.push(edit(2).scene)
+    await tick(800)
+    expect(api.saveSceneDraft).toHaveBeenCalledTimes(2)
+    expect(states.at(-1)?.status).toBe('saved')
+  })
+
+  test('start after a stop with changes still unsaved warns again and saves them', async () => {
+    const saver = make()
+    saver.start()
+    api.saveSceneDraft.mockRejectedValueOnce(new TypeError('offline'))
+    api.saveSceneDraft.mockReturnValue(ok(1))
+    saver.push(edit(1).scene)
+    saver.stop() // final attempt, fails quietly
+    await tick(0)
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(leave()).toBe(false)
+    saver.start()
+    expect(leave()).toBe(true)
+    await tick(800)
+    expect(api.saveSceneDraft).toHaveBeenCalledTimes(2)
+    expect(states.at(-1)?.status).toBe('saved')
+    expect(leave()).toBe(false)
+    saver.stop()
   })
 })
