@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, render, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, test, vi } from 'vitest'
 import { PreflightProvider, usePreflight, usePreflightDispatch } from './context'
@@ -12,19 +12,27 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 describe('usePreflightDispatch', () => {
   test('is stable and its consumers do not render when the state changes', () => {
     let renders = 0
-    const { result } = renderHook(
-      () => {
-        renders++
-        return usePreflightDispatch()
-      },
-      { wrapper },
+    const seen: unknown[] = []
+    let dispatchFromState!: ReturnType<typeof usePreflight>['dispatch']
+    function OnlyDispatch() {
+      renders++
+      seen.push(usePreflightDispatch())
+      return null
+    }
+    function Reader() {
+      dispatchFromState = usePreflight().dispatch
+      return null
+    }
+    render(
+      <PreflightProvider initialScene={emptyScene}>
+        <OnlyDispatch />
+        <Reader />
+      </PreflightProvider>,
     )
-    const first = result.current
-    const both = renderHook(() => usePreflight(), { wrapper })
-    act(() => both.result.current.dispatch(actions.addWall([0, 0], [1, 0], 0.2)))
-    expect(both.result.current.state.scene.levels[0]!.walls).toHaveLength(1)
-    expect(result.current).toBe(first)
+    act(() => dispatchFromState(actions.addWall([0, 0], [1, 0], 0.2)))
     expect(renders).toBe(1)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toBe(dispatchFromState)
   })
 
   test('throws outside the provider', () => {
