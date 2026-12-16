@@ -13,6 +13,7 @@ import {
   type Scene,
   type Wall,
 } from '../scene/schema'
+import { deepEqual } from './same'
 
 export const HISTORY_LIMIT = 100
 
@@ -25,6 +26,8 @@ export type EditorState = {
   scene: Scene
   past: Scene[]
   future: Scene[]
+  /** The scene when a drag began; edits meanwhile are not undo steps (see endGesture). */
+  gesture: Scene | null
   selection: Selection
 }
 
@@ -48,6 +51,8 @@ export type EditorAction =
   | { type: 'setTourStart'; position: Point; yawDeg: number }
   | { type: 'setMaterialColor'; id: string; colorHex: string }
   | { type: 'select'; selection: Selection }
+  | { type: 'beginGesture' }
+  | { type: 'endGesture' }
   | { type: 'undo' }
   | { type: 'redo' }
 
@@ -95,6 +100,7 @@ export const initEditor = (scene: Scene): EditorState => ({
   scene,
   past: [],
   future: [],
+  gesture: null,
   selection: null,
 })
 
@@ -103,6 +109,11 @@ const withLevel = (scene: Scene, patch: Partial<Level>): Scene => ({
   ...scene,
   levels: [{ ...level(scene), ...patch }],
 })
+/** The same object when every patched field already holds that value: no-ops stay no-ops. */
+const merge = <T extends object>(obj: T, patch: Partial<T>): T =>
+  (Object.keys(patch) as (keyof T)[]).every((key) => deepEqual(obj[key], patch[key]))
+    ? obj
+    : { ...obj, ...patch }
 const mapWalls = (scene: Scene, fn: (wall: Wall) => Wall): Scene => {
   const walls = level(scene).walls.map(fn)
   return walls.some((w, i) => w !== level(scene).walls[i]) ? withLevel(scene, { walls }) : scene
@@ -115,7 +126,7 @@ const mapRooms = (scene: Scene, fn: (room: Room) => Room): Scene => {
 /** Sets the prov at a JSON pointer to `user`; any other path is left alone. */
 function confirmAt(node: unknown, keys: string[]): unknown {
   const [head, ...rest] = keys
-  if (head === undefined) return USER
+  if (head === undefined) return deepEqual(node, USER) ? node : USER
   if (node === null || typeof node !== 'object' || !(head in node)) return node
   const child = (node as Record<string, unknown>)[head]
   const next = confirmAt(child, rest)
@@ -125,7 +136,7 @@ function confirmAt(node: unknown, keys: string[]): unknown {
 }
 
 function calibrate(scene: Scene, calibration: Calibration): Scene {
-  if (!scene.plan) return scene
+  if (!scene.plan || deepEqual(scene.plan.calibration, calibration)) return scene
   const k = calibration.metersPerPx / scene.plan.calibration.metersPerPx
   const scaled = k === 1 ? scene : rescale(scene, k)
   const next = { ...scaled, plan: { ...scene.plan, calibration } }
@@ -142,16 +153,22 @@ const exists = (scene: Scene, sel: Selection): boolean => {
   return l.walls.some((w) => w.openings.some((o) => o.id === sel.id))
 }
 
+const pushPast = (past: Scene[], scene: Scene) => [...past, scene].slice(-HISTORY_LIMIT)
+
 function commit(state: EditorState, scene: Scene, selection: Selection): EditorState {
-  const changed = scene !== state.scene && JSON.stringify(scene) !== JSON.stringify(state.scene)
   const kept = exists(scene, selection) ? selection : null
-  if (!changed) return { ...state, selection: kept }
-  const past = [...state.past, state.scene].slice(-HISTORY_LIMIT)
-  return { scene, past, future: [], selection: kept }
+  if (scene === state.scene)
+    return deepEqual(kept, state.selection) ? state : { ...state, selection: kept }
+  if (state.gesture) return { ...state, scene, selection: kept }
+  return { ...state, scene, past: pushPast(state.past, state.scene), future: [], selection: kept }
 }
 
 const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
   commit(state, scene, selection)
+
+function movedWallEnd(wall: Wall, end: 'a' | 'b', to: Point): Wall {
+  return merge(wall, end === 'a' ? { a: to, prov: USER } : { b: to, prov: USER })
+}
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   const { scene } = state
@@ -171,20 +188,22 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'moveWallEnd':
       return edit(
         state,
-        mapWalls(scene, (w) =>
-          w.id === action.id ? { ...w, [action.end]: action.to, prov: USER } : w,
-        ),
+        mapWalls(scene, (w) => (w.id === action.id ? movedWallEnd(w, action.end, action.to) : w)),
       )
     case 'updateWall':
       return edit(
         state,
-        mapWalls(scene, (w) => (w.id === action.id ? { ...w, ...action.patch, prov: USER } : w)),
+        mapWalls(scene, (w) =>
+          w.id === action.id ? merge(w, { ...action.patch, prov: USER }) : w,
+        ),
       )
-    case 'deleteWall':
+    case 'deleteWall': {
+      const walls = level(scene).walls.filter((w) => w.id !== action.id)
       return edit(
         state,
-        withLevel(scene, { walls: level(scene).walls.filter((w) => w.id !== action.id) }),
+        walls.length === level(scene).walls.length ? scene : withLevel(scene, { walls }),
       )
+    }
     case 'addOpening': {
       const opening: Opening = {
         id: action.id,
@@ -205,16 +224,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'updateOpening':
       return edit(
         state,
-        mapWalls(scene, (w) =>
-          w.openings.some((o) => o.id === action.id)
-            ? {
-                ...w,
-                openings: w.openings.map((o) =>
-                  o.id === action.id ? { ...o, ...action.patch, prov: USER } : o,
-                ),
-              }
-            : w,
-        ),
+        mapWalls(scene, (w) => {
+          const openings = w.openings.map((o) =>
+            o.id === action.id ? merge(o, { ...action.patch, prov: USER }) : o,
+          )
+          return openings.some((o, i) => o !== w.openings[i]) ? { ...w, openings } : w
+        }),
       )
     case 'deleteOpening':
       return edit(
@@ -240,18 +255,13 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
     case 'updateRoom': {
       const { patch } = action
       const label = 'name' in patch || 'type' in patch
+      const stamp = {
+        ...('polygon' in patch ? { prov: USER } : {}),
+        ...(label ? { labelProv: USER } : {}),
+      }
       return edit(
         state,
-        mapRooms(scene, (r) =>
-          r.id !== action.id
-            ? r
-            : {
-                ...r,
-                ...patch,
-                ...('polygon' in patch ? { prov: USER } : {}),
-                ...(label ? { labelProv: USER } : {}),
-              },
-        ),
+        mapRooms(scene, (r) => (r.id === action.id ? merge(r, { ...patch, ...stamp }) : r)),
       )
     }
     case 'deleteRoom': {
@@ -269,47 +279,59 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
           ? (confirmAt(scene, action.path.split('/').slice(1)) as Scene)
           : scene,
       )
-    case 'assignPhoto':
-      return edit(state, {
-        ...scene,
-        photos: scene.photos.map((p) =>
-          p.fileId === action.fileId ? { ...p, roomId: action.roomId, assignmentProv: USER } : p,
-        ),
-      })
+    case 'assignPhoto': {
+      const photos = scene.photos.map((p) =>
+        p.fileId === action.fileId ? merge(p, { roomId: action.roomId, assignmentProv: USER }) : p,
+      )
+      return edit(
+        state,
+        photos.some((p, i) => p !== scene.photos[i]) ? { ...scene, photos } : scene,
+      )
+    }
     case 'setTourStart': {
-      const start = {
-        ...scene.tour.start,
+      const start = merge(scene.tour.start, {
         position: action.position,
         yawDeg: normalizeYaw(action.yawDeg),
         prov: USER,
-      }
-      return edit(state, { ...scene, tour: { start } })
-    }
-    case 'setMaterialColor':
-      return edit(state, {
-        ...scene,
-        materials: scene.materials.map((m) =>
-          m.id === action.id ? { ...m, colorHex: action.colorHex, prov: USER } : m,
-        ),
       })
+      return edit(state, start === scene.tour.start ? scene : { ...scene, tour: { start } })
+    }
+    case 'setMaterialColor': {
+      const materials = scene.materials.map((m) =>
+        m.id === action.id ? merge(m, { colorHex: action.colorHex, prov: USER }) : m,
+      )
+      return edit(
+        state,
+        materials.some((m, i) => m !== scene.materials[i]) ? { ...scene, materials } : scene,
+      )
+    }
     case 'select':
       return commit(state, scene, action.selection)
+    case 'beginGesture':
+      return state.gesture ? state : { ...state, gesture: scene }
+    case 'endGesture': {
+      const { gesture } = state
+      if (!gesture) return state
+      if (deepEqual(gesture, scene)) return { ...state, gesture: null }
+      return { ...state, gesture: null, past: pushPast(state.past, gesture), future: [] }
+    }
     case 'undo': {
       const previous = state.past.at(-1)
-      if (!previous) return state
-      const kept = exists(previous, state.selection) ? state.selection : null
+      if (!previous || state.gesture) return state
+      const selection = exists(previous, state.selection) ? state.selection : null
       return {
+        ...state,
         scene: previous,
         past: state.past.slice(0, -1),
         future: [scene, ...state.future],
-        selection: kept,
+        selection,
       }
     }
     case 'redo': {
       const [next, ...future] = state.future
-      if (!next) return state
-      const kept = exists(next, state.selection) ? state.selection : null
-      return { scene: next, past: [...state.past, scene], future, selection: kept }
+      if (!next || state.gesture) return state
+      const selection = exists(next, state.selection) ? state.selection : null
+      return { ...state, scene: next, past: pushPast(state.past, scene), future, selection }
     }
   }
 }
