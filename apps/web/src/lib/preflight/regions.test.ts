@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { polygonArea } from '../scene/geometry'
 import type { Point, Scene } from '../scene/schema'
-import { roomPolygonAt } from './regions'
+import { roomPolygonAt, simplePolygon } from './regions'
 import { emptyScene, smallFlat } from './test-scene'
 
 const scene = (...segments: [Point, Point][]): Scene => ({
@@ -301,5 +301,41 @@ describe('roomPolygonAt', () => {
     const polygon = roomPolygonAt(block, [4.5, 4.5])
     expect(performance.now() - start).toBeLessThan(200)
     expect(polygonArea(polygon!)).toBeCloseTo(1)
+  })
+})
+
+describe('simplePolygon', () => {
+  test('keeps the corners, rounded to the millimetre', () => {
+    expect(
+      simplePolygon([
+        [0, 0],
+        [2, 0],
+        [4.0004, 0],
+        [4.0004, 3],
+        [0, 3],
+      ]),
+    ).toEqual([
+      [0, 0],
+      [4, 0],
+      [4, 3],
+      [0, 3],
+    ])
+  })
+
+  test('is null when fewer than three corners are left', () => {
+    expect(
+      simplePolygon([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ]),
+    ).toBeNull()
+    expect(
+      simplePolygon([
+        [0, 0],
+        [2, 0],
+      ]),
+    ).toBeNull()
+    expect(simplePolygon([])).toBeNull()
   })
 })
