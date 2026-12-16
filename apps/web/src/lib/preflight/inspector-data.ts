@@ -112,12 +112,11 @@ export function locate(scene: Scene, path: string): Location | null {
   }
   if ((match = /^\/photos\/(\d+)\/(?:assignmentProv|pose\/prov)$/.exec(path))) {
     const photo = scene.photos[Number(match[1])]
-    return (
-      photo && {
-        selection: { kind: 'photo', id: photo.fileId },
-        point: photo.pose?.position ?? null,
-      }
-    )
+    if (!photo) return null
+    return {
+      selection: { kind: 'photo', id: photo.fileId },
+      point: photo.pose?.position ?? null,
+    }
   }
   if (path === '/tour/start/prov') {
     return { selection: { kind: 'start', id: 'start' }, point: scene.tour.start.position }
