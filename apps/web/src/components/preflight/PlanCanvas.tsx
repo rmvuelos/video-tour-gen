@@ -235,14 +235,15 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
             />
           </svg>
         </div>
-        <ChipRow left={chips?.left} right={chips?.right}>
-          <ZoomControls
-            onZoomIn={nav.zoomIn}
-            onZoomOut={nav.zoomOut}
-            onFit={nav.fitAll}
-            onPan={nav.pan}
-          />
-        </ChipRow>
+        <ChipRow left={chips?.left} right={chips?.right} />
+      </div>
+      <div className="mt-3">
+        <ZoomControls
+          onZoomIn={nav.zoomIn}
+          onZoomOut={nav.zoomOut}
+          onFit={nav.fitAll}
+          onPan={nav.pan}
+        />
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">
