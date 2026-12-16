@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest'
-import { Scene } from '../scene/schema'
+import { Scene, type Calibration } from '../scene/schema'
 import { cleanFlat, emptyScene, smallFlat } from './test-scene'
 import { effectiveCalibration, planDraw, toneOf } from './plan-draw'
 
-const cal = { metersPerPx: 0.004, originPx: [200, 1100] } as const
+const cal: Pick<Calibration, 'metersPerPx' | 'originPx'> = {
+  metersPerPx: 0.004,
+  originPx: [200, 1100],
+}
 const draw = planDraw(smallFlat, cal)
 const wall = (id: string) => draw.walls.find((w) => w.id === id)!
 const close = (a: readonly number[], b: readonly number[]) =>
@@ -57,12 +60,12 @@ describe('walls', () => {
     // south wall: 8 m from a=(0,0), a door of 0.9 m at 2.0 m; thickness 0.2 m = 50 px
     const w = wall('w_s')
     expect(w.pieces).toHaveLength(2)
-    const [first, second] = w.pieces as [number[][], number[][]]
+    const [first, second] = [w.pieces[0]!, w.pieces[1]!]
     // from -0.1 m (grows half a thickness) to the door start at 1.55 m
-    close(first[0]!, [200 - 25, 1100 + 25])
-    close(first[1]!, [200 + 1550 / 4, 1100 + 25])
-    close(first[2]!, [200 + 1550 / 4, 1100 - 25])
-    close(first[3]!, [200 - 25, 1100 - 25])
+    close(first[0]!, [200 - 25, 1100 - 25])
+    close(first[1]!, [200 + 1550 / 4, 1100 - 25])
+    close(first[2]!, [200 + 1550 / 4, 1100 + 25])
+    close(first[3]!, [200 - 25, 1100 + 25])
     // after the door (2.45 m) up to 8.1 m
     expect(second[0]![0]).toBeCloseTo(200 + 2450 / 4, 6)
     expect(second[1]![0]).toBeCloseTo(200 + 8100 / 4, 6)

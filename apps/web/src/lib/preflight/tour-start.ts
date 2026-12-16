@@ -31,7 +31,7 @@ export function pointInPolygon(p: Point, polygon: readonly Point[]): boolean {
   return inside
 }
 
-function centroid(polygon: readonly Point[]): Point {
+export function centroid(polygon: readonly Point[]): Point {
   let [twice, cx, cy] = [0, 0, 0]
   polygon.forEach((a, i) => {
     const b = polygon[(i + 1) % polygon.length]!
