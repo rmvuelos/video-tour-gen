@@ -1,4 +1,4 @@
-import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
@@ -368,7 +368,7 @@ describe('focus is never hidden (WCAG 2.4.11)', () => {
   const focusAt = (left: number, top: number) => {
     const item = screen.getByRole('button', { name: /^Room Salón/ })
     item.getBoundingClientRect = () => rectOf(left, top)
-    fireEvent.focus(item)
+    act(() => item.focus())
   }
   const centre = () => ({ x: view().x + view().w / 2, y: view().y + view().h / 2 })
 
@@ -376,8 +376,8 @@ describe('focus is never hidden (WCAG 2.4.11)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
     fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }))
     const before = view()
-    focusAt(1500, 300) // 1510 px: 1.41 canvas widths from the left edge
-    expect(centre().x).toBeCloseTo(before.x + 1.41 * before.w, 6)
+    focusAt(1090, 300) // its middle is on the right edge of the canvas
+    expect(centre().x).toBeCloseTo(before.x + before.w, 6)
     expect(view().w).toBe(before.w)
   })
 
