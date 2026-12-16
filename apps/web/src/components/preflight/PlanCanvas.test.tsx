@@ -1,0 +1,193 @@
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, test } from 'vitest'
+import { PreflightProvider } from '../../lib/preflight/context'
+import { cleanFlat, smallFlat } from '../../lib/preflight/test-scene'
+import type { Scene } from '../../lib/scene/schema'
+import { PlanCanvas } from './PlanCanvas'
+
+function setup(scene: Scene = smallFlat) {
+  const user = userEvent.setup()
+  render(
+    <PreflightProvider initialScene={scene}>
+      <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} />
+    </PreflightProvider>,
+  )
+  return { user }
+}
+const item = (name: RegExp | string) => screen.getByRole('button', { name })
+const pressed = (name: RegExp | string) => item(name).getAttribute('aria-pressed')
+
+describe('PlanCanvas structure', () => {
+  test('is an application with a name and visible instructions linked to it', () => {
+    setup()
+    const app = screen.getByRole('application', { name: 'Floor plan' })
+    const help = document.getElementById(app.getAttribute('aria-describedby')!)!
+    expect(help).toBeVisible()
+    expect(help).toHaveTextContent(/arrow keys/i)
+    expect(help).toHaveTextContent(/enter/i)
+    expect(help).toHaveTextContent(/escape/i)
+  })
+
+  test('shows the plan image behind the drawing at 60 percent', () => {
+    setup()
+    const image = document.querySelector('image')!
+    expect(image.getAttribute('href')).toBe('/plan.png')
+    expect(image.getAttribute('opacity')).toBe('0.6')
+    expect(image.getAttribute('width')).toBe('2400')
+    expect(image.getAttribute('preserveAspectRatio')).toBe('xMidYMid meet')
+  })
+
+  test('draws no image when there is no plan', () => {
+    render(
+      <PreflightProvider initialScene={smallFlat}>
+        <PlanCanvas planUrl={null} widthPx={2400} heightPx={1200} />
+      </PreflightProvider>,
+    )
+    expect(document.querySelector('image')).toBeNull()
+  })
+
+  test('has one button per room, wall and opening', () => {
+    setup()
+    expect(screen.getAllByRole('button')).toHaveLength(14)
+    expect(item('Wall 1, 8.00 m')).toBeInTheDocument()
+    expect(item('Door on wall 1, 0.90 m wide')).toBeInTheDocument()
+  })
+
+  test('labels each room with its name and area', () => {
+    setup()
+    expect(screen.getByText('Salón-cocina')).toBeInTheDocument()
+    expect(screen.getByText('20 m²')).toBeInTheDocument()
+  })
+
+  test('numbers the photo pins that have a pose and marks the tour start', () => {
+    setup()
+    expect(screen.getByRole('img', { name: 'Photo 1' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Photo 2' })).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Photo 3' })).toBeNull()
+    expect(screen.getByRole('img', { name: 'Tour start' })).toBeInTheDocument()
+  })
+})
+
+describe('PlanCanvas colors by provenance', () => {
+  const tone = (name: string) => item(name).getAttribute('data-tone')
+
+  test('detected walls are accent, confirmed ones are ink', () => {
+    setup()
+    expect(tone('Wall 1, 8.00 m')).toBe('detected')
+    setupAgain()
+  })
+  function setupAgain() {
+    document.body.innerHTML = ''
+    render(
+      <PreflightProvider initialScene={cleanFlat}>
+        <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} />
+      </PreflightProvider>,
+    )
+    expect(tone('Wall 1, 8.00 m')).toBe('confirmed')
+  }
+
+  test('low confidence is dashed in the warning color', () => {
+    const scene = structuredClone(smallFlat)
+    scene.levels[0]!.walls[0]!.prov = { source: 'detected', confidence: 0.4 }
+    setup(scene)
+    const wall = item('Wall 1, 8.00 m')
+    expect(wall.getAttribute('data-tone')).toBe('review')
+    const outline = wall.querySelector('polygon')!
+    expect(outline.getAttribute('stroke-dasharray')).toBeTruthy()
+    expect(outline.getAttribute('class')).toMatch(/stroke-warning/)
+  })
+})
+
+describe('PlanCanvas selection', () => {
+  test('a click selects and highlights the element', async () => {
+    const { user } = setup()
+    expect(pressed('Wall 1, 8.00 m')).toBe('false')
+    await user.click(item('Wall 1, 8.00 m'))
+    expect(pressed('Wall 1, 8.00 m')).toBe('true')
+    expect(item('Wall 1, 8.00 m').querySelector('[data-halo="selected"]')).not.toBeNull()
+  })
+
+  test('selecting another element moves the selection', async () => {
+    const { user } = setup()
+    await user.click(item('Wall 1, 8.00 m'))
+    await user.click(item(/^Room Dormitorio/))
+    expect(pressed('Wall 1, 8.00 m')).toBe('false')
+    expect(pressed(/^Room Dormitorio/)).toBe('true')
+  })
+
+  test('Escape clears the selection', async () => {
+    const { user } = setup()
+    await user.click(item(/^Room Baño/))
+    await user.keyboard('{Escape}')
+    expect(pressed(/^Room Baño/)).toBe('false')
+  })
+
+  test('a click on the empty plan clears it', async () => {
+    const { user } = setup()
+    await user.click(item(/^Room Baño/))
+    await user.click(document.querySelector('image')!)
+    expect(pressed(/^Room Baño/)).toBe('false')
+  })
+
+  test('announces what got selected', async () => {
+    const { user } = setup()
+    await user.click(item(/^Room Baño/))
+    expect(screen.getByRole('status')).toHaveTextContent('Selected: Room Baño, 4.8 m²')
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+})
+
+describe('PlanCanvas keyboard', () => {
+  test('Tab reaches the elements and Enter or Space selects the focused one', async () => {
+    const { user } = setup()
+    await user.tab() // the canvas itself
+    expect(screen.getByRole('application')).toHaveFocus()
+    await user.tab()
+    expect(item(/^Room Salón/)).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(pressed(/^Room Salón/)).toBe('true')
+    await user.tab()
+    await user.keyboard(' ')
+    expect(pressed(/^Room Dormitorio/)).toBe('true')
+  })
+
+  test('arrows walk the elements forward and back, and wrap around', async () => {
+    const { user } = setup()
+    item(/^Room Salón/).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(item(/^Room Dormitorio/)).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(item(/^Room Baño/)).toHaveFocus()
+    await user.keyboard('{ArrowLeft}{ArrowUp}')
+    expect(item(/^Room Salón/)).toHaveFocus()
+    await user.keyboard('{ArrowLeft}')
+    expect(item('Wall 6, 3.00 m')).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(item(/^Room Salón/)).toHaveFocus()
+  })
+
+  test('an arrow from the canvas itself goes to the first element', async () => {
+    const { user } = setup()
+    screen.getByRole('application').focus()
+    await user.keyboard('{ArrowRight}')
+    expect(item(/^Room Salón/)).toHaveFocus()
+  })
+
+  test('the focused element gets a visible ring', async () => {
+    setup()
+    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).toBeNull()
+    fireEvent.focus(item(/^Room Salón/))
+    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).not.toBeNull()
+    fireEvent.blur(item(/^Room Salón/))
+    expect(item(/^Room Salón/).querySelector('[data-halo="focus"]')).toBeNull()
+  })
+
+  test('other keys do nothing', async () => {
+    const { user } = setup()
+    item(/^Room Salón/).focus()
+    await user.keyboard('a')
+    expect(pressed(/^Room Salón/)).toBe('false')
+  })
+})
