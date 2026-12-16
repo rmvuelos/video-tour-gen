@@ -121,6 +121,11 @@ describe('rooms', () => {
     expect(r.areaM2).toBeCloseTo(20, 6)
     expect(r.name).toBe('Salón-cocina')
   })
+  test('the tone is that of its least certain datum', () => {
+    expect(draw.rooms.find((x) => x.id === 'r_living')!.tone).toBe('detected')
+    expect(draw.rooms.find((x) => x.id === 'r_bed')!.tone).toBe('review') // name read at 0.55
+    expect(draw.rooms.find((x) => x.id === 'r_bath')!.tone).toBe('confirmed')
+  })
   test('the fill is the colour of the floor material', () => {
     expect(draw.rooms.find((x) => x.id === 'r_living')!.fill).toBe('#B08560')
     expect(draw.rooms.find((x) => x.id === 'r_bath')!.fill).toBe('#DADDE0')
