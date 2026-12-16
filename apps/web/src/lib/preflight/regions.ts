@@ -126,6 +126,12 @@ function corners(poly: Point[]): Point[] {
   })
 }
 
+/** The real corners, rounded to the millimetre; null when fewer than three are left. */
+export function simplePolygon(points: Point[]): Point[] | null {
+  const ring = corners(points).map((p): Point => [mm(p[0]), mm(p[1])])
+  return ring.length < 3 ? null : ring
+}
+
 /** The polygon (on the wall axes, counter-clockwise) of the closed loop that holds `point`. */
 export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
   const { nodes, adj } = buildGraph(scene)
@@ -166,5 +172,5 @@ export function roomPolygonAt(scene: Scene, point: Point): Point[] | null {
   }
   // a cycle that walks a node twice (a bridge to an island) is not a simple room
   if (!best || new Set(best).size !== best.length) return null
-  return corners(best.map((i) => nodes[i]!)).map((p): Point => [mm(p[0]), mm(p[1])])
+  return simplePolygon(best.map((i) => nodes[i]!))
 }
