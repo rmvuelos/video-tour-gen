@@ -277,3 +277,23 @@ test('the toolbar is one Tab stop and the arrows move along it', async ({ page }
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeFocused()
 })
+
+test('on a phone the start card sits inside the plan and covers neither the chips nor the zoom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockStep02(page, { status: 'ready', draft: null })
+  await page.goto('/projects/p1')
+  const card = page
+    .getByText('Start by setting the scale and tracing the outer walls')
+    .locator('..')
+  await expect(card).toBeVisible()
+  const [cardBox, canvasBox, chipBox] = await Promise.all([
+    card.boundingBox(),
+    page.getByRole('application', { name: 'Floor plan' }).boundingBox(),
+    page.getByText('Nothing to review').boundingBox(),
+  ])
+  expect(cardBox!.y).toBeGreaterThanOrEqual(canvasBox!.y)
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(canvasBox!.y + canvasBox!.height)
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(chipBox!.y)
+})
