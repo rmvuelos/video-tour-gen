@@ -55,6 +55,7 @@ beforeEach(() => {
   api.saveSceneDraft.mockResolvedValue({ revision: 5, warnings: [] })
 })
 
+const wall = () => screen.getByRole('button', { name: 'Wall' })
 const canvas = () => screen.findByRole('application', { name: 'Floor plan' })
 const changeHeight = async (user: ReturnType<typeof userEvent.setup>, value: string) => {
   const field = await screen.findByLabelText(/^Wall height/)
@@ -135,7 +136,7 @@ describe('an analysis running', () => {
     setup('analyzing')
     expect(await screen.findByText('We are reading your plan')).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
+    await waitFor(() => expect(wall()).toHaveAttribute('aria-disabled', 'true'))
   })
 })
 
@@ -150,16 +151,21 @@ describe('what the server answers to a save', () => {
     const { user } = setup()
     await changeHeight(user, '2.8')
     const alert = await screen.findByText(
-      'This plan changed in another tab.',
+      'This plan changed in another tab. Reload discards the changes you made here.',
       {},
       { timeout: 3000 },
     )
     expect(alert).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
+    // the focus goes where the way out is, and the alert is the only one that speaks
+    expect(screen.getByRole('button', { name: 'Reload' })).toHaveFocus()
+    const spoken = screen.getAllByRole('alert').filter((a) => a.textContent !== '')
+    expect(spoken).toHaveLength(1)
+    expect(screen.getByText('Changes not saved: reload the plan')).toBeInTheDocument()
+    await waitFor(() => expect(wall()).toHaveAttribute('aria-disabled', 'true'))
     api.getSceneDraft.mockResolvedValue({ revision: 6, schema_version: '0.1.0', scene: smallFlat })
     await user.click(screen.getByRole('button', { name: 'Reload' }))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled())
-    expect(screen.queryByText('This plan changed in another tab.')).toBeNull()
+    await waitFor(() => expect(wall()).not.toHaveAttribute('aria-disabled'))
+    expect(screen.queryByText(/This plan changed in another tab/)).toBeNull()
   })
 
   it('goes read-only when the project can no longer be edited', async () => {
@@ -169,7 +175,7 @@ describe('what the server answers to a save', () => {
     expect(
       await screen.findByText(/can't be edited now/, {}, { timeout: 3000 }),
     ).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
+    await waitFor(() => expect(wall()).toHaveAttribute('aria-disabled', 'true'))
   })
 
   it('lists what is invalid, rings it on the plan and selects it on request', async () => {

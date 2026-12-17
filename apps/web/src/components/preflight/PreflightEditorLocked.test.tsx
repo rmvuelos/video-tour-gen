@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { describe, expect, test, vi } from 'vitest'
@@ -7,9 +7,9 @@ import { usePreflightDispatch } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import { PreflightEditor } from './PreflightEditor'
 
-function Lock() {
+function Lock({ locked }: { locked: boolean }) {
   const dispatch = usePreflightDispatch()
-  useEffect(() => dispatch({ type: 'setLocked', locked: true }), [dispatch])
+  useEffect(() => dispatch({ type: 'setLocked', locked }), [dispatch, locked])
   return null
 }
 
@@ -21,12 +21,14 @@ function setup(locked: boolean, idle?: React.ReactNode) {
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
-  render(
+  const ui = (on: boolean) => (
     <PreflightProvider initialScene={smallFlat}>
-      {locked && <Lock />}
+      <Lock locked={on} />
       <PreflightEditor planUrl="/plan.png" widthPx={2400} heightPx={1200} idle={idle} />
-    </PreflightProvider>,
+    </PreflightProvider>
   )
+  const view = render(ui(locked))
+  return { lock: (on: boolean) => view.rerender(ui(on)) }
 }
 
 describe('PreflightEditor read-only', () => {
@@ -35,7 +37,7 @@ describe('PreflightEditor read-only', () => {
     const bar = screen.getByRole('toolbar', { name: 'Tools' })
     const buttons = bar.querySelectorAll('button')
     expect(buttons).toHaveLength(7)
-    for (const button of buttons) expect(button).toBeDisabled()
+    for (const button of buttons) expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -49,7 +51,20 @@ describe('PreflightEditor read-only', () => {
 
   test('leaves the tools on when it is not locked', () => {
     setup(false)
-    expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Wall' })).not.toHaveAttribute('aria-disabled')
+  })
+
+  test('keeps the focus on the tool that had it when the editor locks', async () => {
+    const { lock } = setup(false)
+    screen.getByRole('button', { name: 'Wall' }).focus()
+    await act(async () => lock(true))
+    expect(screen.getByRole('button', { name: 'Wall' })).toHaveFocus()
+  })
+
+  test('a press on a tool of a locked editor does nothing', async () => {
+    setup(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Wall' }))
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
 
