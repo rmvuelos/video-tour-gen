@@ -11,9 +11,9 @@ const SIZES = [
 ]
 
 /** The editor settled for a capture: fonts loaded, nothing hovered. */
-async function shot(page: Page, name: string) {
+async function shot(page: Page, name: string, sizes = SIZES) {
   if (!shotsDir) return
-  for (const size of SIZES) {
+  for (const size of sizes) {
     await page.setViewportSize(size)
     await page.evaluate(() => document.fonts.ready)
     await page.mouse.move(0, 0)
@@ -24,7 +24,7 @@ async function shot(page: Page, name: string) {
 test('asks to start tracing when nothing was analysed, and the first save is revision 0', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1920, height: 1000 })
   const seen = await mockStep02(page, { status: 'ready', draft: null })
   await page.goto('/projects/p1')
   await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeFocused()
@@ -34,7 +34,7 @@ test('asks to start tracing when nothing was analysed, and the first save is rev
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await shot(page, 'preflight-page-empty')
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1920, height: 1000 })
 
   await page.getByRole('button', { name: 'Start tracing' }).click()
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeFocused()
@@ -52,13 +52,13 @@ test('asks to start tracing when nothing was analysed, and the first save is rev
 test('shows the draft over the plan, and says so when it changed in another tab', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1920, height: 1000 })
   const seen = await mockStep02(page, { save: 'conflict' })
   await page.goto('/projects/p1')
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Room Dormitorio/ })).toBeVisible()
-  await shot(page, 'preflight-page-editing')
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await shot(page, 'preflight-page-editing', [...SIZES, { width: 1920, height: 1000 }])
+  await page.setViewportSize({ width: 1920, height: 1000 })
 
   const height = page.getByLabel(/^Wall height/)
   await height.fill('2.8')
@@ -68,4 +68,73 @@ test('shows the draft over the plan, and says so when it changed in another tab'
   await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeDisabled()
   await shot(page, 'preflight-page-conflict')
   expect(seen.puts).toHaveLength(1)
+})
+
+test('draws the plan image over the whole rectangle of the plan, in its own proportion', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page)
+  await page.goto('/projects/p1')
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
+  const plan = { widthPx: 2400, heightPx: 1200 } // the plan of the small flat
+  const image = await page.evaluate(async () => {
+    const element = document.querySelector('[role="application"] image')!
+    const box = element.getBoundingClientRect()
+    const bitmap = new Image()
+    bitmap.src = element.getAttribute('href')!
+    await bitmap.decode()
+    return {
+      natural: bitmap.naturalWidth / bitmap.naturalHeight,
+      box: box.width / box.height,
+      boxWidth: box.width,
+    }
+  })
+  const shape = plan.widthPx / plan.heightPx
+  expect(image.natural).toBeCloseTo(shape, 2) // not a square thumbnail stretched or letterboxed
+  expect(image.box).toBeCloseTo(shape, 2)
+  expect(image.boxWidth).toBeGreaterThan(300)
+})
+
+test('the plan stays inside the canvas and the walls sit on the drawing', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page)
+  await page.goto('/projects/p1')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  await expect(canvas).toBeVisible()
+  const [c, i, w] = await page.evaluate(() => {
+    const rect = (el: Element | null) => el!.getBoundingClientRect().toJSON()
+    return [
+      rect(document.querySelector('[role="application"]')),
+      rect(document.querySelector('[role="application"] image')),
+      rect(document.querySelector('[role="application"] [data-plan-item]')),
+    ]
+  })
+  expect(i.left).toBeGreaterThanOrEqual(c.left - 1)
+  expect(i.right).toBeLessThanOrEqual(c.right + 1)
+  expect(w.left).toBeGreaterThanOrEqual(i.left - 1)
+  expect(w.right).toBeLessThanOrEqual(i.right + 1)
+})
+
+test('with the sidebar of the app the plan takes the width and the inspector is in Details', async ({
+  page,
+}) => {
+  await mockStep02(page)
+  for (const [width, beside] of [
+    [1280, false],
+    [1920, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/projects/p1')
+    const canvas = page.getByRole('application', { name: 'Floor plan' })
+    await expect(canvas).toBeVisible()
+    if (beside) {
+      await expect(page.getByRole('heading', { name: 'Scene' })).toBeVisible()
+      expect((await canvas.boundingBox())!.width).toBeGreaterThan(700)
+    } else {
+      await expect(page.getByRole('button', { name: 'Details' })).toBeVisible()
+      // room to trace, not the 430 px of before
+      await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(800)
+    }
+  }
 })

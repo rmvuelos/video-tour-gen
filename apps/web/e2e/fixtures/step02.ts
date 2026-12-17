@@ -21,6 +21,10 @@ const SESSION = {
   user: { id: 'u1', email: 'adri.martin@example.test', aud: 'authenticated' },
 }
 const THUMB = makePng(112, [200, 140, 80])
+// the full derivative of the plan has the shape of the plan, not of a thumbnail
+const PLAN_WIDTH_PX = 2400
+const PLAN_HEIGHT_PX = 1200
+const PLAN_IMAGE = makePng(PLAN_WIDTH_PX / 10, [200, 140, 80], PLAN_HEIGHT_PX / 10)
 const FIXTURE = new URL('../../../../shared/scene/fixtures/valid/small-flat.json', import.meta.url)
 
 type SceneJson = {
@@ -66,6 +70,9 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
   await page.route(`${SUPABASE_URL}/storage/v1/object/sign/thumbs/**`, (route) =>
     route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: THUMB }),
   )
+  await page.route(`${SUPABASE_URL}/storage/v1/object/sign/derived/**`, (route) =>
+    route.fulfill({ status: 200, headers: CORS, contentType: 'image/png', body: PLAN_IMAGE }),
+  )
   await page.route(`${API}/**`, async (route) => {
     const request = route.request()
     const { pathname } = new URL(request.url())
@@ -101,6 +108,10 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
         error_code: null,
         page_index: null,
         thumb_url: thumb(id),
+        plan_url:
+          kind === 'plan'
+            ? `${SUPABASE_URL}/storage/v1/object/sign/derived/${id}/main.png?t=1`
+            : null,
       })
       return json(200, {
         files: [
