@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
@@ -249,7 +250,9 @@ export function PlanCanvas({
           onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
           onBlur={nav.reset}
           {...nav.gestureProps}
-          className={`relative h-canvas max-sm:h-canvas-sm w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : tool === 'select' ? '' : 'cursor-crosshair'}`}
+          // on a phone the box takes the shape of the plan instead of a tall empty one
+          style={{ '--plan-aspect': `${widthPx} / ${heightPx}` } as CSSProperties}
+          className={`relative h-canvas max-sm:h-auto max-sm:aspect-(--plan-aspect) max-sm:max-h-canvas-sm max-sm:min-h-64 w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : tool === 'select' ? '' : 'cursor-crosshair'}`}
         >
           <svg
             viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}

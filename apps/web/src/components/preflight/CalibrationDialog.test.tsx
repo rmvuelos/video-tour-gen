@@ -334,4 +334,13 @@ describe('from area', () => {
     expect(screen.getByRole('tabpanel')).toHaveTextContent(/no area was declared/i)
     expect(screen.queryByRole('button', { name: 'Use this scale' })).toBeNull()
   })
+
+  test('offers no tracing where it is not given a way to trace, and still takes the length', async () => {
+    const { user, onApplied } = setup({ onTrace: undefined })
+    expect(screen.queryByRole('button', { name: 'Trace it on the plan' })).toBeNull()
+    expect(screen.queryByText(/Or trace a length/)).toBeNull()
+    await traceKnownLength(user, '5')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(onApplied).toHaveBeenCalledOnce()
+  })
 })

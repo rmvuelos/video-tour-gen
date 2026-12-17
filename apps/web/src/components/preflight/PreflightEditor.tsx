@@ -4,6 +4,7 @@ import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
 import { TOOLS, type Tool } from '../../lib/preflight/tools'
+
 import type { Point } from '../../lib/scene/schema'
 import { useElementWidth } from '../../lib/use-element-width'
 import { useMinWidth } from '../../lib/use-min-width'
@@ -16,6 +17,8 @@ import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle, type ViewMode } f
 
 // the narrowest editor that keeps the inspector beside the plan; below it the plan takes the width
 const SIDE_BY_SIDE_PX = 1000
+const ALL_TOOLS = TOOLS.map((t) => t.tool)
+const PHONE_TOOLS: readonly Tool[] = ['select', 'start']
 
 // three and R3F load with the 3D preview only, never with the editor itself.
 const SceneView = lazy(() => import('../scene/SceneView').then((m) => ({ default: m.SceneView })))
@@ -64,10 +67,15 @@ export function PreflightEditor({
   const [announcement, speak] = useState({ text: '', nonce: 0 })
   const setAnnouncement = (text: string) => speak((prev) => ({ text, nonce: prev.nonce + 1 }))
   const [pickedTool, setTool] = useState<Tool>('select')
+  // on a phone nothing is traced (gate §6): reviewing, assigning, calibrating and approving stay
+  const available = sheet ? ALL_TOOLS : PHONE_TOOLS
   // read-only: the tools wait, whichever was in use
-  const tool = state.locked ? 'select' : pickedTool
+  const tool = state.locked || !available.includes(pickedTool) ? 'select' : pickedTool
   const pickTool = (next: Tool) => {
     if (state.locked) return
+    if (!available.includes(next)) {
+      return setAnnouncement(`${TOOLS.find((t) => t.tool === next)!.label} needs a larger screen`)
+    }
     setTool(next)
     setAnnouncement(`${TOOLS.find((t) => t.tool === next)!.label} tool`)
   }
@@ -162,7 +170,12 @@ export function PreflightEditor({
             <div inert={idle !== undefined}>
               <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
                 {mode === 'plan' ? (
-                  <ToolBar tool={tool} onTool={pickTool} disabled={state.locked} />
+                  <ToolBar
+                    tool={tool}
+                    tools={available}
+                    onTool={pickTool}
+                    disabled={state.locked}
+                  />
                 ) : (
                   <span />
                 )}
@@ -174,6 +187,9 @@ export function PreflightEditor({
                   }}
                 />
               </div>
+              {!sheet && mode === 'plan' && (
+                <p className="mb-3 text-label text-fg-muted">Trace walls on a larger screen</p>
+              )}
               {mode === 'plan' ? (
                 <PlanCanvas
                   planUrl={planUrl}
@@ -240,13 +256,17 @@ export function PreflightEditor({
               setAnnouncement(text)
               setCalibrating(null)
             }}
-            onTrace={() => {
-              // the focus goes back to the plan, where the two clicks are
-              setCalibrating(null)
-              setTool('scale')
-              setToCanvas((n) => n + 1)
-              setAnnouncement('Scale tool: click both ends of a known length. Esc cancels.')
-            }}
+            onTrace={
+              sheet
+                ? () => {
+                    // the focus goes back to the plan, where the two clicks are
+                    setCalibrating(null)
+                    setTool('scale')
+                    setToCanvas((n) => n + 1)
+                    setAnnouncement('Scale tool: click both ends of a known length. Esc cancels.')
+                  }
+                : undefined
+            }
           />
         </Drawer>
       )}
