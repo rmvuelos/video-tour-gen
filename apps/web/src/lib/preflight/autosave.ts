@@ -3,7 +3,7 @@
 // turns out to hold exactly what was sent (the PUT answer got lost); a 422 or a client error waits
 // for the next edit; network and server errors retry with a bounded backoff that an edit cancels.
 // Unmounting with unsaved changes sends them once, unaborted.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ApiRequestError } from '../api'
 import {
   SceneConflictError,
@@ -43,7 +43,7 @@ export function createAutosaver(
   let saved = initial.scene
   let latest = initial.scene
   let sent = initial.scene
-  let busy = false
+  let current: Promise<boolean> | null = null // the save loop running, if any
   let conflicted = false
   let quiet = false // unmounted with changes pending: finish the job, report nothing
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
@@ -103,9 +103,15 @@ export function createAutosaver(
     }
   }
 
-  async function flush() {
-    if (busy || conflicted || control.signal.aborted) return
-    busy = true
+  /** One loop at a time; asking again joins it. Resolves true when everything is saved. */
+  function flush(): Promise<boolean> {
+    if (current) return current
+    if (conflicted || control.signal.aborted) return Promise.resolve(false)
+    current = run().finally(() => (current = null))
+    return current
+  }
+
+  async function run(): Promise<boolean> {
     let failures = 0
     try {
       while (latest !== saved && !control.signal.aborted) {
@@ -113,29 +119,31 @@ export function createAutosaver(
         sent = latest
         try {
           const answer = await saveSceneDraft(projectId, revision, sent, control.signal)
-          if (control.signal.aborted) return
+          if (control.signal.aborted) return false
           ;[revision, saved, failures] = [answer.revision, sent, 0]
           syncUnloadWarning()
         } catch (error) {
-          if (control.signal.aborted) return
+          if (control.signal.aborted) return false
           if (error instanceof SceneConflictError) {
             if (error.code === 'revision_conflict' && (await serverHoldsSent())) continue
-            if (control.signal.aborted) return // unmounted while asking: not a real conflict
+            if (control.signal.aborted) return false // unmounted while asking: not a real conflict
             conflicted = true
-            return report({ status: 'conflict', issues: [], code: error.code })
+            report({ status: 'conflict', issues: [], code: error.code })
+            return false
           }
           if (error instanceof SceneInvalidError) {
-            return report({ status: 'invalid', issues: error.issues, code: null })
+            report({ status: 'invalid', issues: error.issues, code: null })
+            return false
           }
           report({ ...SAVED, status: 'error' })
           const delay = RETRY_DELAYS_MS[failures++]
-          if (quiet || delay === undefined || !retryable(error)) return
-          if (!(await sleep(delay)) && !quiet) return
+          if (quiet || delay === undefined || !retryable(error)) return false
+          if (!(await sleep(delay)) && !quiet) return false
         }
       }
       report(SAVED)
+      return !control.signal.aborted
     } finally {
-      busy = false
       // an edit arrived while saving or waiting and nothing else will pick it up
       // (edits undone back to what is saved need nothing)
       const unsent = latest !== sent && latest !== saved
@@ -158,6 +166,13 @@ export function createAutosaver(
       latest = scene
       syncUnloadWarning()
       schedule()
+    },
+    /** Sends what is pending now (no waiting for the debounce); the revision, or null if it did not go. */
+    async saveNow(): Promise<number | null> {
+      clearTimeout(debounceTimer)
+      wake?.() // a retry wait is cut short; the loop ends and a new ask tries again
+      await flush()
+      return latest === saved ? revision : null
     },
     stop() {
       clearTimeout(debounceTimer)
@@ -182,7 +197,7 @@ export function useAutosave(
   projectId: string,
   state: EditorState,
   revision: number,
-): AutosaveState {
+): AutosaveState & { saveNow: () => Promise<number | null> } {
   const [result, setResult] = useState(SAVED)
   const [saver] = useState(() =>
     createAutosaver(projectId, { revision, scene: state.scene }, setResult),
@@ -197,5 +212,6 @@ export function useAutosave(
   useEffect(() => {
     if (!dragging) saver.push(scene)
   }, [saver, scene, dragging])
-  return result
+  // the same object until something changes: nobody re-renders for a drag
+  return useMemo(() => ({ ...result, saveNow: saver.saveNow }), [result, saver])
 }
