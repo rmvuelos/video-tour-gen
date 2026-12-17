@@ -34,8 +34,19 @@ function provEntries(scene: Scene): [string, Prov][] {
   return out
 }
 
+// the list, the row and the chip ask for it on every render: a scene is not edited, so once is enough
+const reviewed = new WeakMap<Scene, ApprovalIssue[]>()
+
 /** Data a model read with confidence below 0.6 that nobody confirmed yet. */
 export function reviewItems(scene: Scene): ApprovalIssue[] {
+  const known = reviewed.get(scene)
+  if (known) return known
+  const items = reviewOf(scene)
+  reviewed.set(scene, items)
+  return items
+}
+
+function reviewOf(scene: Scene): ApprovalIssue[] {
   return provEntries(scene)
     .filter(
       ([, prov]) =>
