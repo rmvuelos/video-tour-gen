@@ -66,6 +66,11 @@ describe('approvalBlockers', () => {
 })
 
 describe('reviewItems', () => {
+  test('is worked out once per scene, however many places ask', () => {
+    expect(reviewItems(smallFlat)).toBe(reviewItems(smallFlat))
+    expect(reviewItems({ ...smallFlat })).not.toBe(reviewItems(smallFlat))
+  })
+
   test('is empty when everything is confirmed', () => {
     expect(reviewItems(cleanFlat)).toEqual([])
   })

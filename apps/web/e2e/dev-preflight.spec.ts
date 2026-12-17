@@ -324,3 +324,24 @@ test('/dev/preflight: calibrate by choosing a wall, with the keyboard only', asy
   ).toBeFocused()
   await expect(page.getByRole('status')).toContainText('Scale set: 1 m = 200 px')
 })
+
+test('/dev/preflight: confirm a pending item with the keyboard and undo it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await inspector.locator('summary', { hasText: 'To review' }).focus()
+  await page.keyboard.press('Enter') // opens the list
+  const first = inspector.getByRole('button', { name: 'Confirm Window on wall 3' })
+  await first.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('3 items to review')).toBeVisible()
+  await expect(page.getByRole('status')).toContainText('Confirmed: Window on wall 3. 3 items left')
+  // the focus moved to the row that took its place
+  await expect(
+    inspector.getByRole('button', { name: 'Confirm Name of room Dormitorio' }),
+  ).toBeFocused()
+  await page.getByRole('application', { name: 'Floor plan' }).focus()
+  await page.keyboard.press('Control+z')
+  await expect(page.getByRole('status')).toContainText('Undone: confirmed')
+  await expect(page.getByText('4 items to review')).toBeVisible()
+})

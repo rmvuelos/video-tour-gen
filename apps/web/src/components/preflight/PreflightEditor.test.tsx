@@ -127,6 +127,24 @@ describe('wide screens (1280 and up)', () => {
   })
 })
 
+describe('confirming what needs review', () => {
+  test('the chip and the status follow each confirmation, and the last one turns the chip green', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('To review', { selector: 'summary *' }))
+    expect(screen.getByText('4 items to review')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Confirm Window on wall 3' }))
+    expect(screen.getByText('3 items to review')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Confirmed: Window on wall 3. 3 items left to review.',
+    )
+    for (const name of ['Name of room Dormitorio', 'Position of photo 1', 'Room of photo 3']) {
+      await user.click(screen.getByRole('button', { name: `Confirm ${name}` }))
+    }
+    expect(screen.getByText('Nothing to review')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Nothing left to review.')
+  })
+})
+
 describe('the 3D preview', () => {
   test('replaces the plan with the 3D view of the draft, and the toggle brings the plan back', async () => {
     const { user } = setup(1920)

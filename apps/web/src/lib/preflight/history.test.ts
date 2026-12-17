@@ -60,3 +60,12 @@ test('a new scale is one change, even though it rescales the walls', () => {
   }
   expect(describeChange(smallFlat, after)).toBe('scale changed')
 })
+
+test('confirming a datum is a change of its own, not an edit of the wall', () => {
+  expect(describeChange(smallFlat, run({ type: 'confirm', path: '/levels/0/walls/0/prov' }))).toBe(
+    'confirmed',
+  )
+  expect(
+    describeChange(smallFlat, run({ type: 'confirm', path: '/photos/2/assignmentProv' })),
+  ).toBe('confirmed')
+})
