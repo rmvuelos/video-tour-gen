@@ -13,7 +13,7 @@ function Probe() {
     <>
       <output data-testid="cal">{JSON.stringify(cal)}</output>
       <output data-testid="past">{state.past.length}</output>
-      <output data-testid="wall">{JSON.stringify(state.scene.levels[0]!.walls[0]!.b)}</output>
+      <output data-testid="wall">{JSON.stringify(state.scene.levels[0]!.walls[0]?.b)}</output>
       <button onClick={() => dispatch({ type: 'undo' })}>probe undo</button>
     </>
   )

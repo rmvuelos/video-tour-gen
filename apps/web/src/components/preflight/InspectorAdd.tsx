@@ -15,18 +15,19 @@ type Props = {
   onAdded: (text: string) => void
 }
 
-type Coord = { name: string; label: string; value: string; bad: boolean }
+export type Coord = { name: string; label: string; value: string; bad: boolean }
 
 /** A coordinate in metres. A wrong one is flagged, not announced: the form has one summary. */
-function CoordField({
+export function CoordField({
   name,
   label,
   value,
   bad,
+  unit = 'm',
   onChange,
-}: Coord & { onChange: (v: string) => void }) {
+}: Coord & { unit?: string; onChange: (v: string) => void }) {
   return (
-    <Field label={`${label} (m)`}>
+    <Field label={`${label} (${unit})`}>
       {(control) => (
         <Input
           {...control}
@@ -43,18 +44,19 @@ function CoordField({
 }
 
 /** The numbers of a form, or the names of the ones that are not numbers. */
-function readNumbers(fields: { label: string; value: string }[]) {
+export function readNumbers(fields: { label: string; value: string }[]) {
   const numbers = fields.map((f) => parseNumber(f.value))
   const bad = numbers.flatMap((n, i) => (n === null ? [i] : []))
   return { numbers: numbers as number[], bad }
 }
 
-const summary = (fields: { label: string }[], bad: number[]) =>
+export const summary = (fields: { label: string }[], bad: number[]) =>
   `Enter a number in ${bad.map((i) => fields[i]!.label).join(', ')}`
 
-function FormAlert({ children }: { children: ReactNode }) {
+/** `nonce` changes when the same message is raised again, so it is announced again. */
+export function FormAlert({ children, nonce }: { children: ReactNode; nonce?: number }) {
   return (
-    <p role="alert" className="text-caption font-medium text-danger">
+    <p key={nonce} role="alert" className="text-caption font-medium text-danger">
       {children}
     </p>
   )
