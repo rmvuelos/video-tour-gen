@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
+import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
 import { TOOLS, type Tool } from '../../lib/preflight/tools'
@@ -22,7 +23,7 @@ type Props = {
   /** The m² the person declared for the project. */
   declaredAreaM2?: number | undefined
   /** The thumbnail of each photo by file id: derivatives, never the originals. */
-  photoThumbs?: Record<string, string> | undefined
+  photoThumbs?: Record<string, ThumbUrl> | undefined
 }
 
 /**

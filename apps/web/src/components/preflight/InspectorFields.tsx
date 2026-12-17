@@ -119,18 +119,20 @@ export function NumberField({ label, unit = 'm', help, value, validate, onCommit
 export function SelectField({
   label,
   name,
+  help,
   value,
   options,
   onChange,
 }: {
   label: string
   name?: string
+  help?: string
   value: string
   options: readonly (readonly [string, string])[]
   onChange: (value: string) => void
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} {...(help ? { help } : {})}>
       {(control) => (
         <select
           {...control}

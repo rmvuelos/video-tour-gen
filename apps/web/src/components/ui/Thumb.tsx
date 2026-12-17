@@ -3,7 +3,7 @@ import file from '../../assets/icons/file.svg'
 import { Icon } from './Icon'
 
 /**
- * Fixed-size thumbnail tile. The image is decoration (the file name always sits next to it);
+ * Fixed-size thumbnail tile. The image is decoration (what it stands for always sits next to it as text: a file name, a room);
  * without a URL, or when it fails to load (a signed URL may have expired), the file icon shows.
  * A new URL is tried again. `contain` shows the whole image: a floor plan cropped to its centre
  * is unreadable.

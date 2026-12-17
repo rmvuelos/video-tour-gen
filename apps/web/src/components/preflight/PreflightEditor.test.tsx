@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import type { Scene } from '../../lib/scene/schema'
+import { asThumbUrl } from '../../lib/preflight/thumb-url'
 import { PreflightEditor } from './PreflightEditor'
 
 // jsdom has no WebGL: the 3D view is a placeholder that says what scene it got.
@@ -165,7 +166,7 @@ describe('assigning photos', () => {
           planUrl="/plan.png"
           widthPx={2400}
           heightPx={1200}
-          photoThumbs={{ [photos[0]!.fileId]: '/derived/one.jpg' }}
+          photoThumbs={{ [photos[0]!.fileId]: asThumbUrl('/derived/one.jpg') }}
         />
       </PreflightProvider>,
     )

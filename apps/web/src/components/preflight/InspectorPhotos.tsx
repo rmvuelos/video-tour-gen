@@ -1,12 +1,14 @@
+import { USER } from '../../lib/preflight/confirm'
 import { usePreflight } from '../../lib/preflight/context'
 import { sourceText } from '../../lib/preflight/inspector-data'
+import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import type { Room } from '../../lib/scene/schema'
 import { Thumb } from '../ui/Thumb'
 import { SelectField } from './InspectorFields'
 
 type Props = {
   /** Thumbnail URL by file id: a derivative without EXIF, never the original. */
-  thumbs: Record<string, string> | undefined
+  thumbs: Record<string, ThumbUrl> | undefined
   onAnnounce: ((text: string) => void) | undefined
 }
 
@@ -39,8 +41,10 @@ export function PhotosList({ thumbs, onAnnounce }: Props) {
     const assigned = assignedCount - (photo.roomId === null ? 0 : 1) + (roomId === null ? 0 : 1)
     const where =
       roomId === null ? 'has no room' : `is in ${rooms.find(([id]) => id === roomId)![1]}`
+    // the new source is part of what changed: the help line under the select is not read out
+    const source = roomId === null ? '' : ` ${sourceText(USER)}.`
     onAnnounce?.(
-      `Photo ${index + 1} ${where}. ${assigned} / ${scene.photos.length} photos assigned.`,
+      `Photo ${index + 1} ${where}.${source} ${assigned} / ${scene.photos.length} photos assigned.`,
     )
   }
 
@@ -52,11 +56,16 @@ export function PhotosList({ thumbs, onAnnounce }: Props) {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <SelectField
               label={`Room of photo ${i + 1}`}
+              // without a room there is nothing to be sure of, whoever left it so
+              help={
+                rooms.some(([id]) => id === photo.roomId)
+                  ? sourceText(photo.assignmentProv)
+                  : 'Not assigned'
+              }
               value={rooms.some(([id]) => id === photo.roomId) ? photo.roomId! : NO_ROOM}
               options={options}
               onChange={(value) => assign(i, value)}
             />
-            <p className="text-caption text-fg-muted">{sourceText(photo.assignmentProv)}</p>
           </div>
         </li>
       ))}

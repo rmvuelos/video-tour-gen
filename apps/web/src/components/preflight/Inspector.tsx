@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
 import { reviewItems } from '../../lib/preflight/approval'
 import {
@@ -34,7 +35,7 @@ type Props = {
   /** Asked to open the scale dialog; gets the button, to give the focus back to it. */
   onOpenScale?: ((opener: HTMLElement) => void) | undefined
   /** Thumbnail (a derivative, never the original) of each photo, by file id. */
-  photoThumbs?: Record<string, string> | undefined
+  photoThumbs?: Record<string, ThumbUrl> | undefined
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'

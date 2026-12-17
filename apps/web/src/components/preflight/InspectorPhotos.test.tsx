@@ -5,10 +5,15 @@ import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import type { Scene } from '../../lib/scene/schema'
+import { asThumbUrl, type ThumbUrl } from '../../lib/preflight/thumb-url'
 import { Inspector } from './Inspector'
 
 const [P1, P2, P3] = smallFlat.photos.map((p) => p.fileId) as [string, string, string]
-const THUMBS = { [P1]: '/derived/p1.jpg', [P2]: '/derived/p2.jpg', [P3]: '/derived/p3.jpg' }
+const THUMBS = {
+  [P1]: asThumbUrl('/derived/p1.jpg'),
+  [P2]: asThumbUrl('/derived/p2.jpg'),
+  [P3]: asThumbUrl('/derived/p3.jpg'),
+}
 
 function Probe() {
   const { state, dispatch } = usePreflight()
@@ -25,7 +30,7 @@ function Probe() {
   )
 }
 
-function setup(scene: Scene = smallFlat, thumbs: Record<string, string> | undefined = THUMBS) {
+function setup(scene: Scene = smallFlat, thumbs: Record<string, ThumbUrl> | undefined = THUMBS) {
   const onAnnounce = vi.fn<(text: string) => void>()
   const user = userEvent.setup()
   render(
@@ -122,9 +127,20 @@ describe('assigning by hand', () => {
     expect(onAnnounce).toHaveBeenLastCalledWith('Photo 3 has no room. 2 / 3 photos assigned.')
     expect(roomOf(3)).toHaveFocus()
     await user.selectOptions(roomOf(3), 'Dormitorio')
-    expect(onAnnounce).toHaveBeenLastCalledWith('Photo 3 is in Dormitorio. 3 / 3 photos assigned.')
+    expect(onAnnounce).toHaveBeenLastCalledWith(
+      'Photo 3 is in Dormitorio. Confirmed by you. 3 / 3 photos assigned.',
+    )
     expect(roomOf(3)).toHaveFocus()
     expect(past()).toBe('2')
+  })
+
+  test('the source is read with the select, and says Not assigned with no room', async () => {
+    const { user } = setup()
+    await openList(user)
+    expect(roomOf(1)).toHaveAccessibleDescription('Estimated, 91 % sure')
+    await user.selectOptions(roomOf(3), 'No room')
+    expect(roomOf(3)).toHaveAccessibleDescription('Not assigned')
+    expect(JSON.parse(screen.getByTestId('photo3').textContent!)[1]).toEqual({ source: 'user' })
   })
 
   test('undo gives the room back', async () => {
