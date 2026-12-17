@@ -152,6 +152,9 @@ export function validateNewRoom(scene: Scene, polygon: Point[]): string | null {
 export function validateNewOpening(scene: Scene, wallId: string, candidate: Span): string | null {
   const wall = scene.levels[0]!.walls.find((w) => w.id === wallId)
   if (!wall) return 'Wall not found'
+  if (wall.openings.length >= LIMITS.openingsPerWall) {
+    return `At most ${LIMITS.openingsPerWall} openings per wall`
+  }
   const openings = [...wall.openings, candidate]
   const height = wall.heightM ?? scene.levels[0]!.heightM
   return fitProblem(openings, wallLength(wall.a, wall.b), height) ?? overlapProblem(openings)

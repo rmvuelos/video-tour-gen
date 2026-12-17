@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -143,11 +144,28 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     yawDeg,
   })
 
-  function stopAiming(cancel: boolean) {
+  const cancelAiming = useCallback(() => {
     if (!aiming.current) return
     aiming.current = null
-    dispatch({ type: cancel ? 'cancelGesture' : 'endGesture' })
-    if (!cancel) say(`Tour start set, looking at ${scene.tour.start.yawDeg}°`)
+    dispatch({ type: 'cancelGesture' })
+  }, [dispatch])
+  // an aim must not outlive the tool, the plan (the 3D view) nor the window's focus
+  useEffect(() => cancelAiming(), [tool, cancelAiming])
+  useEffect(() => {
+    window.addEventListener('blur', cancelAiming)
+    return () => {
+      window.removeEventListener('blur', cancelAiming)
+      cancelAiming()
+    }
+  }, [cancelAiming])
+
+  function stopAiming(cancel: boolean) {
+    if (cancel) return cancelAiming()
+    if (!aiming.current) return
+    aiming.current = null
+    dispatch({ type: 'endGesture' })
+    dispatch({ type: 'select', selection: { kind: 'start', id: 'start' } })
+    say(`Tour start set, looking at ${scene.tour.start.yawDeg}°`)
   }
 
   function onPointerDown(e: PointerEvent<SVGSVGElement>) {

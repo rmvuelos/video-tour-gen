@@ -160,6 +160,15 @@ function SceneRows({
         note={scale.set ? undefined : 'Drawn at a default scale until you set it.'}
       />
       <Row label="Floor area" value={area.text} warn={area.warn} />
+      <div
+        data-row=""
+        className="flex items-center justify-between gap-2 border-b border-line py-3"
+      >
+        <span className="text-body text-fg">Tour start</span>
+        <Button variant="secondary" onClick={() => pick({ kind: 'start', id: 'start' })}>
+          Edit tour start
+        </Button>
+      </div>
       <div data-row="" className="border-b border-line py-3">
         <NumberField
           label="Wall height"

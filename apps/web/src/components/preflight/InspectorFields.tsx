@@ -16,6 +16,7 @@ type TextProps = {
   validate: (text: string) => string | null
   onCommit: (text: string) => void
   unit?: string
+  help?: string
   maxLength?: number
 }
 
@@ -24,7 +25,7 @@ type TextProps = {
  * on screen with its message (WCAG 3.3.1) and the scene never sees it. Esc brings the old one
  * back. One typed edit is one history step, not one per key.
  */
-export function EditField({ label, value, validate, onCommit, unit, maxLength }: TextProps) {
+export function EditField({ label, value, validate, onCommit, unit, help, maxLength }: TextProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [errorNonce, setErrorNonce] = useState(0)
@@ -53,7 +54,11 @@ export function EditField({ label, value, validate, onCommit, unit, maxLength }:
     }
   }
   return (
-    <Field label={unit ? `${label} (${unit})` : label} {...(error ? { error, errorNonce } : {})}>
+    <Field
+      label={unit ? `${label} (${unit})` : label}
+      {...(help ? { help } : {})}
+      {...(error ? { error, errorNonce } : {})}
+    >
       {(control) => (
         <div ref={box} className="relative">
           <Input
@@ -84,18 +89,20 @@ export function EditField({ label, value, validate, onCommit, unit, maxLength }:
 type NumberProps = {
   label: string
   unit?: string
+  help?: string
   value: number
   validate: (n: number) => string | null
   onCommit: (n: number) => void
 }
 
 /** A number with its unit always shown (metres unless said). A value equal to the current one does nothing. */
-export function NumberField({ label, unit = 'm', value, validate, onCommit }: NumberProps) {
+export function NumberField({ label, unit = 'm', help, value, validate, onCommit }: NumberProps) {
   const read = (text: string) => parseNumber(text)
   return (
     <EditField
       label={label}
       unit={unit}
+      {...(help ? { help } : {})}
       value={formatMetres(value)}
       validate={(text) => {
         const n = read(text)

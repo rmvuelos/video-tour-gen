@@ -45,10 +45,12 @@ function useBound() {
       limit: (n: number) => string | null,
       action: (n: number) => EditorAction,
       unit?: string,
+      help?: string,
     ) => (
       <NumberField
         label={name}
         {...(unit ? { unit } : {})}
+        {...(help ? { help } : {})}
         value={value}
         validate={(n) => limit(n) ?? guard(action(n))}
         onCommit={(n) => dispatch(action(n))}
@@ -252,6 +254,7 @@ function StartFields() {
         (n) => (n < 0 || n > MAX_YAW ? `Between 0 and ${MAX_YAW}°` : null),
         (n) => ({ type: 'setTourStart', position: start.position, yawDeg: n }),
         '°',
+        '0° looks right, counter-clockwise',
       )}
     </div>
   )
