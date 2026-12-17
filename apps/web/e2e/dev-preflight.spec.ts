@@ -214,6 +214,7 @@ test('/dev/preflight: add a door with the mouse and a window from the inspector,
   await expect(inspector.getByRole('heading', { name: 'Door' })).toBeVisible()
   await page.keyboard.press('Control+z')
   await expect(doors).toHaveCount(before)
+  await expect(page.getByRole('status')).toContainText('Undone: opening added')
   // and with the keyboard: select the wall in the inspector and add a window
   await inspector.locator('summary', { hasText: 'All elements' }).click()
   await inspector.getByRole('button', { name: 'Wall 1, 8.00 m' }).click()
@@ -237,8 +238,8 @@ test('/dev/preflight: the tour start is placed and turned by dragging, and edite
   await page.mouse.move(x, y - 80) // up on the screen is 90 degrees
   await page.mouse.up()
   await expect(page.getByRole('status')).toContainText('Tour start set, looking at 90°')
-  await inspector.locator('summary', { hasText: 'All elements' }).click()
-  await inspector.getByRole('button', { name: 'Tour start' }).click()
+  // placing it selects it: its fields are already in the inspector
+  await expect(inspector.getByRole('heading', { name: 'Tour start' })).toBeVisible()
   await expect(inspector.getByLabel('Direction (°)')).toHaveValue('90.00')
   await inspector.getByLabel('Direction (°)').fill('180')
   await inspector.getByLabel('Direction (°)').press('Enter')
