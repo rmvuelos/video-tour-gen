@@ -268,10 +268,11 @@
 
 @layer base {
   /* The sticky bar of the pre-flight step (48rem to 80rem: --breakpoint-sheet and -editor, which
-     a media query cannot read) must never cover the focused element when the page scrolls to it. */
+     a media query cannot read) must never cover the focused element when the page scrolls to it.
+     PreflightBar writes its real height to --bar-h; 6rem is for the first paint. */
   @media (width >= 48rem) and (width < 80rem) {
     html {
-      scroll-padding-bottom: 6rem;
+      scroll-padding-bottom: var(--bar-h, 6rem);
     }
   }
 

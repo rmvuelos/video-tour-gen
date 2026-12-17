@@ -1,8 +1,29 @@
-import { useId } from 'react'
+import { useId, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Button } from '../ui/Button'
 
 // From a tablet to the width of the side-by-side editor the plan is long: the bar stays in view
 // (gate §6). Wider, everything fits and the bar is in the flow.
+/**
+ * Publishes the bar's height as `--bar-h`, which index.css uses as the scroll padding while the bar
+ * is sticky: a long help text makes it taller than any fixed guess.
+ */
+function useBarHeight(ref: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry!.borderBoxSize?.[0]?.blockSize ?? entry!.contentRect.height
+      root.style.setProperty('--bar-h', `${height}px`)
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--bar-h')
+    }
+  }, [ref])
+}
+
 const STICKY =
   'sheet:max-editor:sticky sheet:max-editor:bottom-0 sheet:max-editor:z-30 sheet:max-editor:border-t sheet:max-editor:border-line sheet:max-editor:bg-canvas sheet:max-editor:py-3'
 
@@ -38,9 +59,11 @@ export function PreflightBar({
   onOpenTour,
 }: Props) {
   const helpId = useId()
+  const root = useRef<HTMLDivElement>(null)
+  useBarHeight(root)
   if (mode === 'approved') {
     return (
-      <div className={`flex flex-wrap items-center justify-end gap-4 ${STICKY}`}>
+      <div ref={root} className={`flex flex-wrap items-center justify-end gap-4 ${STICKY}`}>
         <Button variant="secondary" onClick={onEdit}>
           Edit plan
         </Button>
@@ -55,7 +78,7 @@ export function PreflightBar({
   if (unchanged) text = `No changes since v${version}.`
   else if (help.length > 0) text = `Before you can approve: ${help.join(', ')}.`
   return (
-    <div className={`flex flex-wrap items-center justify-between gap-4 ${STICKY}`}>
+    <div ref={root} className={`flex flex-wrap items-center justify-between gap-4 ${STICKY}`}>
       <Button variant="secondary" onClick={onBack}>
         Back to uploads
       </Button>
