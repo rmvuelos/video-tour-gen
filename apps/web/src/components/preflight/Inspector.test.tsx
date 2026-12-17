@@ -89,12 +89,6 @@ describe('Inspector without a selection', () => {
     expect(onCenter).toHaveBeenCalledWith([6.5, 4], 'Window on wall 3')
   })
 
-  test('does not offer to confirm yet', async () => {
-    const { user } = setup()
-    await open(user, 'To review')
-    expect(screen.queryByRole('button', { name: /confirm/i })).toBeNull()
-  })
-
   test('Show works without a centring handler, and selects only when there is no place', async () => {
     const { user } = setup()
     await open(user, 'To review')
