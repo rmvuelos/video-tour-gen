@@ -197,6 +197,9 @@ jobs:
       - run: supabase test db
       - run: docker compose build backend
       # Reads the local keys from `supabase status` and passes them as env: nothing is written to disk.
+      - run: node --test scripts/stack-env.test.mjs
       - run: node scripts/run-integration.mjs supabase "docker compose"
+        env:
+          COMPOSE_FILE: infra/docker-compose.yml:infra/docker-compose.ci.yml:infra/docker-compose.integration.yml
       - run: supabase stop --no-backup
         if: always()

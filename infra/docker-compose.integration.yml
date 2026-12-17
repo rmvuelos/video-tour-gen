@@ -1,0 +1,9 @@
+services:
+  backend:
+    networks: [default, supabase]
+
+networks:
+  supabase:
+    # host.docker.internal forwarding stalls fresh connections under bursts (the Errno 101 is the IPv6 fallback masking it); the name follows project_id in supabase/config.toml.
+    name: supabase_network_video-tour-gen
+    external: true
