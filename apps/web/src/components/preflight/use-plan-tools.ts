@@ -38,6 +38,8 @@ type Options = {
   calibration: Pick<Calibration, 'metersPerPx' | 'originPx'>
   tool: Tool
   onAnnounce: ((text: string) => void) | undefined
+  /** The size of the plan image: the Scale tool only takes clicks inside it. */
+  bounds?: { w: number; h: number } | undefined
   /** The scale segment is traced: its two ends, in pixels of the plan image. */
   onScaleLine?: ((a: Point, b: Point) => void) | undefined
 }
@@ -57,6 +59,7 @@ export function usePlanTools({
   tool,
   onAnnounce,
   onScaleLine,
+  bounds,
 }: Options) {
   const { state, dispatch } = usePreflight()
   const { scene } = state
@@ -147,6 +150,9 @@ export function usePlanTools({
 
   function scaleClick(e: MouseEvent) {
     const end = toPlanPx(e)
+    if (bounds && (end[0] < 0 || end[1] < 0 || end[0] > bounds.w || end[1] > bounds.h)) {
+      return say('Click inside the plan')
+    }
     if (!last) {
       set([pxToM(end, calibration)]) // not rounded: the pixel comes back as it was
       return say('Segment started. Click the other end of the length you know.')
@@ -220,7 +226,11 @@ export function usePlanTools({
       if (tool === 'wall') finishWall()
       else {
         set([])
-        say(tool === 'scale' ? 'Segment discarded' : 'Outline discarded')
+        say(
+          tool === 'scale'
+            ? 'Segment discarded. Open Scale in the inspector to try again.'
+            : 'Outline discarded',
+        )
       }
       return true
     }

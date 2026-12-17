@@ -82,7 +82,7 @@ describe('setting the scale from the inspector', () => {
     await user.click(screen.getByRole('tab', { name: 'From area' }))
     await user.click(screen.getByRole('button', { name: 'Use this scale' }))
     expect(scaleRow()).toHaveTextContent('from area')
-    expect(status()).toHaveTextContent(/scale set/i)
+    expect(status()).toHaveTextContent('The scale was already that.')
     screen.getByRole('application').focus()
     await user.keyboard('{Control>}z{/Control}')
     expect(status()).toHaveTextContent('Undone: scale changed')
@@ -118,7 +118,31 @@ describe('setting the scale with the tool', () => {
     await user.click(screen.getByRole('button', { name: 'Trace it on the plan' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByRole('button', { name: 'Scale' })).toHaveAttribute('aria-pressed', 'true')
-    expect(status()).toHaveTextContent('Scale tool')
+    expect(status()).toHaveTextContent(
+      'Scale tool: click both ends of a known length. Esc cancels.',
+    )
+    expect(screen.getByRole('application')).toHaveFocus()
+  })
+
+  test('Esc on a half traced segment says how to try again', async () => {
+    const { user } = setup()
+    screen.getByRole('application').focus()
+    await user.keyboard('s')
+    clickAt([1, 1])
+    await user.keyboard('{Escape}')
+    expect(status()).toHaveTextContent(
+      'Segment discarded. Open Scale in the inspector to try again.',
+    )
+  })
+
+  test('a click outside the plan image is refused at once', async () => {
+    const { user } = setup()
+    screen.getByRole('application').focus()
+    await user.keyboard('s')
+    clickAt([-2, 1]) // left of the origin of the plan, which sits at x = 200 px
+    clickAt([-3, 1])
+    expect(status()).toHaveTextContent('Click inside the plan')
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
 
@@ -129,5 +153,21 @@ describe('below 1280 px', () => {
     await user.click(scaleRow())
     expect(screen.getAllByRole('dialog')).toHaveLength(1)
     expect(dialog()).toBeInTheDocument()
+  })
+
+  test('closing the dialog sends the focus back to Details, which is still there', async () => {
+    const { user } = setup(1000)
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    await user.click(scaleRow())
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: 'Details' })).toHaveFocus()
+  })
+
+  test('the dialog is named by its heading', async () => {
+    const { user } = setup(1000)
+    await user.click(screen.getByRole('button', { name: 'Details' }))
+    await user.click(scaleRow())
+    expect(dialog()).toHaveAttribute('aria-labelledby')
+    expect(dialog()).not.toHaveAttribute('aria-label')
   })
 })

@@ -81,7 +81,9 @@ describe('Scale tool', () => {
     const { to } = setup('scale')
     clickAt([1, 1])
     fireEvent.keyDown(app, { key: 'Escape' })
-    expect(announce).toHaveBeenLastCalledWith('Segment discarded')
+    expect(announce).toHaveBeenLastCalledWith(
+      'Segment discarded. Open Scale in the inspector to try again.',
+    )
     expect(preview()).toBeNull()
     clickAt([1, 1])
     to('select')

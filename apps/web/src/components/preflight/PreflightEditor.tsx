@@ -7,7 +7,7 @@ import type { Point } from '../../lib/scene/schema'
 import { useMinWidth } from '../../lib/use-min-width'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
-import { CalibrationDialog } from './CalibrationDialog'
+import { CalibrationDialog, SCALE_TITLE_ID } from './CalibrationDialog'
 import { Inspector } from './Inspector'
 import { PlanCanvas } from './PlanCanvas'
 import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle, type ViewMode } from './PlanOverlays'
@@ -49,11 +49,18 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const scaleOpener = useRef<HTMLElement | null>(null)
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  const [toCanvas, setToCanvas] = useState(0)
+  const canvas = () => root.current?.querySelector<HTMLElement>('[role="application"]') ?? null
 
   // below the wide breakpoint the drawer is the only inspector; widening drops it, narrowing
   // does not bring it back by itself
   if (wide && drawerOpen) setDrawerOpen(false) // adjusting state while rendering, as React allows
   const open = drawerOpen && !wide
+
+  // after the dialog is gone (its own cleanup gives the focus back first): the plan, for the two clicks
+  useEffect(() => {
+    if (toCanvas > 0) root.current?.querySelector<HTMLElement>('[role="application"]')?.focus()
+  }, [toCanvas])
 
   // Show moves the focus to the element it selected on the plan, after the drawer's own cleanup
   const revealNonce = reveal?.nonce
@@ -85,7 +92,8 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
       declaredAreaM2={declaredAreaM2}
       onAnnounce={setAnnouncement}
       onOpenScale={(opener) => {
-        scaleOpener.current = opener
+        // from inside Details, which closes: the way back is the Details button
+        scaleOpener.current = open ? detailsButton.current : opener
         setDrawerOpen(false) // two modals must not pile up: the dialog takes the place of Details
         setCalibrating({ initial: null })
       }}
@@ -143,7 +151,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 tool={tool}
                 onTool={pickTool}
                 onScaleLine={(aPx, bPx) => {
-                  scaleOpener.current = root.current?.querySelector('[role="application"]') ?? null
+                  scaleOpener.current = canvas()
                   setCalibrating({ initial: { aPx, bPx } })
                 }}
               />
@@ -176,6 +184,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
         <Drawer
           id="preflight-scale"
           label="Set the scale"
+          labelledBy={SCALE_TITLE_ID}
           side={sheet ? 'right' : 'bottom'}
           closeLabel="Close scale"
           onClose={() => setCalibrating(null)}
@@ -190,8 +199,11 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
               setCalibrating(null)
             }}
             onTrace={() => {
+              // the focus goes back to the plan, where the two clicks are
               setCalibrating(null)
-              pickTool('scale')
+              setTool('scale')
+              setToCanvas((n) => n + 1)
+              setAnnouncement('Scale tool: click both ends of a known length. Esc cancels.')
             }}
           />
         </Drawer>

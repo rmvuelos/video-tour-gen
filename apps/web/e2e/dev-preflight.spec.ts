@@ -284,6 +284,7 @@ test('/dev/preflight: set the scale with the keyboard only, then undo it', async
   await page.keyboard.press('Enter')
   const dialog = page.getByRole('dialog', { name: 'Set the scale' })
   await expect(dialog).toBeVisible()
+  await dialog.getByText('Enter the ends in pixels').click()
   for (const [label, value] of [
     [/^Point A x/, '200'],
     [/^Point A y/, '1100'],
@@ -302,4 +303,24 @@ test('/dev/preflight: set the scale with the keyboard only, then undo it', async
   await page.keyboard.press('Control+z')
   await expect(page.getByRole('status')).toContainText('Undone: scale changed')
   await expect(inspector.getByRole('button', { name: /^Scale, 1 m = 250 px/ })).toBeVisible()
+})
+
+test('/dev/preflight: calibrate by choosing a wall, with the keyboard only', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await inspector.getByRole('button', { name: /^Scale, 1 m = 250 px/ }).focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Set the scale' })
+  const wall = dialog.getByLabel('Wall of the plan')
+  await wall.focus()
+  await page.keyboard.press('ArrowDown') // Wall 1, 8.00 m now
+  await expect(wall).toHaveValue('0')
+  await dialog.getByLabel(/^Length/).fill('10')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(
+    inspector.getByRole('button', { name: /^Scale, 1 m = 200 px · from reference/ }),
+  ).toBeFocused()
+  await expect(page.getByRole('status')).toContainText('Scale set: 1 m = 200 px')
 })

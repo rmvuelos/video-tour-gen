@@ -96,7 +96,16 @@ export function PlanCanvas({
     center(mToPx(reveal.point, calibration))
   }, [reveal, center, calibration])
   const scale = size.width / view.w // screen pixels per plan pixel
-  const tools = usePlanTools({ ref, view, size, calibration, tool, onAnnounce, onScaleLine })
+  const tools = usePlanTools({
+    ref,
+    view,
+    size,
+    calibration,
+    tool,
+    onAnnounce,
+    onScaleLine,
+    bounds: content,
+  })
   const edit = usePlanEdit({
     ref,
     view,
