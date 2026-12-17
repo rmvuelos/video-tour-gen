@@ -221,6 +221,24 @@ describe('a room', () => {
     expect(edited.floorMaterialId).toBe(smallFlat.materials.find((m) => m.name === 'Madera')!.id)
   })
 
+  test('the corners of the room are numbers too', async () => {
+    const { user } = await setup(room)
+    const first = bath.polygon[0]!
+    expect(screen.getByLabelText('Corner 1 x (m)')).toHaveValue(first[0].toFixed(2))
+    await type(user, 'Corner 1 x (m)', String(first[0] - 0.1) + '{Enter}')
+    expect(levelNow().rooms.find((r) => r.id === bath.id)!.polygon[0]).toEqual([
+      Math.round((first[0] - 0.1) * 1000) / 1000,
+      first[1],
+    ])
+  })
+
+  test('a corner out of the plane is refused and the outline stays', async () => {
+    const { user } = await setup(room)
+    await type(user, 'Corner 1 x (m)', '1500{Enter}')
+    expect(screen.getByRole('alert')).toHaveTextContent('Within 1000 m of the origin')
+    expect(levelNow().rooms.find((r) => r.id === bath.id)!.polygon).toEqual(bath.polygon)
+  })
+
   test('stops typing at 60 characters', async () => {
     await setup(room)
     expect(screen.getByLabelText('Name')).toHaveAttribute('maxlength', '60')
