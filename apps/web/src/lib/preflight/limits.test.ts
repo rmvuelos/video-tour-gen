@@ -251,6 +251,8 @@ describe('validateNewRoom', () => {
   test('refuses the room after the 100th', () => {
     expect(validateNewRoom(manyRooms(99), square(2))).toBeNull()
     expect(validateNewRoom(manyRooms(100), square(2))).toMatch(/100 rooms/)
+  })
+})
 
 describe('validateNewOpening', () => {
   const size = { widthM: 0.8, heightM: 2.1, sillM: 0 }

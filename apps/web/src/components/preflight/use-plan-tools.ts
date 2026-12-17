@@ -9,12 +9,7 @@ import {
 } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { actions, type EditorAction } from '../../lib/preflight/editor'
-import {
-  LIMITS,
-  validateNewRoom,
-  validateNewWall,
-  validateStart,
-} from '../../lib/preflight/limits'
+import { LIMITS, validateNewRoom, validateNewWall, validateStart } from '../../lib/preflight/limits'
 import { placeOpening } from '../../lib/preflight/openings'
 import { existingRoomAt, roomPolygonAt } from '../../lib/preflight/regions'
 import { snapPoint, type Snap } from '../../lib/preflight/snap'
