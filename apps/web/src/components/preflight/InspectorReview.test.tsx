@@ -95,6 +95,24 @@ describe('the To review list', () => {
     expect(screen.getByText('Nothing to review.')).toBeVisible()
   })
 
+  test('Show is a button like Confirm, not an underlined link', async () => {
+    const { user } = setup()
+    await openList(user)
+    const show = screen.getAllByRole('button', { name: /^Show / })[0]!
+    expect(show).not.toHaveClass('underline')
+    expect(show).toHaveClass('border-2')
+  })
+
+  test('the focus is not taken again by an edit that comes after the confirmation', async () => {
+    const { user } = setup()
+    await openList(user)
+    await user.click(confirm('Window on wall 3'))
+    confirm('Name of room Dormitorio').blur()
+    await user.click(screen.getByRole('button', { name: 'probe undo' }))
+    await user.click(screen.getByRole('button', { name: 'probe undo' }))
+    expect(confirm('Name of room Dormitorio')).not.toHaveFocus()
+  })
+
   test('undoing the confirmation brings the item back', async () => {
     const { user } = setup()
     await openList(user)
@@ -123,16 +141,16 @@ describe('confirming from the panel of the selection', () => {
   test('offers Confirm in the footer when the element has something pending', async () => {
     await selectBedroom()
     const footer = document.querySelector<HTMLElement>('[data-inspector-footer]')!
-    expect(within(footer).getByRole('button', { name: 'Confirm' })).toBeVisible()
+    expect(within(footer).getByRole('button', { name: 'Confirm Room' })).toBeVisible()
   })
 
   test('confirms it as one step, says so, and the focus goes to the heading', async () => {
     const { user, onAnnounce } = await selectBedroom()
-    await user.click(screen.getByRole('button', { name: 'Confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm Room' }))
     expect(screen.getByTestId('label-prov')).toHaveTextContent('user')
     expect(past()).toBe('1')
     expect(onAnnounce).toHaveBeenLastCalledWith('Confirmed: Room.')
-    expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Confirm Room' })).toBeNull()
     expect(screen.getByRole('heading', { name: 'Room' })).toHaveFocus()
   })
 

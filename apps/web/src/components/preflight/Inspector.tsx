@@ -119,7 +119,11 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
             className="flex shrink-0 flex-wrap gap-2 border-t border-line bg-surface pt-3"
           >
             {pending.length > 0 && (
-              <Button variant="secondary" onClick={confirmSelected}>
+              <Button
+                variant="secondary"
+                aria-label={`Confirm ${details?.title}`}
+                onClick={confirmSelected}
+              >
                 Confirm
               </Button>
             )}

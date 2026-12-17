@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
 import { usePreflight } from '../../lib/preflight/context'
+import { editorReducer } from '../../lib/preflight/editor'
 import { describePath, locate } from '../../lib/preflight/inspector-data'
 import { Button } from '../ui/Button'
 
@@ -9,9 +10,6 @@ type Props = {
   onShow: (path: string) => void
   onAnnounce: ((text: string) => void) | undefined
 }
-
-const SHOW =
-  'inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-control px-2 text-label font-medium text-fg underline'
 
 const itemsLeft = (n: number) =>
   n === 0 ? 'Nothing left to review.' : `${n} ${n === 1 ? 'item' : 'items'} left to review.`
@@ -40,8 +38,10 @@ export function ReviewList({ onShow, onAnnounce }: Props) {
 
   function confirm(index: number) {
     const { path, name } = items[index]!
-    focusAfter.current = index
-    dispatch({ type: 'confirm', path })
+    const action = { type: 'confirm', path } as const
+    // a confirmation that changes nothing renders nothing: it must not leave the focus armed
+    focusAfter.current = editorReducer(state, action).scene === scene ? null : index
+    dispatch(action)
     onAnnounce?.(`Confirmed: ${name}. ${itemsLeft(items.length - 1)}`)
   }
 
@@ -64,14 +64,13 @@ export function ReviewList({ onShow, onAnnounce }: Props) {
                   Confirm
                 </Button>
                 {place && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
                     aria-label={`Show ${name}`}
                     onClick={() => onShow(path)}
-                    className={SHOW}
                   >
                     Show
-                  </button>
+                  </Button>
                 )}
               </span>
             </li>
