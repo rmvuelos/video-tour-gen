@@ -1,6 +1,11 @@
 import { useId } from 'react'
 import { Button } from '../ui/Button'
 
+// From a tablet to the width of the side-by-side editor the plan is long: the bar stays in view
+// (gate §6). Wider, everything fits and the bar is in the flow.
+const STICKY =
+  'sheet:max-editor:sticky sheet:max-editor:bottom-0 sheet:max-editor:z-30 sheet:max-editor:border-t sheet:max-editor:border-line sheet:max-editor:bg-canvas sheet:max-editor:py-3'
+
 type Props = {
   /** `approved`: the plan is read-only and the way on is the 3D tour. */
   mode: 'editing' | 'approved'
@@ -35,7 +40,7 @@ export function PreflightBar({
   const helpId = useId()
   if (mode === 'approved') {
     return (
-      <div className="flex flex-wrap items-center justify-end gap-4">
+      <div className={`flex flex-wrap items-center justify-end gap-4 ${STICKY}`}>
         <Button variant="secondary" onClick={onEdit}>
           Edit plan
         </Button>
@@ -50,7 +55,7 @@ export function PreflightBar({
   if (unchanged) text = `No changes since v${version}.`
   else if (help.length > 0) text = `Before you can approve: ${help.join(', ')}.`
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className={`flex flex-wrap items-center justify-between gap-4 ${STICKY}`}>
       <Button variant="secondary" onClick={onBack}>
         Back to uploads
       </Button>
