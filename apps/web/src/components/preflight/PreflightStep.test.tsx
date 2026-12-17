@@ -37,12 +37,12 @@ const listing = {
   files: [{ id: PLAN, kind: 'plan', status: 'valid', thumb_url: 'https://signed.test/plan?t=1' }],
 }
 
-function setup(status: Project['status'] = 'preflight') {
+function setup(status: Project['status'] = 'preflight', phone = false) {
   // jsdom has no CSS or viewport: a wide screen, so the inspector sits beside the canvas
   document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
   document.documentElement.style.setProperty('--breakpoint-sheet', '48rem')
   window.matchMedia = vi.fn(() => ({
-    matches: true,
+    matches: !phone,
     addEventListener: () => {},
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
@@ -126,6 +126,16 @@ describe('a project nobody analysed', () => {
     expect(screen.queryByRole('button', { name: 'Start tracing' })).toBeNull()
     expect((await canvas()).closest('[inert]')).toBeNull()
     await waitFor(() => expect(screen.getByRole('application')).toHaveFocus())
+  })
+
+  it('on a phone says tracing needs a larger screen, with nothing to start', async () => {
+    setup('ready', true)
+    expect(
+      await screen.findByText('Review your plan here. Tracing needs a larger screen.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Start tracing' })).toBeNull()
+    // reviewing and approving stay possible, so the bar is there from the start
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
   })
 
   it('makes the first save with revision 0', async () => {
