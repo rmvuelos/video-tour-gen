@@ -1,5 +1,5 @@
 // The local Supabase's URLs and keys, read from `supabase status` and handed on as process env.
-// Shared by run-integration.mjs and e2e-stack.mjs. Nothing is written to disk or printed.
+// Shared by run-integration.mjs (integrationEnv) and e2e-stack.mjs (backendEnv). Nothing is written to disk or printed.
 import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 
@@ -34,6 +34,27 @@ export function backendEnv(local) {
     SUPABASE_JWT_ISSUER: `${local.API_URL}/auth/v1`, // what the token's iss carries
     SUPABASE_SECRET_KEY: local.SECRET_KEY,
     SUPABASE_PUBLISHABLE_KEY: local.PUBLISHABLE_KEY,
+  }
+}
+
+const inNetwork = (url, host, port) => {
+  const next = new URL(url)
+  next.hostname = host
+  next.port = port
+  return next.toString().replace(/\/$/, '') // URL adds a trailing slash to a bare origin
+}
+
+/**
+ * backendEnv for the integration tests: the backend container joins Supabase's own Docker network
+ * (see docker-compose.integration.yml), where the CLI gives stable aliases for Kong and Postgres.
+ */
+export function integrationEnv(local) {
+  const apiUrl = inNetwork(local.API_URL, 'api.supabase.internal', '8000')
+  return {
+    ...backendEnv(local),
+    DATABASE_URL: inNetwork(local.DB_URL, 'db.supabase.internal', '5432'),
+    SUPABASE_URL: apiUrl,
+    SUPABASE_JWKS_URL: `${apiUrl}/auth/v1/.well-known/jwks.json`,
   }
 }
 
