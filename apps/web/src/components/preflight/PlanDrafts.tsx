@@ -62,14 +62,14 @@ function WallPreview({
   scale: number
 }) {
   const size = 14 / scale // the text keeps its screen size at any zoom
-  // beside the segment, on its upper side, so it does not sit on the labels of the rooms
+  // at the pointer end, off to the upper side: the middle of a long wall is where the room labels are
   const [dx, dy] = to ? [to[0] - from[0], to[1] - from[1]] : [0, 0]
   const length = Math.hypot(dx, dy) || 1
   const side = dx < 0 ? 1 : -1
   const at: Point = to
     ? [
-        (from[0] + to[0]) / 2 + (side * -dy * (20 / scale)) / length,
-        (from[1] + to[1]) / 2 + (side * dx * (20 / scale)) / length,
+        to[0] + (dx * (12 / scale)) / length + (side * -dy * (20 / scale)) / length,
+        to[1] + (dy * (12 / scale)) / length + (side * dx * (20 / scale)) / length,
       ]
     : from
   return (
