@@ -1,0 +1,88 @@
+// What the pre-flight step opens with: the draft (or the first one, made from the ingest), the
+// signed derivative of the plan and the signed thumbnail of each photo. Never an original: the
+// list only signs derivatives. Signed URLs live 15 min, so the files are listed again when one
+// fails or the tab comes back; the draft is read once and never replaced from under the editor.
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { getSceneDraft } from '../scene'
+import type { Scene } from '../scene/schema'
+import { getLatestJob, listFiles, type ProjectFile } from '../uploads'
+import { useResign } from '../use-resign'
+import { initialScene } from './initial-scene'
+import { asThumbUrl, type ThumbUrl } from './thumb-url'
+
+type Loaded = { revision: number; scene: Scene; fresh: boolean; files: ProjectFile[] }
+export type Source = Omit<Loaded, 'files'> & {
+  planUrl: string | null
+  photoThumbs: Record<string, ThumbUrl>
+}
+
+const valid = (f: { status: string }) => f.status === 'valid'
+
+async function load(projectId: string, signal: AbortSignal): Promise<Loaded> {
+  const [draft, { files }] = await Promise.all([
+    getSceneDraft(projectId, signal),
+    listFiles(projectId, signal),
+  ])
+  if (draft) return { revision: draft.revision, scene: draft.scene, fresh: false, files }
+  // nothing analysed it: the first draft is the plan and the photos, and its first save is revision 0
+  const job = await getLatestJob(projectId, signal)
+  const plan = job.files.find((f) => f.kind === 'plan' && valid(f))
+  if (!plan?.width || !plan.height) throw new Error('The project has no plan to start from.')
+  const photoIds = job.files.filter((f) => f.kind === 'photo' && valid(f)).map((f) => f.id)
+  const scene = initialScene({
+    planFileId: plan.id,
+    widthPx: plan.width,
+    heightPx: plan.height,
+    photoIds,
+  })
+  return { revision: 0, scene, fresh: true, files }
+}
+
+function toSource({ files, ...rest }: Loaded): Source {
+  const photoThumbs: Record<string, ThumbUrl> = {}
+  for (const f of files) {
+    if (f.kind === 'photo' && valid(f) && f.thumb_url) photoThumbs[f.id] = asThumbUrl(f.thumb_url)
+  }
+  const plan = files.find((f) => f.kind === 'plan' && valid(f))
+  return { ...rest, planUrl: plan?.thumb_url ?? null, photoThumbs }
+}
+
+export function usePreflightSource(projectId: string) {
+  const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null)
+  const [reads, setReads] = useState(0)
+  const [signs, setSigns] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    load(projectId, controller.signal).then(
+      (result) => !controller.signal.aborted && setLoaded(result),
+      () => !controller.signal.aborted && setLoaded('failed'),
+    )
+    return () => controller.abort()
+  }, [projectId, reads])
+
+  useEffect(() => {
+    if (signs === 0) return
+    const controller = new AbortController()
+    listFiles(projectId, controller.signal).then(
+      ({ files }) => {
+        if (controller.signal.aborted) return
+        setLoaded((now) => (now && now !== 'failed' ? { ...now, files } : now))
+      },
+      () => undefined, // what is on screen stays; the next failure asks again
+    )
+    return () => controller.abort()
+  }, [projectId, signs])
+
+  const refresh = useCallback(() => setSigns((n) => n + 1), [])
+  const onThumbError = useResign(refresh)
+  const reload = useCallback(() => {
+    setLoaded(null)
+    setReads((n) => n + 1)
+  }, [])
+  const source = useMemo(
+    () => (loaded && loaded !== 'failed' ? toSource(loaded) : loaded),
+    [loaded],
+  )
+  return { source, reload, refresh, onThumbError }
+}
