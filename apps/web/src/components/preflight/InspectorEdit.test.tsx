@@ -144,6 +144,14 @@ describe('a wall', () => {
     expect(screen.getByRole('alert')).not.toBe(first)
   })
 
+  test('the actions stay in view while the fields scroll', async () => {
+    await setup(wall)
+    expect(screen.getByRole('button', { name: 'Delete' }).parentElement).toHaveClass(
+      'sticky',
+      'bottom-0',
+    )
+  })
+
   test('Delete removes it, says so and leaves the focus on the heading', async () => {
     const { user, onAnnounce } = await setup(wall)
     await user.click(screen.getByRole('button', { name: 'Delete' }))
