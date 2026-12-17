@@ -52,9 +52,9 @@ export function ReviewList({ onShow, onAnnounce }: Props) {
       ) : (
         <ul aria-label="To review" className="flex flex-col gap-2 text-body text-fg">
           {items.map(({ path, name, place }, i) => (
-            <li key={path} className="flex flex-wrap items-center justify-between gap-2">
+            <li key={path} className="flex flex-col items-start gap-2">
               <span>{name}</span>
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="secondary"
                   data-confirm=""
