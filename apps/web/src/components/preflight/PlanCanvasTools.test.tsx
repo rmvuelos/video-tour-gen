@@ -274,6 +274,96 @@ describe('Room tool', () => {
   })
 })
 
+const tiny: Scene = {
+  ...emptyScene,
+  levels: [
+    {
+      ...emptyScene.levels[0]!,
+      walls: (
+        [
+          [
+            [10, 10],
+            [10.4, 10],
+          ],
+          [
+            [10.4, 10],
+            [10.4, 10.4],
+          ],
+          [
+            [10.4, 10.4],
+            [10, 10.4],
+          ],
+          [
+            [10, 10.4],
+            [10, 10],
+          ],
+        ] as [Point, Point][]
+      ).map(([a, b], i) => ({
+        ...smallFlat.levels[0]!.walls[0]!,
+        id: `t${i}`,
+        a,
+        b,
+        openings: [],
+      })),
+    },
+  ],
+}
+
+describe('limits on the plan', () => {
+  test('the Wall tool refuses a corner out of the plane and says why', () => {
+    setup('wall')
+    clickAt([1, 1])
+    clickAt([1500, 1])
+    expect(walls()).toHaveLength(0)
+    expect(announce).toHaveBeenLastCalledWith(expect.stringMatching(/1000/))
+  })
+
+  test('a closed space under 0.5 m2 is not made a room', () => {
+    setup('room', tiny)
+    clickAt([10.2, 10.2])
+    expect(rooms()).toHaveLength(0)
+    expect(announce).toHaveBeenLastCalledWith('Too small: a room needs at least 0.5 m²')
+  })
+
+  test('an outline by hand stops at 200 corners', () => {
+    setup('room')
+    for (let i = 0; i < 201; i++) {
+      const angle = (i / 201) * 2 * Math.PI
+      clickAt([10 * Math.cos(angle), 10 * Math.sin(angle)], { shiftKey: true })
+    }
+    expect(announce).toHaveBeenLastCalledWith('At most 200 corners')
+  })
+})
+
+describe('changing tool with something half done', () => {
+  test('says what became of the drawing, and the new tool', () => {
+    const { to } = setup('wall')
+    clickAt([1, 1])
+    to('select')
+    expect(announce).toHaveBeenLastCalledWith('Wall finished. Select tool')
+    to('room')
+    clickAt([10, 10], { shiftKey: true })
+    to('select')
+    expect(announce).toHaveBeenLastCalledWith('Outline discarded. Select tool')
+  })
+
+  test('says nothing when nothing was half done', () => {
+    const { to } = setup('wall')
+    to('select')
+    expect(announce).not.toHaveBeenCalled()
+  })
+
+  test('drops a drag in progress', () => {
+    const { to } = setup('select', smallFlat)
+    screen.getAllByRole('button', { name: /^Wall 2,/ })[0]!.click()
+    pointer('pointerdown', client([8, 4]))
+    pointer('pointermove', client([9, 4]))
+    expect(walls()[1]!.b).toEqual([9, 4])
+    to('wall')
+    expect(walls()[1]!.b).toEqual([8, 4])
+  })
+})
+
 describe('tool keys', () => {
   test('V, W and R pick the tool from the canvas, with either case', () => {
     setup('select')
@@ -285,6 +375,7 @@ describe('tool keys', () => {
 
   test('with a modifier they are left to the browser', () => {
     setup('select')
+    key('W', { shiftKey: true })
     key('w', { ctrlKey: true })
     key('r', { metaKey: true })
     key('v', { altKey: true })
