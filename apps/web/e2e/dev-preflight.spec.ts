@@ -323,6 +323,7 @@ test('/dev/preflight: calibrate by choosing a wall, with the keyboard only', asy
     inspector.getByRole('button', { name: /^Scale, 1 m = 200 px · from reference/ }),
   ).toBeFocused()
   await expect(page.getByRole('status')).toContainText('Scale set: 1 m = 200 px')
+})
 
 test('/dev/preflight: confirm a pending item with the keyboard and undo it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
