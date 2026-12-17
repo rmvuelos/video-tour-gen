@@ -24,14 +24,16 @@ export function CoordField({
   value,
   bad,
   unit = 'm',
+  autoFocus,
   onChange,
-}: Coord & { unit?: string; onChange: (v: string) => void }) {
+}: Coord & { unit?: string; autoFocus?: boolean; onChange: (v: string) => void }) {
   return (
     <Field label={`${label} (${unit})`}>
       {(control) => (
         <Input
           {...control}
           name={name}
+          data-autofocus={autoFocus || undefined}
           inputMode="decimal"
           autoComplete="off"
           value={value}

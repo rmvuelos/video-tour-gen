@@ -7,6 +7,7 @@ import type { Point } from '../../lib/scene/schema'
 import { useMinWidth } from '../../lib/use-min-width'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
+import { CalibrationDialog } from './CalibrationDialog'
 import { Inspector } from './Inspector'
 import { PlanCanvas } from './PlanCanvas'
 import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle, type ViewMode } from './PlanOverlays'
@@ -41,6 +42,11 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
     setTool(next)
     setAnnouncement(`${TOOLS.find((t) => t.tool === next)!.label} tool`)
   }
+  // the scale dialog, with the segment the tool traced (null when it was opened from the inspector)
+  const [calibrating, setCalibrating] = useState<{
+    initial: { aPx: Point; bPx: Point } | null
+  } | null>(null)
+  const scaleOpener = useRef<HTMLElement | null>(null)
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -78,6 +84,11 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
     <Inspector
       declaredAreaM2={declaredAreaM2}
       onAnnounce={setAnnouncement}
+      onOpenScale={(opener) => {
+        scaleOpener.current = opener
+        setDrawerOpen(false) // two modals must not pile up: the dialog takes the place of Details
+        setCalibrating({ initial: null })
+      }}
       onCenter={(point, name) => {
         setAnnouncement(`Centered on ${name}`)
         setReveal((prev) => ({ point, nonce: (prev?.nonce ?? 0) + 1 }))
@@ -92,7 +103,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
         {announcement.text && <span key={announcement.nonce}>{announcement.text}</span>}
       </div>
       <div
-        inert={open}
+        inert={open || calibrating !== null}
         className={wide ? 'grid grid-cols-[minmax(0,1fr)_var(--spacing-summary)] gap-card' : ''}
       >
         <div className="relative">
@@ -131,6 +142,10 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 onAnnounce={setAnnouncement}
                 tool={tool}
                 onTool={pickTool}
+                onScaleLine={(aPx, bPx) => {
+                  scaleOpener.current = root.current?.querySelector('[role="application"]') ?? null
+                  setCalibrating({ initial: { aPx, bPx } })
+                }}
               />
             ) : (
               <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
@@ -155,6 +170,30 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
           fallbackFocus={root}
         >
           {inspector}
+        </Drawer>
+      )}
+      {calibrating && (
+        <Drawer
+          id="preflight-scale"
+          label="Set the scale"
+          side={sheet ? 'right' : 'bottom'}
+          closeLabel="Close scale"
+          onClose={() => setCalibrating(null)}
+          returnFocus={scaleOpener}
+          fallbackFocus={root}
+        >
+          <CalibrationDialog
+            declaredAreaM2={declaredAreaM2}
+            initial={calibrating.initial}
+            onApplied={(text) => {
+              setAnnouncement(text)
+              setCalibrating(null)
+            }}
+            onTrace={() => {
+              setCalibrating(null)
+              pickTool('scale')
+            }}
+          />
         </Drawer>
       )}
     </div>

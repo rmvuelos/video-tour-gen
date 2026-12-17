@@ -46,7 +46,9 @@ export function Drawer({
   const close = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    close.current?.focus()
+    // what asks for it (the field the person came to fill), else the close button
+    const wanted = panel.current?.querySelector<HTMLElement>('[data-autofocus]')
+    ;(wanted ?? close.current)?.focus()
     // Both nodes outlive the drawer; the first one may leave the DOM before it closes.
     const [opener, fallback] = [returnFocus.current, fallbackFocus.current]
     const overflow = document.body.style.overflow

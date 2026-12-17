@@ -49,6 +49,20 @@ describe('Inspector without a selection', () => {
     expect(screen.getByText(/default scale/i)).toBeInTheDocument()
   })
 
+  test('the Scale row is a button that asks for the dialog, with its value in the name', async () => {
+    const onOpenScale = vi.fn()
+    const { user } = setup(smallFlat, { onOpenScale })
+    const button = screen.getByRole('button', { name: 'Scale, 1 m = 250 px � from area' })
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+    await user.click(button)
+    expect(onOpenScale).toHaveBeenCalledWith(button)
+  })
+
+  test('with no plan there is no scale to set, so the row is only text', () => {
+    setup({ ...smallFlat, plan: null })
+    expect(screen.queryByRole('button', { name: /^Scale/ })).toBeNull()
+  })
+
   test('warns when the rooms are far from the declared area', () => {
     setup(smallFlat, { declaredAreaM2: 45 })
     expect(row('Floor area').querySelector('[data-value]')).toHaveClass('text-warning')

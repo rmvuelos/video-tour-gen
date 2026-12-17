@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { scaleSummary } from '../../lib/preflight/inspector-data'
 import { scaleFromArea, scaleFromReference, type ScaleResult } from '../../lib/preflight/scale'
@@ -156,11 +156,6 @@ function LengthPanel({
     setProblem({ text, nonce: (problem?.nonce ?? 0) + 1 })
     focus(fields[culprits[0] ?? fields.length - 1]!.name)
   }
-  // the tool hands over a segment: the length is what is left to type
-  useEffect(() => {
-    if (initial) queueMicrotask(() => focus(LENGTH))
-  }, [initial])
-
   function submit(e: FormEvent) {
     e.preventDefault()
     const read = readNumbers(fields)
@@ -197,6 +192,7 @@ function LengthPanel({
         </div>
         <CoordField
           {...fields[4]!}
+          autoFocus={initial !== null} // the tool handed over a segment: only the length is left
           bad={bad.includes(4)}
           onChange={(v) => setValues(values.map((old, j) => (j === 4 ? v : old)))}
         />

@@ -29,6 +29,8 @@ type Props = {
   onCenter?: ((point: Point, name: string) => void) | undefined
   /** Told to the role=status region of the editor. */
   onAnnounce?: ((text: string) => void) | undefined
+  /** Asked to open the scale dialog; gets the button, to give the focus back to it. */
+  onOpenScale?: ((opener: HTMLElement) => void) | undefined
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'
@@ -40,7 +42,7 @@ const EDITABLE = new Set(['wall', 'opening', 'room', 'start'])
 const TEXT_ROWS = new Set(['Area', 'Eye height', 'Source'])
 
 /** The scene, or the selected element with its fields. */
-export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
+export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const heading = useRef<HTMLHeadingElement>(null)
@@ -119,6 +121,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
         <SceneRows
           declaredAreaM2={declaredAreaM2}
           onCenter={onCenter}
+          onOpenScale={onOpenScale}
           pick={pick}
           onAdded={added}
         />
@@ -130,6 +133,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
 function SceneRows({
   declaredAreaM2,
   onCenter,
+  onOpenScale,
   pick,
   onAdded,
 }: Props & { pick: (selection: Selection) => void; onAdded: (text: string) => void }) {
@@ -155,7 +159,21 @@ function SceneRows({
     <div className="min-h-0 flex-1 overflow-y-auto border-t border-line">
       <Row
         label="Scale"
-        value={scale.text}
+        value={
+          scene.plan ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-label={`Scale, ${scale.text}`}
+              onClick={(e) => onOpenScale?.(e.currentTarget)}
+              className="min-h-10 cursor-pointer rounded-control px-2 font-semibold underline"
+            >
+              {scale.text}
+            </button>
+          ) : (
+            scale.text
+          )
+        }
         warn={!scale.set}
         note={scale.set ? undefined : 'Drawn at a default scale until you set it.'}
       />
