@@ -113,6 +113,18 @@ function PreviewLine({ from, to }: { from: Point; to: Point }) {
   )
 }
 
+/** The length being traced for the scale: its two ends and the dashed line between them. */
+function ScalePreview({ from, to, scale }: { from: Point; to: Point | null; scale: number }) {
+  return (
+    <g data-preview="scale" pointerEvents="none" fill="none">
+      {to && <PreviewLine from={from} to={to} />}
+      {[from, ...(to ? [to] : [])].map((p, i) => (
+        <circle key={i} cx={p[0]} cy={p[1]} r={4 / scale} className="fill-focus" />
+      ))}
+    </g>
+  )
+}
+
 /** The outline being drawn by hand: its edges, the segment to the pointer and the first corner. */
 function RoomPreview({ points, to, scale }: { points: Point[]; to: Point | null; scale: number }) {
   const path = [...points, ...(to ? [to] : [])]
@@ -149,6 +161,7 @@ export function DraftPreview({
   const points = preview.points.map((p) => mToPx(p, calibration))
   const to = preview.hover && mToPx(preview.hover, calibration)
   if (preview.kind === 'room') return <RoomPreview points={points} to={to} scale={scale} />
+  if (preview.kind === 'scale') return <ScalePreview from={points[0]!} to={to} scale={scale} />
   const last = preview.points.at(-1)!
   const lengthM = preview.hover
     ? Math.hypot(preview.hover[0] - last[0], preview.hover[1] - last[1])

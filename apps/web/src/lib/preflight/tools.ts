@@ -1,7 +1,7 @@
 // The drawing tools of the toolbar, their keys and the defaults of what they draw.
 import type { Point, Scene } from '../scene/schema'
 
-export type Tool = 'select' | 'wall' | 'door' | 'window' | 'room' | 'start'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'room' | 'scale' | 'start'
 type ToolInfo = { tool: Tool; label: string; key: string }
 
 /** In toolbar order. One letter each, no modifiers (gate §3.2). */
@@ -11,6 +11,7 @@ export const TOOLS: readonly ToolInfo[] = [
   { tool: 'door', label: 'Door', key: 'd' },
   { tool: 'window', label: 'Window', key: 'n' },
   { tool: 'room', label: 'Room', key: 'r' },
+  { tool: 'scale', label: 'Scale', key: 's' },
   { tool: 'start', label: 'Tour start', key: 't' },
 ]
 
@@ -49,5 +50,7 @@ export const TOOL_HELP: Record<Tool, string> = {
     'Window tool: click on a wall to place a window 1.20 m wide with a 0.90 m sill. Change it in the inspector.',
   start:
     'Tour start tool: press where the tour begins and drag to point where it looks. Inside a room only; the keyboard way is the inspector.',
+  scale:
+    'Scale tool: click one end of a length you know on the plan, then the other end. A form opens to type its length in metres. The keyboard way is the Scale row of the inspector.',
   room: 'Room tool: click inside a closed loop of walls to make the room. Shift and click draws the outline by hand; Enter or double-click closes it, Esc discards it.',
 }

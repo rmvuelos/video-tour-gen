@@ -43,6 +43,7 @@ describe('ToolBar', () => {
       'Door',
       'Window',
       'Room',
+      'Scale',
       'Tour start',
     ])
     buttons.forEach((b) => expect(bar).toContainElement(b))
@@ -58,6 +59,7 @@ describe('ToolBar', () => {
       ['Door', 'D'],
       ['Window', 'N'],
       ['Room', 'R'],
+      ['Scale', 'S'],
       ['Tour start', 'T'],
     ]) {
       const button = screen.getByRole('button', { name: name! })

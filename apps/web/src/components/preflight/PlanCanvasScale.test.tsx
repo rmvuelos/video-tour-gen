@@ -108,7 +108,7 @@ describe('the 1 m ruler', () => {
   test('is as long on the screen as a metre of the plan', () => {
     setup('select')
     const ruler = document.querySelector<HTMLElement>('[data-ruler]')!
-    expect(ruler).toHaveTextContent('1 m')
+    expect(ruler.parentElement).toHaveTextContent('1 m')
     const [, , w] = document.querySelector('svg')!.getAttribute('viewBox')!.split(' ').map(Number)
     const screenPerPlanPx = 1071 / w! // the size of the canvas before it is measured
     expect(parseFloat(ruler.style.width)).toBeCloseTo(screenPerPlanPx / CAL.metersPerPx, 0)
