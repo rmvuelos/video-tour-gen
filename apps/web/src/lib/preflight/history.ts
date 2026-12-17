@@ -13,13 +13,27 @@ function listChange(noun: string, before: Item[], after: Item[]): string | null 
   return deepEqual(before, after) ? null : `${noun} edited`
 }
 
+const PROV_KEYS = new Set(['prov', 'heightProv', 'labelProv', 'assignmentProv'])
+/** The same data without who or what said it: two scenes equal in this only differ in provenance. */
+function withoutProv(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutProv)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !PROV_KEYS.has(key))
+      .map(([key, v]) => [key, withoutProv(v)]),
+  )
+}
+
 /** One phrase for the difference between two scenes; the first thing that differs wins. */
 export function describeChange(before: Scene, after: Scene): string {
   const [a, b] = [before.levels[0]!, after.levels[0]!]
   const openings = (s: typeof a) => s.walls.flatMap((w) => w.openings)
   const bare = (s: typeof a) => s.walls.map((w) => ({ ...w, openings: [] })) // openings count apart
+  const onlyProv = !deepEqual(before, after) && deepEqual(withoutProv(before), withoutProv(after))
   return (
     (deepEqual(before.plan?.calibration, after.plan?.calibration) ? null : 'scale changed') ??
+    (onlyProv ? 'confirmed' : null) ??
     listChange('wall', bare(a), bare(b)) ??
     listChange('opening', openings(a), openings(b)) ??
     listChange('room', a.rooms, b.rooms) ??

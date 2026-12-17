@@ -51,6 +51,7 @@ export type EditorAction =
   | { type: 'deleteRoom'; id: string }
   | { type: 'setCalibration'; calibration: Calibration }
   | { type: 'confirm'; path: string }
+  | { type: 'confirmAll'; paths: string[] }
   | { type: 'assignPhoto'; fileId: string; roomId: string | null }
   | { type: 'setTourStart'; position: Point; yawDeg: number }
   | { type: 'setMaterialColor'; id: string; colorHex: string }
@@ -290,6 +291,11 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return edit(state, recalibrated(scene, action.calibration))
     case 'confirm':
       return edit(state, confirmAt(scene, action.path))
+    case 'confirmAll':
+      return edit(
+        state,
+        action.paths.reduce((acc, path) => confirmAt(acc, path), scene),
+      )
     case 'assignPhoto': {
       if (action.roomId !== null && !level(scene).rooms.some((r) => r.id === action.roomId))
         return state
