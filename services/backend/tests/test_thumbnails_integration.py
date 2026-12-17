@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.storage import StorageClient, create_storage
-from tests.conftest import Account
+from tests.conftest import Account, reachable
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("local_stack_only")]
 TIMEOUT = 10
@@ -28,7 +28,7 @@ def storage() -> Iterator[StorageClient]:
 
 def _download(url: str) -> httpx.Response:
     # The URL is the public one (127.0.0.1); the test container reaches the host by this name.
-    return httpx.get(url.replace("127.0.0.1", "host.docker.internal"), timeout=TIMEOUT)
+    return httpx.get(reachable(url), timeout=TIMEOUT)
 
 
 def _project_with_valid_photo(client: TestClient, user: Account) -> tuple[str, str]:

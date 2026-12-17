@@ -14,7 +14,7 @@ from app.api import app
 from app.errors import ApiError
 from app.storage import get_storage
 from app.worker import celery_app
-from tests.conftest import Account
+from tests.conftest import Account, reachable
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("local_stack_only")]
 TIMEOUT = 10
@@ -25,7 +25,7 @@ EXTENSIONS = {"plan": "pdf", "photo": "jpg"}
 
 def _put(url: str, headers: dict[str, str], content: bytes) -> None:
     # The URL is the public one (127.0.0.1); the test container reaches the host by this name.
-    local = url.replace("127.0.0.1", "host.docker.internal")
+    local = reachable(url)
     httpx.put(local, headers=headers, content=content, timeout=TIMEOUT).raise_for_status()
 
 
@@ -183,7 +183,7 @@ def test_a_signed_url_cannot_overwrite_an_uploaded_object(
     _upload_all(targets, [20, 30, 30, 30])
 
     second = httpx.put(
-        targets[0]["upload_url"].replace("127.0.0.1", "host.docker.internal"),
+        reachable(targets[0]["upload_url"]),
         headers=targets[0]["headers"],
         content=b"y" * 99,
         timeout=TIMEOUT,

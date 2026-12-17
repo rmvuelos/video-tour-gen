@@ -60,7 +60,8 @@ const jobs = [
       `${supabase} start -x ${SUPABASE_EXCLUDED}`,
       `${supabase} db reset`,
       `${supabase} test db`,
-      `node scripts/run-integration.mjs "${supabase}" "${compose}"`,
+      'node --test scripts/stack-env.test.mjs',
+      `node scripts/run-integration.mjs "${supabase}" "${compose} -f infra/docker-compose.integration.yml"`,
     ],
   ],
   // After db: it reuses the running Supabase (and its migrations); the final stop below ends it.
