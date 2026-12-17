@@ -17,6 +17,8 @@ export type ProjectFile = {
   page_index: number | null
   /** Signed, expires in 15 min; only for processed (valid) files. */
   thumb_url: string | null
+  /** Signed, same expiry; the full derivative of a valid plan, null for photos. */
+  plan_url: string | null
 }
 export type FileRequest = { kind: Kind; filename: string; size: number; mime: string }
 export type UploadTarget = {
