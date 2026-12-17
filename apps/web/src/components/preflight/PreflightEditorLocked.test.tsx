@@ -13,7 +13,7 @@ function Lock() {
   return null
 }
 
-function setup(locked: boolean) {
+function setup(locked: boolean, idle?: React.ReactNode) {
   window.matchMedia = vi.fn(() => ({
     matches: true,
     addEventListener: () => {},
@@ -22,7 +22,7 @@ function setup(locked: boolean) {
   render(
     <PreflightProvider initialScene={smallFlat}>
       {locked && <Lock />}
-      <PreflightEditor planUrl="/plan.png" widthPx={2400} heightPx={1200} />
+      <PreflightEditor planUrl="/plan.png" widthPx={2400} heightPx={1200} idle={idle} />
     </PreflightProvider>,
   )
 }
@@ -48,5 +48,23 @@ describe('PreflightEditor read-only', () => {
   test('leaves the tools on when it is not locked', () => {
     setup(false)
     expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled()
+  })
+})
+
+describe('PreflightEditor idle', () => {
+  test('shows its card over the plan and keeps the tools, canvas and inspector out of reach', () => {
+    setup(false, <button type="button">Start tracing</button>)
+    expect(screen.getByRole('button', { name: 'Start tracing' })).toBeEnabled()
+    expect(screen.getByRole('toolbar', { name: 'Tools' }).closest('[inert]')).not.toBeNull()
+    expect(
+      screen.getByRole('application', { name: 'Floor plan' }).closest('[inert]'),
+    ).not.toBeNull()
+    expect(screen.getByRole('region', { name: 'Inspector' }).closest('[inert]')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Start tracing' }).closest('[inert]')).toBeNull()
+  })
+
+  test('leaves nothing inert without a card', () => {
+    setup(false)
+    expect(document.querySelector('[inert]')).toBeNull()
   })
 })
