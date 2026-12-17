@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { issueKeys, issueName, issuePlace, issueText } from './issues'
+import { approvalHelp, issueKeys, issueName, issuePlace, issueText } from './issues'
 import { smallFlat } from './test-scene'
 
 const level = smallFlat.levels[0]!
@@ -64,5 +64,46 @@ describe('issueName and issueKeys', () => {
       { code: 'plan_not_found', message: '', path: '/plan/fileId' },
     ])
     expect(keys).toEqual([`opening:${wall.openings[0]!.id}`])
+  })
+})
+
+describe('approvalHelp', () => {
+  const codes = (...list: string[]) => list.map((code) => ({ code }))
+
+  test('has nothing to say when nothing is missing', () => {
+    expect(approvalHelp([])).toEqual([])
+  })
+
+  test('says each thing in the words of the bar, in the order of the design', () => {
+    expect(
+      approvalHelp(
+        codes(
+          'low_confidence',
+          'no_rooms',
+          'photo_unassigned',
+          'low_confidence',
+          'scale_not_calibrated',
+          'photo_unassigned',
+        ),
+      ),
+    ).toEqual([
+      'Set the scale',
+      '2 photos without a room',
+      '2 items to review',
+      'Add at least one room',
+    ])
+  })
+
+  test('counts one in the singular', () => {
+    expect(approvalHelp(codes('photo_unassigned', 'low_confidence'))).toEqual([
+      '1 photo without a room',
+      '1 item to review',
+    ])
+  })
+
+  test('keeps what the server adds, once each and without the full stop', () => {
+    expect(
+      approvalHelp(codes('opening_overlap', 'opening_overlap', 'unheard_of', 'no_rooms')),
+    ).toEqual(['Add at least one room', 'Two openings overlap on this wall', 'Unheard of'])
   })
 })
