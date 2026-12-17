@@ -57,7 +57,7 @@ export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
       role="toolbar"
       aria-label="Tools"
       aria-describedby={helpId}
-      className="flex items-center gap-1 rounded-[19px] bg-surface p-1 shadow-card"
+      className="flex max-w-full flex-wrap items-center gap-1 rounded-[19px] bg-surface p-1 shadow-card"
       onPointerLeave={() => setTipsOff(false)}
       onFocus={() => setTipsOff(false)}
       onKeyDown={(e) => {
