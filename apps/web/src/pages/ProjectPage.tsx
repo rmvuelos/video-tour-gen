@@ -6,6 +6,7 @@ import { IngestStatus } from '../components/IngestStatus'
 import { PreflightHeader } from '../components/preflight/PreflightHeader'
 import { PreflightStep } from '../components/preflight/PreflightStep'
 import { UploadHeader } from '../components/UploadHeader'
+import { UploadsReadOnly } from '../components/UploadsReadOnly'
 import { Uploader } from '../components/Uploader'
 import { ApiRequestError } from '../lib/api'
 import { getProject, type Project } from '../lib/projects'
@@ -23,12 +24,16 @@ function ProjectBody({
   onSubmitted,
   onSettled,
   onNotEditable,
+  onStale,
 }: {
   project: Project
   onSubmitted: () => void
   onSettled: () => void
   onNotEditable: () => void
+  onStale: () => void
 }) {
+  // Back to uploads from step 02: the same files, only to look at (D-31).
+  const [uploads, setUploads] = useState(false)
   switch (project.status) {
     case 'ingesting':
       // A failed job stays here with its retry; only a finished one changes the project.
@@ -44,7 +49,16 @@ function ProjectBody({
     case 'preflight':
     case 'approved':
       // the header with the h1 of step 02 is above, in ProjectView
-      return <PreflightStep key={project.id} project={project} />
+      return uploads ? (
+        <UploadsReadOnly projectId={project.id} onBack={() => setUploads(false)} />
+      ) : (
+        <PreflightStep
+          key={project.id}
+          project={project}
+          onBack={() => setUploads(true)}
+          onStale={onStale}
+        />
+      )
     case 'draft':
     case 'needs_fix':
       return (
@@ -165,6 +179,7 @@ function ProjectView({ id }: { id: string }) {
           reread()
         }}
         onNotEditable={reread}
+        onStale={reread}
       />
     </div>
   )

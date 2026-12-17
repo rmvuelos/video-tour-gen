@@ -12,9 +12,18 @@ import { ProgressBar } from '../ui/ProgressBar'
 import { SaveStatus } from '../ui/SaveStatus'
 import { PreflightEditor } from './PreflightEditor'
 import { ConflictAlerts } from './ConflictAlerts'
+import { PreflightBar } from './PreflightBar'
+import { TourView } from './TourView'
+import { useApproval } from './use-approval'
 import { usePreflightFocus } from './use-preflight-focus'
 
-type Props = { project: Project }
+type Props = {
+  project: Project
+  /** Back to the uploads (read-only: nothing changes after the analysis, D-31). */
+  onBack: () => void
+  /** The server knows something the page does not: read the project again. */
+  onStale?: () => void
+}
 
 const PILL = 'rounded-pill bg-control px-3 py-1 text-label font-medium text-fg'
 
@@ -42,33 +51,65 @@ function Workspace({
   project,
   source,
   plan,
+  say,
   onReload,
   onRefresh,
   onThumbError,
+  onBack,
+  onStale,
 }: {
   project: Project
   source: Source
   plan: { widthPx: number; heightPx: number }
+  say: (text: string) => void
   onReload: () => void
   onRefresh: () => void
   onThumbError: () => void
+  onBack: () => void
+  onStale: () => void
 }) {
   const { state, dispatch } = usePreflight()
   const save = useAutosave(project.id, state, source.revision)
+  const wrap = useRef<HTMLElement>(null)
+  const [toTourButton, setToTourButton] = useState(0)
+  useEffect(() => {
+    if (toTourButton > 0) wrap.current?.querySelector<HTMLElement>('[data-open-tour]')?.focus()
+  }, [toTourButton])
+  const approval = useApproval({
+    projectId: project.id,
+    scene: state.scene,
+    initial: { version: source.version, approved: project.status === 'approved' },
+    saveNow: save.saveNow,
+    say,
+    onStale,
+    onApproved: () => setToTourButton((n) => n + 1),
+  })
   const analyzing = project.status === 'analyzing'
-  const conflict = save.status === 'conflict'
+  const conflict = save.status === 'conflict' ? save.code : approval.remote
   const [started, setStarted] = useState(!source.fresh)
   const [failedPlan, setFailedPlan] = useState<string | null>(null)
-  const wrap = useRef<HTMLElement>(null)
+  const [tour, setTour] = useState(false)
   const heading = useId()
   const { focusPlan, focusSelected } = usePreflightFocus(wrap)
 
-  // an analysis owns the draft, a conflict means saving would overwrite: look, do not touch
-  const locked = analyzing || conflict
+  // an analysis owns the draft, a conflict means saving would overwrite, an approval is being
+  // made, and an approved plan waits for Edit plan: look, do not touch
+  const locked =
+    analyzing || conflict !== null || approval.approving || approval.mode === 'approved'
   useEffect(() => dispatch({ type: 'setLocked', locked }), [dispatch, locked])
 
   const problems = useMemo(() => issueKeys(state.scene, save.issues), [state.scene, save.issues])
   const planFailed = source.planUrl !== null && failedPlan === source.planUrl
+  const { version } = approval
+  let pill = 'Draft'
+  if (version !== null) {
+    pill = approval.unchanged ? `Approved · v${version.number}` : `Edited since v${version.number}`
+  }
+  const back = async () => {
+    if ((await save.saveNow()) === null)
+      say('Your changes could not be saved, so you are still here.')
+    else onBack()
+  }
   const show = (path: string | null) => {
     const place = issuePlace(state.scene, path)
     if (!place) return
@@ -84,17 +125,18 @@ function Workspace({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Eyebrow>Floor plan</Eyebrow>
         <div className="flex flex-wrap items-center gap-4">
-          <span className={PILL}>{project.status === 'approved' ? 'Approved' : 'Draft'}</span>
+          <span className={PILL}>{pill}</span>
           <SaveStatus status={save.status} />
         </div>
       </div>
       <ConflictAlerts
         scene={state.scene}
-        conflict={conflict ? (save.code ?? 'project_not_editable') : null}
+        conflict={conflict}
         issues={save.status === 'invalid' ? save.issues : null}
         onReload={onReload}
         onShow={show}
       />
+      {approval.failed && <Alert tone="error">We could not approve your plan. Try again.</Alert>}
       {planFailed && (
         <Alert
           tone="error"
@@ -109,35 +151,66 @@ function Workspace({
           We could not load your plan.
         </Alert>
       )}
-      <PreflightEditor
-        planUrl={source.planUrl}
-        widthPx={plan.widthPx}
-        heightPx={plan.heightPx}
-        declaredAreaM2={project.area_m2 ?? undefined}
-        photoThumbs={source.photoThumbs}
-        problems={problems}
-        onPlanError={() => {
-          setFailedPlan(source.planUrl)
-          onThumbError()
-        }}
-        idle={
-          analyzing || !started ? (
-            <IdleCard
-              analyzing={analyzing}
-              onStart={() => {
-                setStarted(true)
+      {tour && version !== null ? (
+        <TourView
+          projectId={project.id}
+          version={version.number}
+          onBack={() => {
+            setTour(false)
+            setToTourButton((n) => n + 1)
+          }}
+        />
+      ) : (
+        <>
+          <PreflightEditor
+            planUrl={source.planUrl}
+            widthPx={plan.widthPx}
+            heightPx={plan.heightPx}
+            declaredAreaM2={project.area_m2 ?? undefined}
+            photoThumbs={source.photoThumbs}
+            problems={problems}
+            onPlanError={() => {
+              setFailedPlan(source.planUrl)
+              onThumbError()
+            }}
+            idle={
+              analyzing || !started ? (
+                <IdleCard
+                  analyzing={analyzing}
+                  onStart={() => {
+                    setStarted(true)
+                    focusPlan()
+                  }}
+                />
+              ) : undefined
+            }
+          />
+          {!analyzing && started && (
+            <PreflightBar
+              mode={approval.mode}
+              help={approval.help}
+              unchanged={approval.unchanged}
+              approving={approval.approving}
+              version={version?.number ?? null}
+              onBack={() => void back()}
+              onApprove={() => void approval.approve()}
+              onBlocked={say}
+              onEdit={() => {
+                approval.edit()
+                say('Editing. Your changes need approving again.')
                 focusPlan()
               }}
+              onOpenTour={() => setTour(true)}
             />
-          ) : undefined
-        }
-      />
+          )}
+        </>
+      )}
     </section>
   )
 }
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
-export function PreflightStep({ project }: Props) {
+export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
   const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
   // one polite region for the whole step, which outlives the reload of the draft below
   const [said, setSaid] = useState({ text: '', nonce: 0 })
@@ -147,9 +220,12 @@ export function PreflightStep({ project }: Props) {
     const before = status.current
     status.current = project.status
     if (project.status === 'analyzing' && before !== 'analyzing') say('Reading your plan')
-    if (before === 'analyzing' && project.status !== 'analyzing') {
-      reload() // the analysis wrote a new draft
-      say('Your plan is ready')
+    if (before !== null && before !== project.status) {
+      // an analysis wrote a new draft, or the server approved the plan: read it again
+      reload()
+      if (before === 'analyzing') say('Your plan is ready')
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- announcing a change of the page
+      else if (project.status === 'approved') say('This plan is approved.')
     }
   }, [project.status, reload, say])
   let body
@@ -181,9 +257,12 @@ export function PreflightStep({ project }: Props) {
           project={project}
           source={source}
           plan={source.scene.plan}
+          say={say}
           onReload={reload}
           onRefresh={refresh}
           onThumbError={onThumbError}
+          onBack={onBack}
+          onStale={onStale}
         />
       </PreflightProvider>
     )

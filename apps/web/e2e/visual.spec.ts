@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { makePng } from './fixtures/make-png'
+import { cleanFlatJson, mockStep02 } from './fixtures/step02'
 
 // Visual regression of the main screens, light and dark, at 1920x1080. Tagged @visual: the normal
 // e2e skips them; `pnpm e2e:visual` renders them in the pinned Linux container (see
@@ -230,6 +231,21 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto('/projects/p1')
       await expect(page.getByText('2 of 4 files checked')).toBeVisible()
       await shot(page, `processing-${scheme}`)
+    })
+
+    test(`pre-flight step (${scheme})`, async ({ page }) => {
+      await mockStep02(page)
+      await page.goto('/projects/p1')
+      await expect(page.getByRole('button', { name: /^Room Dormitorio/ })).toBeVisible()
+      await expect(page.getByText('4 items to review').first()).toBeVisible()
+      await shot(page, `preflight-${scheme}`)
+    })
+
+    test(`pre-flight step approved (${scheme})`, async ({ page }) => {
+      await mockStep02(page, { status: 'approved', draft: cleanFlatJson() })
+      await page.goto('/projects/p1')
+      await expect(page.getByText('Approved · v1')).toBeVisible()
+      await shot(page, `preflight-approved-${scheme}`)
     })
   })
 }
