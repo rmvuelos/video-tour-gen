@@ -13,7 +13,7 @@ type Props = {
 const SHOW =
   'inline-flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-control px-2 text-label font-medium text-fg underline'
 
-export const itemsLeft = (n: number) =>
+const itemsLeft = (n: number) =>
   n === 0 ? 'Nothing left to review.' : `${n} ${n === 1 ? 'item' : 'items'} left to review.`
 
 /** What the model read with doubt, each with Confirm (the datum becomes the user's, D-30) and Show. */
