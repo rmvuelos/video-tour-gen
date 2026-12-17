@@ -7,11 +7,11 @@ import { selfIntersects } from './regions'
 import { pointInPolygon } from './tour-start'
 
 const EPS = 0.001 // the backend's tolerance, in metres
-const MIN_WALL_M = 0.05
+export const MIN_WALL_M = 0.05
 /** What the backend refuses beyond (services/backend/app/scene/validation.py), in one place. */
 export const LIMITS = { vertices: 200, rooms: 100, walls: 500, openingsPerWall: 20, coord: 1000 }
 const MAX_COORD = LIMITS.coord
-const MIN_ROOM_M2 = 0.5
+export const MIN_ROOM_M2 = 0.5
 
 type Bounds = { min: number; max: number; openMin?: boolean }
 const BOUNDS = {

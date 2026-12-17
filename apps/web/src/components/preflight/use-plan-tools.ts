@@ -16,7 +16,8 @@ import { existingRoomAt, roomPolygonAt } from '../../lib/preflight/regions'
 import { snapPoint, type Snap } from '../../lib/preflight/snap'
 import { TOOLS, wallThickness, type Tool } from '../../lib/preflight/tools'
 import type { View } from '../../lib/preflight/viewport'
-import { polygonArea } from '../../lib/scene/geometry'
+import { MIN_REFERENCE_PX } from '../../lib/preflight/scale'
+import { mToPx, polygonArea, pxToM } from '../../lib/scene/geometry'
 import type { Calibration, Point } from '../../lib/scene/schema'
 import type { Size } from '../../lib/use-element-size'
 import { usePlanPointer } from './use-plan-pointer'
@@ -25,9 +26,10 @@ const SNAP_PX = 10
 const HIT_PX = 10
 const MIN_AIM_M = 0.05 // dragging less than this from the press does not turn the start
 const MIN_STEP_M = 0.05 // a click closer than this to the last corner is the same corner
+const DROPPED = { wall: 'Wall finished', scale: 'Segment discarded' } as const
 
 type Draft = { tool: Tool; points: Point[]; hover: Point | null }
-export type Preview = { kind: 'wall' | 'room'; points: Point[]; hover: Point | null }
+export type Preview = { kind: 'wall' | 'room' | 'scale'; points: Point[]; hover: Point | null }
 
 type Options = {
   ref: RefObject<HTMLElement | null>
@@ -36,6 +38,10 @@ type Options = {
   calibration: Pick<Calibration, 'metersPerPx' | 'originPx'>
   tool: Tool
   onAnnounce: ((text: string) => void) | undefined
+  /** The size of the plan image: the Scale tool only takes clicks inside it. */
+  bounds?: { w: number; h: number } | undefined
+  /** The scale segment is traced: its two ends, in pixels of the plan image. */
+  onScaleLine?: ((a: Point, b: Point) => void) | undefined
 }
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
@@ -45,10 +51,19 @@ const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
  * here, per tool: switching tool, or undoing, throws it away. Walls are made as the corners are
  * clicked, so each wall is its own undo step.
  */
-export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }: Options) {
+export function usePlanTools({
+  ref,
+  view,
+  size,
+  calibration,
+  tool,
+  onAnnounce,
+  onScaleLine,
+  bounds,
+}: Options) {
   const { state, dispatch } = usePreflight()
   const { scene } = state
-  const { toMetres, metresPerScreenPx } = usePlanPointer(ref, view, size, calibration)
+  const { toMetres, toPlanPx, metresPerScreenPx } = usePlanPointer(ref, view, size, calibration)
   const [draft, setDraft] = useState<Draft>({ tool, points: [], hover: null })
   // another tool, another drawing: what was half drawn is dropped (adjusting state while rendering)
   const current = draft.tool === tool ? draft : { tool, points: [], hover: null }
@@ -68,14 +83,16 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
   })
   useEffect(() => {
     if (dropped === null) return
-    const what = dropped.tool === 'wall' ? 'Wall finished' : 'Outline discarded'
+    const what =
+      (dropped.tool === 'wall' || dropped.tool === 'scale' ? DROPPED[dropped.tool] : null) ??
+      'Outline discarded'
     announce.current?.(`${what}. ${toolLabel} tool`)
   }, [dropped, toolLabel])
   const aiming = useRef<Point | null>(null)
   const set = (next: Point[], hover: Point | null = null) => setDraft({ tool, points: next, hover })
 
   const snapAt = (e: { clientX: number; clientY: number; altKey: boolean }, from?: Point): Snap =>
-    e.altKey
+    e.altKey || tool === 'scale' // the ends of a length to measure are where they are put
       ? { point: toMetres(e), kind: 'grid' }
       : snapPoint(toMetres(e), scene, from ? { radiusM, from } : { radiusM })
 
@@ -129,6 +146,24 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     if (last && dist(point, last) < MIN_STEP_M) return
     if (points.length >= LIMITS.vertices) return say(`At most ${LIMITS.vertices} corners`)
     set([...points, point])
+  }
+
+  function scaleClick(e: MouseEvent) {
+    const end = toPlanPx(e)
+    if (bounds && (end[0] < 0 || end[1] < 0 || end[0] > bounds.w || end[1] > bounds.h)) {
+      return say('Click inside the plan')
+    }
+    if (!last) {
+      set([pxToM(end, calibration)]) // not rounded: the pixel comes back as it was
+      return say('Segment started. Click the other end of the length you know.')
+    }
+    const from = mToPx(last, calibration)
+    if (Math.hypot(end[0] - from[0], end[1] - from[1]) < MIN_REFERENCE_PX) {
+      return say(`Too short: at least ${MIN_REFERENCE_PX} px. Click farther along.`)
+    }
+    set([])
+    onScaleLine?.(from, end)
+    say('Segment traced. Type its length in metres.')
   }
 
   function openingClick(e: MouseEvent, kind: 'door' | 'window') {
@@ -191,7 +226,11 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
       if (tool === 'wall') finishWall()
       else {
         set([])
-        say('Outline discarded')
+        say(
+          tool === 'scale'
+            ? 'Segment discarded. Open Scale in the inspector to try again.'
+            : 'Outline discarded',
+        )
       }
       return true
     }
@@ -206,7 +245,7 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
   const preview: Preview | null =
     points.length > 0 && tool !== 'select'
       ? {
-          kind: tool === 'wall' ? 'wall' : 'room',
+          kind: tool === 'wall' || tool === 'scale' ? tool : 'room',
           points,
           hover: current.hover,
         }
@@ -237,6 +276,7 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
         e.stopPropagation()
         if (tool === 'wall') wallClick(e)
         else if (tool === 'room') roomClick(e)
+        else if (tool === 'scale') scaleClick(e)
         else if (tool === 'door' || tool === 'window') openingClick(e, tool)
       },
     },

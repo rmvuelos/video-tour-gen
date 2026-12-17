@@ -19,6 +19,7 @@ import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
 import { DraftPreview, SnapGuide, WallHandles } from './PlanDrafts'
 import { ChipRow } from './PlanOverlays'
+import { PlanRuler } from './PlanRuler'
 import {
   HaloLayer,
   focusVisible,
@@ -53,6 +54,8 @@ type Props = {
   /** The tool in use, and how a key asks for another. */
   tool?: Tool
   onTool?: (tool: Tool) => void
+  /** The Scale tool traced its segment: the ends, in pixels of the plan image. */
+  onScaleLine?: (a: Point, b: Point) => void
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
@@ -65,6 +68,7 @@ export function PlanCanvas({
   onAnnounce,
   tool = 'select',
   onTool,
+  onScaleLine,
 }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
@@ -92,7 +96,16 @@ export function PlanCanvas({
     center(mToPx(reveal.point, calibration))
   }, [reveal, center, calibration])
   const scale = size.width / view.w // screen pixels per plan pixel
-  const tools = usePlanTools({ ref, view, size, calibration, tool, onAnnounce })
+  const tools = usePlanTools({
+    ref,
+    view,
+    size,
+    calibration,
+    tool,
+    onAnnounce,
+    onScaleLine,
+    bounds: content,
+  })
   const edit = usePlanEdit({
     ref,
     view,
@@ -294,6 +307,7 @@ export function PlanCanvas({
               focused={focused?.visible ? focused.key : null}
             />
           </svg>
+          <PlanRuler metersPerPx={calibration.metersPerPx} scale={scale} />
         </div>
         <ChipRow left={chips?.left} right={chips?.right} />
       </div>

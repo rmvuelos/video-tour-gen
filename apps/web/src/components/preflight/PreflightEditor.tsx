@@ -7,6 +7,7 @@ import type { Point } from '../../lib/scene/schema'
 import { useMinWidth } from '../../lib/use-min-width'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
+import { CalibrationDialog, SCALE_TITLE_ID } from './CalibrationDialog'
 import { Inspector } from './Inspector'
 import { PlanCanvas } from './PlanCanvas'
 import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle, type ViewMode } from './PlanOverlays'
@@ -41,13 +42,25 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
     setTool(next)
     setAnnouncement(`${TOOLS.find((t) => t.tool === next)!.label} tool`)
   }
+  // the scale dialog, with the segment the tool traced (null when it was opened from the inspector)
+  const [calibrating, setCalibrating] = useState<{
+    initial: { aPx: Point; bPx: Point } | null
+  } | null>(null)
+  const scaleOpener = useRef<HTMLElement | null>(null)
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
+  const [toCanvas, setToCanvas] = useState(0)
+  const canvas = () => root.current?.querySelector<HTMLElement>('[role="application"]') ?? null
 
   // below the wide breakpoint the drawer is the only inspector; widening drops it, narrowing
   // does not bring it back by itself
   if (wide && drawerOpen) setDrawerOpen(false) // adjusting state while rendering, as React allows
   const open = drawerOpen && !wide
+
+  // after the dialog is gone (its own cleanup gives the focus back first): the plan, for the two clicks
+  useEffect(() => {
+    if (toCanvas > 0) root.current?.querySelector<HTMLElement>('[role="application"]')?.focus()
+  }, [toCanvas])
 
   // Show moves the focus to the element it selected on the plan, after the drawer's own cleanup
   const revealNonce = reveal?.nonce
@@ -78,6 +91,12 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
     <Inspector
       declaredAreaM2={declaredAreaM2}
       onAnnounce={setAnnouncement}
+      onOpenScale={(opener) => {
+        // from inside Details, which closes: the way back is the Details button
+        scaleOpener.current = open ? detailsButton.current : opener
+        setDrawerOpen(false) // two modals must not pile up: the dialog takes the place of Details
+        setCalibrating({ initial: null })
+      }}
       onCenter={(point, name) => {
         setAnnouncement(`Centered on ${name}`)
         setReveal((prev) => ({ point, nonce: (prev?.nonce ?? 0) + 1 }))
@@ -92,7 +111,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
         {announcement.text && <span key={announcement.nonce}>{announcement.text}</span>}
       </div>
       <div
-        inert={open}
+        inert={open || calibrating !== null}
         className={wide ? 'grid grid-cols-[minmax(0,1fr)_var(--spacing-summary)] gap-card' : ''}
       >
         <div className="relative">
@@ -131,6 +150,10 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 onAnnounce={setAnnouncement}
                 tool={tool}
                 onTool={pickTool}
+                onScaleLine={(aPx, bPx) => {
+                  scaleOpener.current = canvas()
+                  setCalibrating({ initial: { aPx, bPx } })
+                }}
               />
             ) : (
               <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
@@ -155,6 +178,34 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
           fallbackFocus={root}
         >
           {inspector}
+        </Drawer>
+      )}
+      {calibrating && (
+        <Drawer
+          id="preflight-scale"
+          label="Set the scale"
+          labelledBy={SCALE_TITLE_ID}
+          side={sheet ? 'right' : 'bottom'}
+          closeLabel="Close scale"
+          onClose={() => setCalibrating(null)}
+          returnFocus={scaleOpener}
+          fallbackFocus={root}
+        >
+          <CalibrationDialog
+            declaredAreaM2={declaredAreaM2}
+            initial={calibrating.initial}
+            onApplied={(text) => {
+              setAnnouncement(text)
+              setCalibrating(null)
+            }}
+            onTrace={() => {
+              // the focus goes back to the plan, where the two clicks are
+              setCalibrating(null)
+              setTool('scale')
+              setToCanvas((n) => n + 1)
+              setAnnouncement('Scale tool: click both ends of a known length. Esc cancels.')
+            }}
+          />
         </Drawer>
       )}
     </div>

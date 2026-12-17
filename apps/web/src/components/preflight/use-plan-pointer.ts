@@ -18,11 +18,14 @@ export function usePlanPointer(
   calibration: Cal,
 ) {
   const metresPerScreenPx = (view.w / size.width) * calibration.metersPerPx
-  const toMetres = (e: { clientX: number; clientY: number }): Point => {
+  /** Pixel of the plan image under the pointer, not rounded. */
+  const toPlanPx = (e: { clientX: number; clientY: number }): Point => {
     const rect = ref.current?.getBoundingClientRect()
     const [w, h] = [rect?.width || size.width, rect?.height || size.height]
     const [fx, fy] = [(e.clientX - (rect?.left ?? 0)) / w, (e.clientY - (rect?.top ?? 0)) / h]
-    return roundMm(pxToM([view.x + fx * view.w, view.y + fy * view.h], calibration))
+    return [view.x + fx * view.w, view.y + fy * view.h]
   }
-  return { toMetres, metresPerScreenPx }
+  const toMetres = (e: { clientX: number; clientY: number }): Point =>
+    roundMm(pxToM(toPlanPx(e), calibration))
+  return { toMetres, toPlanPx, metresPerScreenPx }
 }

@@ -19,6 +19,7 @@ export function describeChange(before: Scene, after: Scene): string {
   const openings = (s: typeof a) => s.walls.flatMap((w) => w.openings)
   const bare = (s: typeof a) => s.walls.map((w) => ({ ...w, openings: [] })) // openings count apart
   return (
+    (deepEqual(before.plan?.calibration, after.plan?.calibration) ? null : 'scale changed') ??
     listChange('wall', bare(a), bare(b)) ??
     listChange('opening', openings(a), openings(b)) ??
     listChange('room', a.rooms, b.rooms) ??

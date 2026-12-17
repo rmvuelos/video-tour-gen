@@ -15,26 +15,39 @@ type Props = {
   onAdded: (text: string) => void
 }
 
-type Coord = { name: string; label: string; value: string; bad: boolean }
+export type Coord = { name: string; label: string; value: string; bad: boolean }
 
 /** A coordinate in metres. A wrong one is flagged, not announced: the form has one summary. */
-function CoordField({
+export function CoordField({
   name,
   label,
   value,
   bad,
+  unit = 'm',
+  autoFocus,
+  required,
+  errorId,
   onChange,
-}: Coord & { onChange: (v: string) => void }) {
+}: Coord & {
+  unit?: string
+  autoFocus?: boolean
+  required?: boolean
+  /** The message that explains `bad`, so a screen reader reads it with the field. */
+  errorId?: string
+  onChange: (v: string) => void
+}) {
   return (
-    <Field label={`${label} (m)`}>
+    <Field label={`${label} (${unit})`} {...(required ? { required } : {})}>
       {(control) => (
         <Input
           {...control}
           name={name}
+          data-autofocus={autoFocus || undefined}
           inputMode="decimal"
           autoComplete="off"
           value={value}
           aria-invalid={bad ? true : undefined}
+          aria-describedby={bad && errorId ? errorId : control['aria-describedby']}
           onChange={(e) => onChange(e.target.value)}
         />
       )}
@@ -43,18 +56,27 @@ function CoordField({
 }
 
 /** The numbers of a form, or the names of the ones that are not numbers. */
-function readNumbers(fields: { label: string; value: string }[]) {
+export function readNumbers(fields: { label: string; value: string }[]) {
   const numbers = fields.map((f) => parseNumber(f.value))
   const bad = numbers.flatMap((n, i) => (n === null ? [i] : []))
   return { numbers: numbers as number[], bad }
 }
 
-const summary = (fields: { label: string }[], bad: number[]) =>
+export const summary = (fields: { label: string }[], bad: number[]) =>
   `Enter a number in ${bad.map((i) => fields[i]!.label).join(', ')}`
 
-function FormAlert({ children }: { children: ReactNode }) {
+/** `nonce` changes when the same message is raised again, so it is announced again. */
+export function FormAlert({
+  children,
+  nonce,
+  id,
+}: {
+  children: ReactNode
+  nonce?: number
+  id?: string
+}) {
   return (
-    <p role="alert" className="text-caption font-medium text-danger">
+    <p key={nonce} id={id} role="alert" className="text-caption font-medium text-danger">
       {children}
     </p>
   )
