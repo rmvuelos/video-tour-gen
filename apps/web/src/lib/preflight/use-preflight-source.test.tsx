@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '../api'
 import { smallFlat } from './test-scene'
 
 const api = vi.hoisted(() => ({
@@ -37,12 +38,13 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
   api.listFiles.mockResolvedValue({ files: [file(PLAN, 'plan'), file(PHOTO, 'photo')] })
   api.getLatestJob.mockResolvedValue(job)
+  api.getSceneVersion.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Not found.'))
 })
 
 describe('usePreflightSource', () => {
   it('opens the draft and signs the plan and the photo thumbnails', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 3, schema_version: '0.1.0', scene: smallFlat })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     expect(result.current.source).toBeNull()
     await waitFor(() => expect(result.current.source).not.toBeNull())
     expect(result.current.source).toMatchObject({
@@ -57,7 +59,7 @@ describe('usePreflightSource', () => {
 
   it('makes the first draft from the plan and photos of the ingest when there is none', async () => {
     api.getSceneDraft.mockResolvedValue(null)
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     const source = result.current.source
     expect(source).toMatchObject({ revision: 0, fresh: true })
@@ -69,14 +71,14 @@ describe('usePreflightSource', () => {
   it('fails when there is no draft and no plan to start from', async () => {
     api.getSceneDraft.mockResolvedValue(null)
     api.getLatestJob.mockResolvedValue({ files: [] })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).toBe('failed'))
   })
 
   it('fails on a network error and reads everything again on reload, still showing the failure', async () => {
     api.getSceneDraft.mockRejectedValueOnce(new Error('offline'))
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).toBe('failed'))
     act(() => result.current.reload())
     expect(result.current).toMatchObject({ source: 'failed', reading: true })
@@ -86,7 +88,7 @@ describe('usePreflightSource', () => {
 
   it('empties the source on reload while it holds a draft, so the editor starts over', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     api.getSceneDraft.mockResolvedValue({ revision: 2, schema_version: '0.1.0', scene: smallFlat })
     act(() => result.current.reload())
@@ -96,7 +98,7 @@ describe('usePreflightSource', () => {
 
   it('signs again on a failed thumbnail without touching the draft', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     const before = result.current.source
     api.listFiles.mockResolvedValue({
@@ -112,7 +114,7 @@ describe('usePreflightSource', () => {
 
   it('keeps what is on screen when signing again fails', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     api.listFiles.mockRejectedValue(new Error('offline'))
     act(() => result.current.refresh())
@@ -129,7 +131,7 @@ describe('usePreflightSource', () => {
         file('p2', 'photo', { status: 'invalid' }),
       ],
     })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     expect(result.current.source).toMatchObject({ planUrl: null, photoThumbs: {} })
   })
@@ -156,13 +158,13 @@ describe('usePreflightSource', () => {
     api.getLatestJob.mockResolvedValue({
       files: [{ id: PLAN, kind: 'plan', status: 'invalid', width: 2400, height: 1200 }],
     })
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).toBe('failed'))
   })
 
   it('does not bring a failed load back to life by signing again', async () => {
     api.getSceneDraft.mockRejectedValue(new Error('offline'))
-    const { result } = renderHook(() => usePreflightSource('p1', false))
+    const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).toBe('failed'))
     act(() => result.current.refresh())
     await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
@@ -174,8 +176,8 @@ describe('usePreflightSource', () => {
     let reject!: (error: unknown) => void
     api.getSceneDraft.mockReturnValueOnce(new Promise((r) => (resolve = r)))
     api.getSceneDraft.mockReturnValueOnce(new Promise((_, r) => (reject = r)))
-    const first = renderHook(() => usePreflightSource('p1', false))
-    const second = renderHook(() => usePreflightSource('p1', false))
+    const first = renderHook(() => usePreflightSource('p1'))
+    const second = renderHook(() => usePreflightSource('p1'))
     first.unmount()
     second.unmount()
     resolve({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
@@ -187,7 +189,7 @@ describe('usePreflightSource', () => {
 
   it('drops a signing that arrives after it is gone', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
-    const { result, unmount } = renderHook(() => usePreflightSource('p1', false))
+    const { result, unmount } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     let resolve!: (list: unknown) => void
     api.listFiles.mockReturnValue(new Promise((r) => (resolve = r)))
@@ -198,15 +200,35 @@ describe('usePreflightSource', () => {
     expect(result.current.source).toMatchObject({ planUrl: `https://signed.test/${PLAN}?t=1` })
   })
 
-  it('asks which version is approved only for an approved project', async () => {
+  it('reads the latest approved version, when there is one', async () => {
     api.getSceneDraft.mockResolvedValue({ revision: 7, schema_version: '0.1.0', scene: smallFlat })
     api.getSceneVersion.mockResolvedValue({ version: 2, approved_at: '', scene: smallFlat })
-    const approved = renderHook(() => usePreflightSource('p1', true))
-    await waitFor(() => expect(approved.result.current.source).toMatchObject({ version: 2 }))
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    expect(result.current.source).toMatchObject({ version: { number: 2, scene: smallFlat } })
     expect(api.getSceneVersion).toHaveBeenCalledWith('p1', 'latest', expect.any(AbortSignal))
-    api.getSceneVersion.mockClear()
-    const draft = renderHook(() => usePreflightSource('p1', false))
-    await waitFor(() => expect(draft.result.current.source).toMatchObject({ version: null }))
+  })
+
+  it('has no version for a project that was never approved', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 7, schema_version: '0.1.0', scene: smallFlat })
+    api.getSceneVersion.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Not found.'))
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    expect(result.current.source).toMatchObject({ version: null })
+  })
+
+  it('fails when the version cannot be read for another reason', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 7, schema_version: '0.1.0', scene: smallFlat })
+    api.getSceneVersion.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).toBe('failed'))
+  })
+
+  it('does not look for a version when there is no draft yet', async () => {
+    api.getSceneDraft.mockResolvedValue(null)
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
     expect(api.getSceneVersion).not.toHaveBeenCalled()
+    expect(result.current.source).toMatchObject({ version: null })
   })
 })
