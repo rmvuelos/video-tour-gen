@@ -88,6 +88,22 @@ describe('the tour start', () => {
   })
 })
 
+describe('Edit tour start from the scene', () => {
+  test('a button on the scene selects it and moves the focus to its heading', async () => {
+    const { user } = await setup()
+    await user.click(screen.getByRole('button', { name: 'Edit tour start' }))
+    expect(screen.getByRole('heading', { name: 'Tour start' })).toHaveFocus()
+  })
+
+  test('the direction says which way is which', async () => {
+    const { user } = await setup()
+    await pickStart(user)
+    expect(screen.getByLabelText('Direction (°)')).toHaveAccessibleDescription(
+      '0° looks right, counter-clockwise',
+    )
+  })
+})
+
 describe('Add door and Add window on the selected wall', () => {
   test('put one in the free place nearest to the middle, select it and say so', async () => {
     const { user, onAnnounce } = await setup()

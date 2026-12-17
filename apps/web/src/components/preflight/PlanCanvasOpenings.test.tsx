@@ -33,20 +33,22 @@ let announce: Mock<(text: string) => void>
 let app: HTMLElement
 function setup(tool: Tool) {
   announce = vi.fn<(text: string) => void>()
-  render(
+  const view = (t: Tool) => (
     <PreflightProvider initialScene={smallFlat}>
       <PlanCanvas
         planUrl="/plan.png"
         widthPx={2400}
         heightPx={1200}
-        tool={tool}
+        tool={t}
         onAnnounce={announce}
       />
       <Probe />
-    </PreflightProvider>,
+    </PreflightProvider>
   )
+  const { rerender } = render(view(tool))
   app = screen.getByRole('application')
   placeCanvas(app)
+  return { to: (t: Tool) => rerender(view(t)) }
 }
 const before = smallFlat.levels[0]!.walls.flatMap((w) => w.openings).length
 
@@ -139,6 +141,30 @@ describe('Tour start tool', () => {
     expect(start()).toEqual(smallFlat.tour.start)
   })
 
+  test('a place that is set selects the tour start', () => {
+    setup('start')
+    press([2.5, 2])
+    release([2.5, 2])
+    expect(screen.getByTestId('selection')).toHaveTextContent('"kind":"start"')
+  })
+
+  test('changing tool, or the window losing the focus, drops the aim and the tool still works', () => {
+    const { to } = setup('start')
+    press([2.5, 2])
+    move([2.5, 3])
+    to('select')
+    expect(start()).toEqual(smallFlat.tour.start)
+    expect(screen.getByTestId('gesture')).toHaveTextContent('false')
+    to('start')
+    press([2.5, 2])
+    move([2.5, 3])
+    fireEvent.blur(window)
+    expect(start()).toEqual(smallFlat.tour.start)
+    press([3, 2])
+    release([3, 2])
+    expect(start().position).toEqual([3, 2])
+  })
+
   test('a pointer that is lost undoes the drag, and the click that follows does nothing', () => {
     setup('start')
     press([2.5, 2])
@@ -147,5 +173,24 @@ describe('Tour start tool', () => {
     expect(start()).toEqual(smallFlat.tour.start)
     clickAt([2.5, 2])
     expect(screen.getByTestId('selection')).toHaveTextContent('null')
+  })
+})
+
+describe('leaving the plan while aiming', () => {
+  test('hiding the plan cancels the aim', () => {
+    const view = (shown: boolean) => (
+      <PreflightProvider initialScene={smallFlat}>
+        {shown && <PlanCanvas planUrl="/plan.png" widthPx={2400} heightPx={1200} tool="start" />}
+        <Probe />
+      </PreflightProvider>
+    )
+    const { rerender } = render(view(true))
+    placeCanvas(screen.getByRole('application'))
+    pointer('pointerdown', client([2.5, 2]))
+    pointer('pointermove', client([2.5, 3]))
+    expect(screen.getByTestId('gesture')).toHaveTextContent('true')
+    rerender(view(false))
+    expect(screen.getByTestId('gesture')).toHaveTextContent('false')
+    expect(start()).toEqual(smallFlat.tour.start)
   })
 })
