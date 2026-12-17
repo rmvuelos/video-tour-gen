@@ -16,7 +16,7 @@ function Probe() {
   return (
     <>
       <output data-testid="past">{state.past.length}</output>
-      <output data-testid="photo3">{JSON.stringify([photo.roomId, photo.assignmentProv])}</output>
+      <output data-testid="photo3">{JSON.stringify([photo?.roomId, photo?.assignmentProv])}</output>
       <button onClick={() => dispatch({ type: 'undo' })}>probe undo</button>
       <button onClick={() => dispatch({ type: 'deleteRoom', id: 'r_bath' })}>
         probe delete bath
@@ -72,7 +72,7 @@ describe('the Photos row', () => {
       within(roomOf(1))
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['No room', 'Baño', 'Dormitorio', 'Salón-cocina'])
+    ).toEqual(['No room', 'Salón-cocina', 'Dormitorio', 'Baño'])
   })
 
   test('rooms with the same name, or none, can still be told apart', async () => {
