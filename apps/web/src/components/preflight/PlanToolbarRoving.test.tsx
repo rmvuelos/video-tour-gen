@@ -1,9 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import { ToolBar } from './PlanOverlays'
 
-const stops = () => screen.getAllByRole('button').filter((b) => b.tabIndex === 0)
+const stops = () =>
+  within(screen.getByRole('toolbar'))
+    .getAllByRole('button')
+    .filter((b) => b.tabIndex === 0)
 
 describe('ToolBar, as one tab stop', () => {
   test('only the current tool is in the tab order', () => {
@@ -69,15 +72,12 @@ describe('ToolBar, as one tab stop', () => {
     expect(stops().map((b) => b.getAttribute('aria-label'))).toEqual(['Door'])
   })
 
-  test('with a tool for each hand, the arrows take the keys of an ordinary page', async () => {
+  test('the up and down arrows do not move along a horizontal bar', async () => {
     const user = userEvent.setup()
     render(<ToolBar tool="select" onTool={() => {}} />)
-    const keyDown = vi.fn()
-    document.addEventListener('keydown', keyDown)
     screen.getByRole('button', { name: 'Select' }).focus()
-    await user.keyboard('{ArrowDown}') // not part of a horizontal bar
+    await user.keyboard('{ArrowDown}{ArrowUp}')
     expect(screen.getByRole('button', { name: 'Select' })).toHaveFocus()
-    document.removeEventListener('keydown', keyDown)
   })
 })
 

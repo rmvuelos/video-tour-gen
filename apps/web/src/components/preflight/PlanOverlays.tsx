@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useState, type KeyboardEvent, type ReactNode } from 'react'
 import image from '../../assets/icons/image.svg'
 import door from '../../assets/icons/door.svg'
 import room from '../../assets/icons/room.svg'
@@ -47,19 +47,34 @@ const TOOL_ICONS: Record<Tool, string> = {
   start,
 }
 
-/** One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. */
+const ARROW_STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 }
+
+/**
+ * One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. The bar is
+ * a single Tab stop (the tool in use, or where the focus was left); the arrows move along it.
+ */
 export function ToolBar({
   tool,
   onTool,
+  tools = TOOLS.map((t) => t.tool),
   disabled = false,
 }: {
   tool: Tool
   onTool: (tool: Tool) => void
+  /** The tools on the bar, in order; all of them by default. */
+  tools?: readonly Tool[]
   disabled?: boolean
 }) {
   const helpId = useId()
   // Esc hides the tooltips until the pointer leaves or the focus moves (WCAG 1.4.13)
   const [tipsOff, setTipsOff] = useState(false)
+  const [lastFocused, setLastFocused] = useState<Tool | null>(null)
+  const shown = TOOLS.filter((t) => tools.includes(t.tool))
+  const stop = [lastFocused, tool].find((t) => shown.some((s) => s.tool === t)) ?? shown[0]?.tool
+  const move = (e: KeyboardEvent<HTMLElement>, to: number) => {
+    e.preventDefault()
+    e.currentTarget.querySelectorAll<HTMLElement>('button')[to]?.focus()
+  }
   return (
     <div
       role="toolbar"
@@ -70,17 +85,22 @@ export function ToolBar({
       onFocus={() => setTipsOff(false)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setTipsOff(true)
+        const at = shown.findIndex((t) => t.tool === lastFocused)
+        const step = ARROW_STEP[e.key]
+        if (step && at !== -1) return move(e, (at + step + shown.length) % shown.length)
+        if (e.key === 'Home') return move(e, 0)
+        if (e.key === 'End') return move(e, shown.length - 1)
         if (disabled) return
         const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
-        if (!asked) return
+        if (!asked || !tools.includes(asked)) return
         e.preventDefault()
         onTool(asked)
       }}
     >
       <span id={helpId} className="sr-only">
-        {`Shortcuts: ${TOOLS.map((t) => `${t.key.toUpperCase()} ${t.label}`).join(', ')}`}
+        {`Shortcuts: ${shown.map((t) => `${t.key.toUpperCase()} ${t.label}`).join(', ')}`}
       </span>
-      {TOOLS.map((t) => (
+      {shown.map((t) => (
         <button
           key={t.tool}
           type="button"
@@ -89,6 +109,8 @@ export function ToolBar({
           aria-keyshortcuts={t.key.toUpperCase()}
           // aria-disabled, not disabled: a tool that had the focus when the editor locked keeps it
           aria-disabled={disabled || undefined}
+          tabIndex={t.tool === stop ? 0 : -1}
+          onFocus={() => setLastFocused(t.tool)}
           onClick={() => !disabled && onTool(t.tool)}
           className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center aria-disabled:cursor-not-allowed aria-disabled:opacity-(--opacity-disabled) justify-center rounded-pill ${tool === t.tool ? 'bg-action text-fg-on-action' : 'text-fg-muted hover:bg-control'}`}
         >
