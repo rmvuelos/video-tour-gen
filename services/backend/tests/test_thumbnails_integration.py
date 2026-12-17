@@ -98,3 +98,28 @@ def test_a_stored_thumbnail_path_of_another_user_is_not_signed(
 
     assert listed.status_code == 200
     assert listed.json()["files"][0]["thumb_url"] is None
+
+
+def test_listing_signs_the_full_plan_derivative_and_the_url_downloads_the_bytes(
+    client: TestClient, make_user: Callable[[], Account], storage: StorageClient
+) -> None:
+    ana = make_user()
+    project = client.post("/projects", json={"name": "Casa"}, headers=ana.headers).json()
+    body = {"files": [{"kind": "plan", "filename": "p.png", "size": 20, "mime": "image/png"}]}
+    registered = client.post(f"/projects/{project['id']}/files", json=body, headers=ana.headers)
+    file_id = registered.json()["files"][0]["file_id"]
+    base = f"{ana.id}/{project['id']}/{file_id}"
+    storage.upload("derived", f"{base}/main.png", THUMB_BYTES, "image/png")
+    storage.upload("derived", f"{base}/thumb.jpg", OTHER_BYTES, "image/jpeg")
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        conn.execute(
+            "update project_files set status = 'valid', derived_path = %s, thumb_path = %s "
+            "where id = %s",
+            (f"{base}/main.png", f"{base}/thumb.jpg", file_id),
+        )
+
+    listed = client.get(f"/projects/{project['id']}/files", headers=ana.headers)
+
+    plan = listed.json()["files"][0]
+    assert _download(plan["plan_url"]).content == THUMB_BYTES
+    assert _download(plan["thumb_url"]).content == OTHER_BYTES
