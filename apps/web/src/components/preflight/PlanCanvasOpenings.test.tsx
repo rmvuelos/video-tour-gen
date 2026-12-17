@@ -27,6 +27,8 @@ const openings = () =>
   ) as Scene['levels'][0]['walls'][0]['openings']
 const start = () => JSON.parse(screen.getByTestId('start').textContent!) as Scene['tour']['start']
 
+const added = () => openings().find((o) => o.prov.source === 'user')!
+
 let announce: Mock<(text: string) => void>
 let app: HTMLElement
 function setup(tool: Tool) {
@@ -53,7 +55,7 @@ describe('Door and Window tools', () => {
     setup('door')
     clickAt([6.5, 0.05])
     expect(openings()).toHaveLength(before + 1)
-    expect(openings().at(-1)).toMatchObject({
+    expect(added()).toMatchObject({
       type: 'door',
       offsetM: 6.5,
       widthM: 0.8,
@@ -61,14 +63,14 @@ describe('Door and Window tools', () => {
       sillM: 0,
       prov: { source: 'user' },
     })
-    expect(screen.getByTestId('selection')).toHaveTextContent(openings().at(-1)!.id)
+    expect(screen.getByTestId('selection')).toHaveTextContent(added().id)
     expect(announce).toHaveBeenLastCalledWith('Door added')
   })
 
   test('a window is 1.20 m wide with a 0.90 m sill', () => {
     setup('window')
     clickAt([6.5, 0.05])
-    expect(openings().at(-1)).toMatchObject({ type: 'window', widthM: 1.2, sillM: 0.9 })
+    expect(added()).toMatchObject({ type: 'window', widthM: 1.2, sillM: 0.9 })
     expect(announce).toHaveBeenLastCalledWith('Window added')
   })
 
