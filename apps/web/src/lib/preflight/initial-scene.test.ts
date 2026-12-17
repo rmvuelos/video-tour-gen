@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { mToPx } from '../scene/geometry'
 import { Scene } from '../scene/schema'
 import { approvalBlockers } from './approval'
 import { initialScene } from './initial-scene'
@@ -39,5 +40,12 @@ describe('initialScene', () => {
     const photoIds = Array.from({ length: 12 }, (_, i) => PHOTO.replace(/.$/, String(i % 10)))
     const scene = initialScene({ planFileId: PLAN, widthPx: 10, heightPx: 10, photoIds })
     expect(scene.photos).toHaveLength(10)
+  })
+
+  test('puts the tour start in the middle of the plan, not on its corner', () => {
+    const scene = initialScene({ planFileId: PLAN, widthPx: 2400, heightPx: 1200, photoIds: [] })
+    const px = mToPx(scene.tour.start.position, scene.plan!.calibration)
+    expect(px[0]).toBeCloseTo(1200)
+    expect(px[1]).toBeCloseTo(600)
   })
 })
