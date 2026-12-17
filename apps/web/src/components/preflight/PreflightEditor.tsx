@@ -5,6 +5,7 @@ import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
 import { TOOLS, type Tool } from '../../lib/preflight/tools'
 import type { Point } from '../../lib/scene/schema'
+import { useElementWidth } from '../../lib/use-element-width'
 import { useMinWidth } from '../../lib/use-min-width'
 import { Button } from '../ui/Button'
 import { Drawer } from '../ui/Drawer'
@@ -12,6 +13,9 @@ import { CalibrationDialog, SCALE_TITLE_ID } from './CalibrationDialog'
 import { Inspector } from './Inspector'
 import { PlanCanvas } from './PlanCanvas'
 import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle, type ViewMode } from './PlanOverlays'
+
+// the narrowest editor that keeps the inspector beside the plan; below it the plan takes the width
+const SIDE_BY_SIDE_PX = 1000
 
 // three and R3F load with the 3D preview only, never with the editor itself.
 const SceneView = lazy(() => import('../scene/SceneView').then((m) => ({ default: m.SceneView })))
@@ -47,7 +51,11 @@ export function PreflightEditor({
   idle,
 }: Props) {
   const { state } = usePreflight()
-  const wide = useMinWidth('--breakpoint-editor')
+  const root = useRef<HTMLDivElement>(null)
+  // side by side needs room for a plan worth tracing on: what the editor has, not the screen
+  // (a 1280 px screen with the app's sidebar leaves it under 900 px)
+  const room = useElementWidth(root)
+  const wide = useMinWidth('--breakpoint-editor') && (room === null || room >= SIDE_BY_SIDE_PX)
   const sheet = useMinWidth('--breakpoint-sheet')
   const [mode, setMode] = useState<ViewMode>('plan')
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -69,7 +77,6 @@ export function PreflightEditor({
   } | null>(null)
   const scaleOpener = useRef<HTMLElement | null>(null)
   const detailsButton = useRef<HTMLButtonElement>(null)
-  const root = useRef<HTMLDivElement>(null)
   const [toCanvas, setToCanvas] = useState(0)
   const canvas = () => root.current?.querySelector<HTMLElement>('[role="application"]') ?? null
 
