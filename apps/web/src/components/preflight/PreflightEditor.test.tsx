@@ -145,6 +145,35 @@ describe('confirming what needs review', () => {
   })
 })
 
+describe('assigning photos', () => {
+  test('the photos chip and the status follow an assignment', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('Photos', { selector: 'summary *' }))
+    await user.selectOptions(screen.getByLabelText('Room of photo 3'), 'No room')
+    expect(screen.getByText('2 / 3 photos assigned')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Photo 3 has no room. 2 / 3 photos assigned.',
+    )
+  })
+
+  test('shows the thumbnails it is given', async () => {
+    viewport(1920)
+    const { photos } = smallFlat
+    render(
+      <PreflightProvider initialScene={smallFlat}>
+        <PreflightEditor
+          planUrl="/plan.png"
+          widthPx={2400}
+          heightPx={1200}
+          photoThumbs={{ [photos[0]!.fileId]: '/derived/one.jpg' }}
+        />
+      </PreflightProvider>,
+    )
+    await userEvent.click(screen.getByText('Photos', { selector: 'summary *' }))
+    expect(document.querySelector('img[src="/derived/one.jpg"]')).not.toBeNull()
+  })
+})
+
 describe('the 3D preview', () => {
   test('replaces the plan with the 3D view of the draft, and the toggle brings the plan back', async () => {
     const { user } = setup(1920)

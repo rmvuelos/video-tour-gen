@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { PreflightProvider } from '../lib/preflight/context'
 import { smallFlat } from '../lib/preflight/test-scene'
+import { syntheticPhotoThumbs } from './synthetic-photos'
 import { syntheticPlanUrl } from './synthetic-plan'
 
 // Like the 3D scene page: the editor loads in its own chunk, never with the main bundle.
@@ -10,6 +11,7 @@ const PreflightEditor = lazy(() =>
 
 const plan = smallFlat.plan!
 const planUrl = syntheticPlanUrl(smallFlat)
+const photoThumbs = syntheticPhotoThumbs(smallFlat)
 
 export default function PreflightDevPage() {
   return (
@@ -22,6 +24,7 @@ export default function PreflightDevPage() {
             widthPx={plan.widthPx}
             heightPx={plan.heightPx}
             declaredAreaM2={plan.calibration.areaM2}
+            photoThumbs={photoThumbs}
           />
         </Suspense>
       </PreflightProvider>
