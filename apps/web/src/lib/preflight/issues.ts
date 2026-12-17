@@ -56,3 +56,22 @@ export function issueKeys(scene: Scene, issues: readonly SceneIssue[]): string[]
   })
   return [...new Set(keys)]
 }
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const HELP_CODES = ['scale_not_calibrated', 'photo_unassigned', 'low_confidence', 'no_rooms']
+
+/** What is missing to approve, in short phrases (gate §3.4); empty when nothing is. */
+export function approvalHelp(issues: readonly { code: string }[]): string[] {
+  const count = (code: string) => issues.filter((i) => i.code === code).length
+  const [photos, review] = [count('photo_unassigned'), count('low_confidence')]
+  const known = [
+    count('scale_not_calibrated') > 0 && 'Set the scale',
+    photos > 0 && `${plural(photos, 'photo', 'photos')} without a room`,
+    review > 0 && `${plural(review, 'item', 'items')} to review`,
+    count('no_rooms') > 0 && 'Add at least one room',
+  ].filter((phrase) => phrase !== false)
+  const others = [...new Set(issues.map((i) => i.code))]
+    .filter((code) => !HELP_CODES.includes(code))
+    .map((code) => issueText(code).replace(/\.$/, ''))
+  return [...known, ...others]
+}
