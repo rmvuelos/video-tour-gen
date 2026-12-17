@@ -233,6 +233,16 @@ describe('announcements and focus', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Selection cleared')
   })
 
+  test('what Delete and undo say is not replaced by "Selection cleared"', async () => {
+    const { user } = setup(1920)
+    const room = screen.getByRole('button', { name: /^Room Baño.*confirmed$/ })
+    await user.click(room)
+    await user.keyboard('{Delete}')
+    expect(screen.getByRole('status')).toHaveTextContent(/^Room deleted/)
+    await user.keyboard('{Control>}z{/Control}')
+    expect(screen.getByRole('status')).toHaveTextContent('Undone: room deleted')
+  })
+
   test('the same message twice is a new node, so a screen reader says it again', async () => {
     const { user } = setup(1920)
     const baño = () => screen.getByRole('button', { name: /^Room Baño.*confirmed$/ })
