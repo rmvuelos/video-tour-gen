@@ -96,3 +96,32 @@ describe('selfIntersects', () => {
     ).toBe(true)
   })
 })
+
+describe('selfIntersects with edges on the same line', () => {
+  test('a U shape has two edges on one line that never meet', () => {
+    expect(
+      selfIntersects([
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [2, 0],
+        [3, 0],
+        [3, 2],
+        [0, 2],
+      ]),
+    ).toBe(false)
+  })
+
+  test('overlapping edges on one line do meet', () => {
+    expect(
+      selfIntersects([
+        [0, 0],
+        [3, 0],
+        [3, 2],
+        [1, 0],
+        [0, 2],
+      ]),
+    ).toBe(true)
+  })
+})
