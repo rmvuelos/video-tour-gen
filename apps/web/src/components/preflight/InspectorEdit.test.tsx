@@ -240,3 +240,16 @@ describe('a room', () => {
     expect(onAnnounce).toHaveBeenCalledWith(expect.stringMatching(/^Room deleted/))
   })
 })
+
+describe('the actions bar', () => {
+  test('sits in a footer outside the scrolling fields, so nothing can run under it', async () => {
+    await setup({ kind: 'opening', id: door.id })
+    const fields = document.querySelector('[data-inspector-fields]')!
+    const back = screen.getByRole('button', { name: 'Back to scene' })
+    expect(fields).toContainElement(screen.getByLabelText('Sill (m)'))
+    expect(fields).not.toContainElement(back)
+    expect(back.closest('[data-inspector-footer]')).toContainElement(
+      screen.getByRole('button', { name: 'Delete' }),
+    )
+  })
+})
