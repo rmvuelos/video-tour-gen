@@ -51,3 +51,12 @@ describe('select', () => {
     expect(state.past).toHaveLength(1)
   })
 })
+
+test('a new scale is one change, even though it rescales the walls', () => {
+  const plan = smallFlat.plan!
+  const after = {
+    ...smallFlat,
+    plan: { ...plan, calibration: { ...plan.calibration, metersPerPx: 0.005 } },
+  }
+  expect(describeChange(smallFlat, after)).toBe('scale changed')
+})
