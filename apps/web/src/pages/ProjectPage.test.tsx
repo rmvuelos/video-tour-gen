@@ -335,7 +335,7 @@ describe('ProjectPage heading', () => {
       expect(await screen.findByText(`editor for a ${status} project`)).toBeInTheDocument()
       const heading = screen.getByRole('heading', { name: 'Check your floor plan.', level: 1 })
       expect(heading).not.toHaveClass('sr-only')
-      expect(screen.queryByText(/drop|upload/i)).not.toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
     },
   )
 })
