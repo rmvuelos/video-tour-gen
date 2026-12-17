@@ -37,6 +37,7 @@ export function describeChange(before: Scene, after: Scene): string {
     listChange('wall', bare(a), bare(b)) ??
     listChange('opening', openings(a), openings(b)) ??
     listChange('room', a.rooms, b.rooms) ??
+    (deepEqual(before.photos, after.photos) ? null : 'photo assignment changed') ??
     (a.heightM !== b.heightM ? 'wall height changed' : null) ??
     (deepEqual(before.tour, after.tour) ? null : 'tour start changed') ??
     'change'
