@@ -288,6 +288,7 @@ def test_lists_only_your_files_plan_first(
         "error_code": None,
         "page_index": None,
         "thumb_url": None,
+        "plan_url": None,
     }
     assert foreign.status_code == unknown.status_code == 404
     assert foreign.json() == unknown.json()

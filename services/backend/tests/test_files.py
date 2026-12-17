@@ -296,6 +296,7 @@ def _row(**over: Any) -> dict[str, Any]:
         "error_code": None,
         "page_index": None,
         "thumb_path": None,
+        "derived_path": None,
         "original_path": None,
     } | over
     if row["original_path"] is None:
@@ -332,6 +333,7 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "error_code": None,
         "page_index": None,
         "thumb_url": None,
+        "plan_url": None,
     }
     assert (second["status"], second["error_code"]) == ("invalid", "corrupt_image")
     public = {
@@ -344,6 +346,7 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "error_code",
         "page_index",
         "thumb_url",
+        "plan_url",
     }
     assert all(set(item) == public for item in (first, second))
     assert pool.ran("from project_files")[0] == (PROJECT_ID, USER.id)
@@ -522,3 +525,118 @@ def test_a_path_storage_does_not_sign_has_no_url(
     storage.unsigned.add(_thumb(file_id))
 
     assert lister.get(URL).json()["files"][0]["thumb_url"] is None
+
+
+def _main(file_id: uuid.UUID, user: uuid.UUID = USER.id, project: uuid.UUID = PROJECT_ID) -> str:
+    return f"{user}/{project}/{file_id}/main.png"
+
+
+def _plan(file_id: uuid.UUID, **over: Any) -> dict[str, Any]:
+    return _row(
+        id=file_id,
+        kind="plan",
+        thumb_path=_thumb(file_id),
+        derived_path=_main(file_id),
+        **over,
+    )
+
+
+def test_a_valid_plan_gets_the_url_of_its_full_derivative_in_the_same_batch(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on("from project_files", [_plan(file_id)])
+
+    plan = lister.get(URL).json()["files"][0]
+
+    assert storage.signed_batches == [
+        ("derived", [_thumb(file_id), _main(file_id)], THUMB_TTL_SECONDS)
+    ]
+    assert plan["plan_url"] == f"http://public.test/sign/derived/{_main(file_id)}?token=t"
+    assert plan["thumb_url"] == f"http://public.test/sign/derived/{_thumb(file_id)}?token=t"
+
+
+def test_a_photo_never_gets_a_plan_url(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on(
+        "from project_files",
+        [_row(id=file_id, thumb_path=_thumb(file_id), derived_path=_main(file_id))],
+    )
+
+    photo = lister.get(URL).json()["files"][0]
+
+    assert photo["plan_url"] is None
+    assert storage.signed_batches == [("derived", [_thumb(file_id)], THUMB_TTL_SECONDS)]
+
+
+def test_a_plan_that_is_not_valid_has_no_plan_url(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on("from project_files", [_plan(file_id, status="invalid")])
+
+    assert lister.get(URL).json()["files"][0]["plan_url"] is None
+    assert storage.signed_batches == []
+
+
+@pytest.mark.parametrize(
+    "derived",
+    [
+        lambda f: _main(f, user=uuid.uuid4()),  # another user's
+        lambda f: _main(uuid.uuid4()),  # a sibling's, same project
+        lambda f: f"{USER.id}/{PROJECT_ID}/{f}/../x/main.png",
+        lambda f: f"{USER.id}/{PROJECT_ID}/{f}/main.jpg",  # not the name the worker gives a plan
+        lambda f: f"{USER.id}/{PROJECT_ID}/{f}/thumb.jpg",
+        lambda f: None,
+    ],
+)
+def test_a_plan_derivative_that_is_not_its_files_own_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage, derived: Any
+) -> None:
+    file_id = uuid.uuid4()
+    row = _plan(file_id)
+    row["derived_path"] = derived(file_id)
+    pool.on("from project_files", [row])
+
+    plan = lister.get(URL).json()["files"][0]
+
+    assert plan["plan_url"] is None
+    assert storage.signed_batches == [("derived", [_thumb(file_id)], THUMB_TTL_SECONDS)]
+
+
+def test_a_plan_without_an_original_path_is_never_signed(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    row = _plan(file_id)
+    row["original_path"] = None
+    pool.on("from project_files", [row])
+
+    assert lister.get(URL).json()["files"][0]["plan_url"] is None
+    assert storage.signed_batches == []
+
+
+def test_a_storage_failure_lists_the_plan_without_urls(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    pool.on("from project_files", [_plan(uuid.uuid4())])
+    storage.batch_error = ApiError(502, "storage_unavailable", "down")
+
+    plan = lister.get(URL).json()["files"][0]
+
+    assert (plan["thumb_url"], plan["plan_url"]) == (None, None)
+
+
+def test_a_main_path_storage_does_not_sign_has_no_plan_url(
+    lister: TestClient, pool: FakePool, storage: FakeStorage
+) -> None:
+    file_id = uuid.uuid4()
+    pool.on("from project_files", [_plan(file_id)])
+    storage.unsigned.add(_main(file_id))
+
+    plan = lister.get(URL).json()["files"][0]
+
+    assert plan["plan_url"] is None
+    assert plan["thumb_url"] is not None

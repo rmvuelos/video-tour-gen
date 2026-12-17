@@ -42,7 +42,7 @@ SELECT_FILE = (
 # Bounded by the per-project caps in input-limits (1 plan + 10 photos): no pagination.
 LIST_FILES = (
     "select id, kind, original_filename, size_bytes, declared_mime, status, error_code, "
-    "page_index, thumb_path, original_path "
+    "page_index, thumb_path, derived_path, original_path "
     "from project_files where project_id = %s and user_id = %s "
     "order by (kind = 'plan') desc, created_at, id"  # same order as jobs.FILES
 )
@@ -97,6 +97,7 @@ class FileItem(BaseModel):
     error_code: str | None
     page_index: int | None
     thumb_url: str | None  # signed, expires after THUMB_TTL_SECONDS; only for valid files
+    plan_url: str | None  # signed full derivative of a valid plan, same expiry; none otherwise
 
 
 class FileList(BaseModel):
@@ -249,30 +250,50 @@ def delete_file(
     return Response(status_code=204)
 
 
-def _thumb_urls(
+def _own_derivative(row: DictRow, name: str, user_id: UUID, project_id: UUID) -> str | None:
+    """The path of `name` next to the row's original, only if the row owns it as stored."""
+    original = row["original_path"]
+    if original and _is_owned(original, user_id, project_id):
+        return f"{original}/{name}"
+    return None
+
+
+def _signed_derivatives(
     storage: ObjectStorage, rows: list[DictRow], user_id: UUID, project_id: UUID
 ) -> dict[str, str]:
-    """Signed thumbnail URLs by path, one batch. Best effort: a listing never fails for them."""
+    """Signed URLs by path (thumbnails, and the full derivative of plans), one batch.
+
+    Best effort: a listing never fails for them.
+    """
     paths: list[str] = []
     for row in rows:
-        path, original = row["thumb_path"], row["original_path"]
-        if row["status"] != "valid" or not path:
+        if row["status"] != "valid":
             continue
-        if (
-            original
-            and _is_owned(original, user_id, project_id)
-            and path == f"{original}/thumb.jpg"
-        ):
-            paths.append(path)
-        else:
-            logger.error("not signing a thumbnail that is not its file's own")
+        wanted = [("thumb.jpg", row["thumb_path"])]
+        if row["kind"] == "plan":
+            wanted.append(("main.png", row["derived_path"]))  # the name the worker gives a plan
+        for name, stored in wanted:
+            if not stored:
+                continue
+            if stored == _own_derivative(row, name, user_id, project_id):
+                paths.append(stored)
+            else:
+                logger.error("not signing a derivative that is not its file's own")
     if not paths:
         return {}
     try:
         return storage.signed_urls(DERIVED, paths, THUMB_TTL_SECONDS)
     except ApiError:
-        logger.warning("listing files without thumbnails: storage could not sign them")
+        logger.warning("listing files without thumbnails or plan URLs: storage could not sign them")
         return {}
+
+
+def _plan_url(urls: dict[str, str], row: DictRow, user_id: UUID, project_id: UUID) -> str | None:
+    # the stored path must be the plan's own main.png: a thumbnail's URL is not the plan's
+    own = _own_derivative(row, "main.png", user_id, project_id)
+    if row["kind"] != "plan" or not own or row["derived_path"] != own:
+        return None
+    return urls.get(own)
 
 
 @router.get("/{project_id}/files")
@@ -284,7 +305,7 @@ def list_files(
         if conn.execute(SELECT_ONE, (project_uuid, user.id)).fetchone() is None:
             raise not_found()
         rows = conn.execute(LIST_FILES, (project_uuid, user.id)).fetchall()
-    urls = _thumb_urls(storage, rows, user.id, project_uuid)  # no connection held
+    urls = _signed_derivatives(storage, rows, user.id, project_uuid)  # no connection held
     return FileList(
         files=[
             FileItem(
@@ -297,6 +318,7 @@ def list_files(
                 error_code=r["error_code"],
                 page_index=r["page_index"],
                 thumb_url=urls.get(r["thumb_path"] or ""),
+                plan_url=_plan_url(urls, r, user.id, project_uuid),
             )
             for r in rows
         ]
