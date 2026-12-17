@@ -9,6 +9,7 @@ describe('toolForKey', () => {
     expect(toolForKey('r')).toBe('room')
     expect(toolForKey('D')).toBe('door')
     expect(toolForKey('n')).toBe('window')
+    expect(toolForKey('s')).toBe('scale')
     expect(toolForKey('t')).toBe('start')
   })
 
@@ -19,9 +20,10 @@ describe('toolForKey', () => {
       'Door',
       'Window',
       'Room',
+      'Scale',
       'Tour start',
     ])
-    expect(TOOLS.map((t) => t.key.toUpperCase()).join('')).toBe('VWDNRT')
+    expect(TOOLS.map((t) => t.key.toUpperCase()).join('')).toBe('VWDNRST')
   })
 
   test('is null for any other key', () => {
