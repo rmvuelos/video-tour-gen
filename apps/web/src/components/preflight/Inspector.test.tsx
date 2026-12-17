@@ -52,7 +52,7 @@ describe('Inspector without a selection', () => {
   test('the Scale row is a button that asks for the dialog, with its value in the name', async () => {
     const onOpenScale = vi.fn()
     const { user } = setup(smallFlat, { onOpenScale })
-    const button = screen.getByRole('button', { name: 'Scale, 1 m = 250 px � from area' })
+    const button = screen.getByRole('button', { name: 'Scale, 1 m = 250 px · from area' })
     expect(button).toHaveAttribute('aria-haspopup', 'dialog')
     await user.click(button)
     expect(onOpenScale).toHaveBeenCalledWith(button)
