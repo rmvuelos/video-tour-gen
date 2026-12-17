@@ -11,8 +11,20 @@ vi.mock('../lib/api', async (importActual) => ({
 
 // The editor has its own tests: here it only shows which project and status it was given.
 vi.mock('../components/preflight/PreflightStep', () => ({
-  PreflightStep: ({ project }: { project: { status: string } }) => (
-    <p>{`editor for a ${project.status} project`}</p>
+  PreflightStep: ({
+    project,
+    onBack,
+    onStale,
+  }: {
+    project: { status: string }
+    onBack: () => void
+    onStale: () => void
+  }) => (
+    <>
+      <p>{`editor for a ${project.status} project`}</p>
+      <button onClick={onBack}>mock back</button>
+      <button onClick={onStale}>mock stale</button>
+    </>
   ),
 }))
 
@@ -325,6 +337,27 @@ describe('ProjectPage heading', () => {
     renderPage()
     const heading = await screen.findByRole('heading', { name: 'Loft', level: 1 })
     expect(heading).not.toHaveClass('sr-only')
+  })
+
+  it('shows the uploads read-only from step 02 and comes back to the same editor', async () => {
+    answer('preflight')
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'mock back' }))
+    expect(await screen.findByRole('heading', { name: 'Your uploads' })).toBeInTheDocument()
+    expect(screen.queryByText(/editor for a/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Back to plan' }))
+    expect(await screen.findByText('editor for a preflight project')).toBeInTheDocument()
+  })
+
+  it('reads the project again when the editor says it is stale', async () => {
+    answer('preflight')
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'mock stale' }))
+    await waitFor(() =>
+      expect(mock.apiFetch.mock.calls.filter(([path]) => path === '/projects/p1')).toHaveLength(2),
+    )
   })
 
   it.each(['ready', 'analyzing', 'preflight', 'approved'])(

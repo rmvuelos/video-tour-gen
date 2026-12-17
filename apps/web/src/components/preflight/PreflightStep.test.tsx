@@ -2,11 +2,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { smallFlat } from '../../lib/preflight/test-scene'
+import { ApiRequestError } from '../../lib/api'
 import type { Project } from '../../lib/projects'
 
 const api = vi.hoisted(() => ({
   getSceneDraft: vi.fn(),
   saveSceneDraft: vi.fn(),
+  getSceneVersion: vi.fn(),
   listFiles: vi.fn(),
   getLatestJob: vi.fn(),
 }))
@@ -14,6 +16,7 @@ vi.mock('../../lib/scene', async (importActual) => ({
   ...(await importActual<typeof import('../../lib/scene')>()),
   getSceneDraft: api.getSceneDraft,
   saveSceneDraft: api.saveSceneDraft,
+  getSceneVersion: api.getSceneVersion,
 }))
 vi.mock('../../lib/uploads', () => ({
   listFiles: api.listFiles,
@@ -44,11 +47,11 @@ function setup(status: Project['status'] = 'preflight') {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  const view = render(<PreflightStep project={project(status)} />)
-  return {
-    user,
-    status: (next: Project['status']) => view.rerender(<PreflightStep project={project(next)} />),
-  }
+  const ui = (next: Project['status']) => (
+    <PreflightStep project={project(next)} onBack={() => {}} />
+  )
+  const view = render(ui(status))
+  return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
 }
 
 beforeEach(() => {
@@ -56,6 +59,7 @@ beforeEach(() => {
   api.getSceneDraft.mockResolvedValue({ revision: 4, schema_version: '0.1.0', scene: smallFlat })
   api.listFiles.mockResolvedValue(listing)
   api.saveSceneDraft.mockResolvedValue({ revision: 5, warnings: [] })
+  api.getSceneVersion.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Not found.'))
 })
 
 const wall = () => screen.getByRole('button', { name: 'Wall' })

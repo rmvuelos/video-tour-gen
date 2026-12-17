@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiRequestError } from '../../lib/api'
 import { cleanFlat, smallFlat } from '../../lib/preflight/test-scene'
 import type { Project } from '../../lib/projects'
 import type { Scene } from '../../lib/scene/schema'
@@ -36,6 +37,7 @@ const project = (status: Project['status'] = 'preflight'): Project => ({
 })
 const draft = (scene: Scene, revision = 4) => ({ revision, schema_version: '0.1.0', scene })
 const onBack = vi.fn()
+const onStale = vi.fn()
 
 function setup(status: Project['status'] = 'preflight') {
   document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
@@ -46,7 +48,7 @@ function setup(status: Project['status'] = 'preflight') {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  render(<PreflightStep project={project(status)} onBack={onBack} />)
+  render(<PreflightStep project={project(status)} onBack={onBack} onStale={onStale} />)
   return { user }
 }
 
@@ -57,13 +59,14 @@ const heightField = () => screen.findByLabelText(/^Wall height/)
 beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
   onBack.mockReset()
+  onStale.mockReset()
   api.getSceneDraft.mockResolvedValue(draft(cleanFlat))
   api.listFiles.mockResolvedValue({ files: [] })
   api.saveSceneDraft.mockImplementation((_id, revision) =>
     Promise.resolve({ revision: revision + 1, warnings: [] }),
   )
   api.approveScene.mockResolvedValue({ version: 1, approved_at: '', warnings: [] })
-  api.getSceneVersion.mockResolvedValue({ version: 1, approved_at: '', scene: cleanFlat })
+  api.getSceneVersion.mockRejectedValue(new ApiRequestError(404, 'not_found', 'Not found.'))
 })
 
 describe('the bottom bar while editing', () => {
@@ -168,11 +171,11 @@ describe('approving', () => {
     await waitFor(() => expect(api.getSceneDraft).toHaveBeenCalledTimes(2))
   })
 
-  it('reads the project again when the server says it was approved already', async () => {
+  it('asks the page to read the project again when the server says it was approved already', async () => {
     api.approveScene.mockRejectedValue(new SceneConflictError('already_approved'))
     const { user } = setup()
     await user.click(await approve())
-    await waitFor(() => expect(api.getSceneDraft).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(onStale).toHaveBeenCalledOnce())
   })
 
   it('tells a network failure and lets the person try again', async () => {
@@ -205,7 +208,7 @@ describe('an approved plan', () => {
     await user.click(await screen.findByRole('button', { name: 'Edit plan' }))
     expect(screen.getByRole('application', { name: 'Floor plan' })).toHaveFocus()
     expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled()
-    expect(screen.getByText(/needs approving again/i)).toBeInTheDocument()
+    expect(screen.getByText(/need approving again/i)).toBeInTheDocument()
     expect(screen.getByText('No changes since v3.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Approve/ })).toHaveAttribute(
       'aria-disabled',
