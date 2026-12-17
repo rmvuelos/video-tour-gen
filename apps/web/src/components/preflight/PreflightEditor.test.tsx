@@ -233,6 +233,18 @@ describe('announcements and focus', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Selection cleared')
   })
 
+  test('the same message twice is a new node, so a screen reader says it again', async () => {
+    const { user } = setup(1920)
+    const baño = () => screen.getByRole('button', { name: /^Room Baño.*confirmed$/ })
+    await user.click(baño())
+    await user.keyboard('{Escape}')
+    const first = screen.getByText('Selection cleared')
+    await user.click(baño())
+    await user.keyboard('{Escape}')
+    const second = screen.getByText('Selection cleared')
+    expect(second).not.toBe(first)
+  })
+
   test('coming back from 3D does not centre on the old request again', async () => {
     const { user } = setup(1920)
     await user.click(screen.getByText('To review', { selector: 'summary *' }))
