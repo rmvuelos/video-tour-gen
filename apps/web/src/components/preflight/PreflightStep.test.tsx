@@ -44,8 +44,11 @@ function setup(status: Project['status'] = 'preflight') {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  render(<PreflightStep project={project(status)} />)
-  return { user }
+  const view = render(<PreflightStep project={project(status)} />)
+  return {
+    user,
+    status: (next: Project['status']) => view.rerender(<PreflightStep project={project(next)} />),
+  }
 }
 
 beforeEach(() => {
@@ -137,6 +140,33 @@ describe('an analysis running', () => {
     expect(await screen.findByText('We are reading your plan')).toBeInTheDocument()
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
     await waitFor(() => expect(wall()).toHaveAttribute('aria-disabled', 'true'))
+  })
+})
+
+describe('the step around the editor', () => {
+  it('is a labelled region of the page', async () => {
+    setup()
+    expect(await screen.findByRole('region', { name: 'Floor plan editor' })).toBeInTheDocument()
+  })
+
+  it('says it is reading the plan while an analysis runs, and that it is ready after', async () => {
+    const { status } = setup('analyzing')
+    expect(await screen.findByText('Reading your plan')).toBeInTheDocument()
+    expect(screen.queryByText('Your plan is ready')).toBeNull()
+    status('preflight')
+    expect(await screen.findByText('Your plan is ready')).toBeInTheDocument()
+    await waitFor(() => expect(api.getSceneDraft).toHaveBeenCalledTimes(2)) // the analysis wrote it
+  })
+
+  it('says so when the draft has no plan, instead of drawing on nothing', async () => {
+    api.getSceneDraft.mockResolvedValue({
+      revision: 4,
+      schema_version: '0.1.0',
+      scene: { ...smallFlat, plan: undefined },
+    })
+    setup()
+    expect(await screen.findByText(/no floor plan to show/)).toBeInTheDocument()
+    expect(screen.queryByRole('application', { name: 'Floor plan' })).toBeNull()
   })
 })
 

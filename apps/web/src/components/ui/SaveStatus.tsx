@@ -7,13 +7,14 @@ const STATUS = {
   conflict: { text: 'Changes not saved: reload the plan', dot: 'bg-danger' },
   invalid: { text: 'Changes not saved: fix the marked items', dot: 'bg-danger' },
 }
-const LOUD = new Set<keyof typeof STATUS>(['error', 'conflict', 'invalid'])
+// a conflict is shown but not announced here: its own alert, with the way out, does that
+const LOUD = new Set<keyof typeof STATUS>(['error', 'invalid'])
 
 type Props = Omit<ComponentProps<'div'>, 'children'> & { status: keyof typeof STATUS }
 
 /**
  * Two live nodes stay mounted so screen readers announce changes: `status` (polite) for saved and
- * `alert` (assertive) for errors, conflicts and invalid drafts. Saving is shown but not announced: it flips too often.
+ * `alert` (assertive) for errors and invalid drafts. Saving is shown but not announced: it flips too often.
  */
 export function SaveStatus({ status, className = '', ...rest }: Props) {
   const { text, dot } = STATUS[status]
@@ -25,7 +26,7 @@ export function SaveStatus({ status, className = '', ...rest }: Props) {
       <span aria-hidden="true" className={`size-status-dot rounded-pill ${dot}`} />
       <span role="status">{status === 'saved' && text}</span>
       <span role="alert">{LOUD.has(status) && text}</span>
-      {status === 'saving' && <span>{text}</span>}
+      {(status === 'saving' || status === 'conflict') && <span>{text}</span>}
     </div>
   )
 }

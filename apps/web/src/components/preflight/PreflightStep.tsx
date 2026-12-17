@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { issueKeys, issuePlace } from '../../lib/preflight/issues'
 import { usePreflightSource, type Source } from '../../lib/preflight/use-preflight-source'
@@ -11,7 +11,8 @@ import { Eyebrow } from '../ui/Eyebrow'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SaveStatus } from '../ui/SaveStatus'
 import { PreflightEditor } from './PreflightEditor'
-import { PreflightIssues } from './PreflightIssues'
+import { ConflictAlerts } from './ConflictAlerts'
+import { usePreflightFocus } from './use-preflight-focus'
 
 type Props = { project: Project }
 
@@ -22,7 +23,7 @@ function IdleCard({ analyzing, onStart }: { analyzing: boolean; onStart: () => v
     <Card className="flex max-w-md flex-col items-center gap-4 p-6 text-center">
       {analyzing ? (
         <>
-          <p id="reading" role="status" className="text-body">
+          <p id="reading" className="text-body">
             We are reading your plan
           </p>
           <ProgressBar labelledBy="reading" />
@@ -40,12 +41,14 @@ function IdleCard({ analyzing, onStart }: { analyzing: boolean; onStart: () => v
 function Workspace({
   project,
   source,
+  plan,
   onReload,
   onRefresh,
   onThumbError,
 }: {
   project: Project
   source: Source
+  plan: { widthPx: number; heightPx: number }
   onReload: () => void
   onRefresh: () => void
   onThumbError: () => void
@@ -56,26 +59,13 @@ function Workspace({
   const conflict = save.status === 'conflict'
   const [started, setStarted] = useState(!source.fresh)
   const [failedPlan, setFailedPlan] = useState<string | null>(null)
-  const wrap = useRef<HTMLDivElement>(null)
-  const focusCanvas = useRef(false)
-  const [shown, setShown] = useState(0)
+  const wrap = useRef<HTMLElement>(null)
+  const heading = useId()
+  const { focusPlan, focusSelected } = usePreflightFocus(wrap)
 
   // an analysis owns the draft, a conflict means saving would overwrite: look, do not touch
   const locked = analyzing || conflict
   useEffect(() => dispatch({ type: 'setLocked', locked }), [dispatch, locked])
-  useEffect(() => {
-    if (started && focusCanvas.current) {
-      focusCanvas.current = false
-      wrap.current?.querySelector<HTMLElement>('[role="application"]')?.focus()
-    }
-  }, [started])
-  useEffect(() => {
-    if (shown > 0) {
-      wrap.current
-        ?.querySelector<SVGElement>('[data-plan-item][aria-pressed="true"]')
-        ?.focus({ preventScroll: true })
-    }
-  }, [shown])
 
   const problems = useMemo(() => issueKeys(state.scene, save.issues), [state.scene, save.issues])
   const planFailed = source.planUrl !== null && failedPlan === source.planUrl
@@ -83,11 +73,14 @@ function Workspace({
     const place = issuePlace(state.scene, path)
     if (!place) return
     dispatch({ type: 'select', selection: place.selection })
-    setShown((n) => n + 1)
+    focusSelected()
   }
 
   return (
-    <div ref={wrap} className="flex flex-col gap-section">
+    <section ref={wrap} aria-labelledby={heading} className="flex flex-col gap-section">
+      <h2 id={heading} className="sr-only">
+        Floor plan editor
+      </h2>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Eyebrow>Floor plan</Eyebrow>
         <div className="flex flex-wrap items-center gap-4">
@@ -95,16 +88,13 @@ function Workspace({
           <SaveStatus status={save.status} />
         </div>
       </div>
-      {conflict && (
-        <Alert tone="error" action={{ label: 'Reload', onClick: onReload }}>
-          {save.code === 'revision_conflict'
-            ? 'This plan changed in another tab.'
-            : "This project can't be edited now, so you can only look at the plan."}
-        </Alert>
-      )}
-      {save.status === 'invalid' && (
-        <PreflightIssues scene={state.scene} issues={save.issues} onShow={show} />
-      )}
+      <ConflictAlerts
+        scene={state.scene}
+        conflict={conflict ? (save.code ?? 'project_not_editable') : null}
+        issues={save.status === 'invalid' ? save.issues : null}
+        onReload={onReload}
+        onShow={show}
+      />
       {planFailed && (
         <Alert
           tone="error"
@@ -121,8 +111,8 @@ function Workspace({
       )}
       <PreflightEditor
         planUrl={source.planUrl}
-        widthPx={source.scene.plan!.widthPx}
-        heightPx={source.scene.plan!.heightPx}
+        widthPx={plan.widthPx}
+        heightPx={plan.heightPx}
         declaredAreaM2={project.area_m2 ?? undefined}
         photoThumbs={source.photoThumbs}
         problems={problems}
@@ -135,22 +125,36 @@ function Workspace({
             <IdleCard
               analyzing={analyzing}
               onStart={() => {
-                focusCanvas.current = true
                 setStarted(true)
+                focusPlan()
               }}
             />
           ) : undefined
         }
       />
-    </div>
+    </section>
   )
 }
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
 export function PreflightStep({ project }: Props) {
   const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
+  // one polite region for the whole step, which outlives the reload of the draft below
+  const [said, setSaid] = useState({ text: '', nonce: 0 })
+  const say = useCallback((text: string) => setSaid((p) => ({ text, nonce: p.nonce + 1 })), [])
+  const status = useRef<Project['status'] | null>(null) // null: first render
+  useEffect(() => {
+    const before = status.current
+    status.current = project.status
+    if (project.status === 'analyzing' && before !== 'analyzing') say('Reading your plan')
+    if (before === 'analyzing' && project.status !== 'analyzing') {
+      reload() // the analysis wrote a new draft
+      say('Your plan is ready')
+    }
+  }, [project.status, reload, say])
+  let body
   if (source === 'failed') {
-    return (
+    body = (
       <Alert
         tone="error"
         action={{ label: 'Try again', busy: reading, onClick: () => !reading && reload() }}
@@ -158,23 +162,38 @@ export function PreflightStep({ project }: Props) {
         We could not load your floor plan.
       </Alert>
     )
-  }
-  if (source === null) {
-    return (
+  } else if (source === null) {
+    body = (
       <p role="status" className="text-body text-fg-muted">
         Loading your floor plan…
       </p>
     )
+  } else if (!source.scene.plan) {
+    body = (
+      <Alert tone="error">
+        This draft has no floor plan to show. Upload your plan again to start a new one.
+      </Alert>
+    )
+  } else {
+    body = (
+      <PreflightProvider initialScene={source.scene}>
+        <Workspace
+          project={project}
+          source={source}
+          plan={source.scene.plan}
+          onReload={reload}
+          onRefresh={refresh}
+          onThumbError={onThumbError}
+        />
+      </PreflightProvider>
+    )
   }
   return (
-    <PreflightProvider initialScene={source.scene}>
-      <Workspace
-        project={project}
-        source={source}
-        onReload={reload}
-        onRefresh={refresh}
-        onThumbError={onThumbError}
-      />
-    </PreflightProvider>
+    <>
+      <div role="status" className="sr-only">
+        {said.text && <span key={said.nonce}>{said.text}</span>}
+      </div>
+      {body}
+    </>
   )
 }
