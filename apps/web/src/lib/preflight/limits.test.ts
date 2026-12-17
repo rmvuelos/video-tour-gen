@@ -5,8 +5,10 @@ import {
   validateNewRoom,
   validateNewWall,
   validateLevelHeight,
+  validateNewOpening,
   validateOpening,
   validateRoomName,
+  validateStart,
   validateWall,
 } from './limits'
 import type { Point, Scene } from '../scene/schema'
@@ -249,5 +251,56 @@ describe('validateNewRoom', () => {
   test('refuses the room after the 100th', () => {
     expect(validateNewRoom(manyRooms(99), square(2))).toBeNull()
     expect(validateNewRoom(manyRooms(100), square(2))).toMatch(/100 rooms/)
+  })
+})
+
+describe('validateNewOpening', () => {
+  const size = { widthM: 0.8, heightM: 2.1, sillM: 0 }
+  test('accepts a free place on the wall', () => {
+    expect(validateNewOpening(smallFlat, south.id, { ...size, offsetM: 5 })).toBeNull()
+  })
+
+  test('refuses what leaves the wall, overlaps or is too tall', () => {
+    expect(validateNewOpening(smallFlat, south.id, { ...size, offsetM: 0.2 })).toMatch(/wall/i)
+    expect(validateNewOpening(smallFlat, south.id, { ...size, offsetM: 2.1 })).toMatch(/overlap/i)
+    expect(validateNewOpening(smallFlat, south.id, { ...size, offsetM: 5, heightM: 2.6 })).toMatch(
+      /taller/i,
+    )
+    expect(validateNewOpening(smallFlat, 'nope', { ...size, offsetM: 1 })).toMatch(/wall/i)
+  })
+})
+
+describe('validateNewOpening, how many', () => {
+  test('refuses the 21st opening of a wall', () => {
+    const crowded = (n: number): Scene => ({
+      ...smallFlat,
+      levels: [
+        {
+          ...level,
+          walls: [
+            {
+              ...south,
+              openings: Array.from({ length: n }, (_, i) => ({
+                ...door,
+                id: `o${i}`,
+                offsetM: 0.3 + i * 0.35,
+                widthM: 0.2,
+              })),
+            },
+          ],
+        },
+      ],
+    })
+    const small = { widthM: 0.2, heightM: 2.1, sillM: 0, offsetM: 7.6 }
+    expect(validateNewOpening(crowded(19), south.id, small)).toBeNull()
+    expect(validateNewOpening(crowded(20), south.id, small)).toMatch(/20 openings/)
+  })
+})
+
+describe('validateStart', () => {
+  test('wants the tour start inside a room', () => {
+    expect(validateStart(smallFlat, [2.5, 2])).toBeNull()
+    expect(validateStart(smallFlat, [20, 20])).toMatch(/inside a room/i)
+    expect(validateStart(smallFlat, [1001, 2])).toMatch(/1000/)
   })
 })

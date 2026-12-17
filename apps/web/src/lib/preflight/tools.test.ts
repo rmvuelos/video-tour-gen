@@ -7,6 +7,21 @@ describe('toolForKey', () => {
     expect(toolForKey('v')).toBe('select')
     expect(toolForKey('W')).toBe('wall')
     expect(toolForKey('r')).toBe('room')
+    expect(toolForKey('D')).toBe('door')
+    expect(toolForKey('n')).toBe('window')
+    expect(toolForKey('t')).toBe('start')
+  })
+
+  test('the toolbar order is the one of the gate', () => {
+    expect(TOOLS.map((t) => t.label)).toEqual([
+      'Select',
+      'Wall',
+      'Door',
+      'Window',
+      'Room',
+      'Tour start',
+    ])
+    expect(TOOLS.map((t) => t.key.toUpperCase()).join('')).toBe('VWDNRT')
   })
 
   test('is null for any other key', () => {

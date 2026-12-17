@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -8,8 +9,9 @@ import {
   type RefObject,
 } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
-import { actions } from '../../lib/preflight/editor'
-import { LIMITS, validateNewRoom, validateNewWall } from '../../lib/preflight/limits'
+import { actions, type EditorAction } from '../../lib/preflight/editor'
+import { LIMITS, validateNewRoom, validateNewWall, validateStart } from '../../lib/preflight/limits'
+import { placeOpening } from '../../lib/preflight/openings'
 import { existingRoomAt, roomPolygonAt } from '../../lib/preflight/regions'
 import { snapPoint, type Snap } from '../../lib/preflight/snap'
 import { TOOLS, wallThickness, type Tool } from '../../lib/preflight/tools'
@@ -20,6 +22,8 @@ import type { Size } from '../../lib/use-element-size'
 import { usePlanPointer } from './use-plan-pointer'
 
 const SNAP_PX = 10
+const HIT_PX = 10
+const MIN_AIM_M = 0.05 // dragging less than this from the press does not turn the start
 const MIN_STEP_M = 0.05 // a click closer than this to the last corner is the same corner
 
 type Draft = { tool: Tool; points: Point[]; hover: Point | null }
@@ -67,6 +71,7 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     const what = dropped.tool === 'wall' ? 'Wall finished' : 'Outline discarded'
     announce.current?.(`${what}. ${toolLabel} tool`)
   }, [dropped, toolLabel])
+  const aiming = useRef<Point | null>(null)
   const set = (next: Point[], hover: Point | null = null) => setDraft({ tool, points: next, hover })
 
   const snapAt = (e: { clientX: number; clientY: number; altKey: boolean }, from?: Point): Snap =>
@@ -126,7 +131,60 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     set([...points, point])
   }
 
+  function openingClick(e: MouseEvent, kind: 'door' | 'window') {
+    const placed = placeOpening(scene, toMetres(e), HIT_PX * metresPerScreenPx, kind)
+    if (!placed.ok) return say(placed.message)
+    dispatch(actions.addOpening(placed.wallId, kind, placed.offsetM))
+    say(`${kind === 'door' ? 'Door' : 'Window'} added`)
+  }
+
+  const aim = (position: Point, yawDeg: number): EditorAction => ({
+    type: 'setTourStart',
+    position,
+    yawDeg,
+  })
+
+  const cancelAiming = useCallback(() => {
+    if (!aiming.current) return
+    aiming.current = null
+    dispatch({ type: 'cancelGesture' })
+  }, [dispatch])
+  // an aim must not outlive the tool, the plan (the 3D view) nor the window's focus
+  useEffect(() => cancelAiming(), [tool, cancelAiming])
+  useEffect(() => {
+    window.addEventListener('blur', cancelAiming)
+    return () => {
+      window.removeEventListener('blur', cancelAiming)
+      cancelAiming()
+    }
+  }, [cancelAiming])
+
+  function stopAiming(cancel: boolean) {
+    if (cancel) return cancelAiming()
+    if (!aiming.current) return
+    aiming.current = null
+    dispatch({ type: 'endGesture' })
+    dispatch({ type: 'select', selection: { kind: 'start', id: 'start' } })
+    say(`Tour start set, looking at ${scene.tour.start.yawDeg}°`)
+  }
+
+  function onPointerDown(e: PointerEvent<SVGSVGElement>) {
+    if (tool !== 'start' || e.button !== 0 || !e.isPrimary || aiming.current) return
+    const { point } = snapAt(e)
+    const problem = validateStart(scene, point)
+    if (problem) return say(problem)
+    aiming.current = point
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+    dispatch({ type: 'beginGesture' })
+    dispatch(aim(point, scene.tour.start.yawDeg))
+  }
+
   function onKeyDown(e: KeyboardEvent): boolean {
+    if (aiming.current && e.key === 'Escape') {
+      e.preventDefault()
+      stopAiming(true)
+      return true
+    }
     if (points.length === 0 || e.ctrlKey || e.metaKey || e.altKey) return false
     if (e.key === 'Escape') {
       e.preventDefault()
@@ -160,15 +218,26 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     /** Undo, tool changes and the like: whatever was half drawn is gone. */
     cancel: () => set([]),
     svgProps: {
+      onPointerDown,
       onPointerMove(e: PointerEvent<SVGSVGElement>) {
-        if (points.length > 0) set(points, snapAt(e, last).point)
+        const from = aiming.current
+        if (from) {
+          const q = toMetres(e)
+          if (dist(q, from) >= MIN_AIM_M) {
+            dispatch(aim(from, (Math.atan2(q[1] - from[1], q[0] - from[0]) * 180) / Math.PI))
+          }
+        } else if (points.length > 0) set(points, snapAt(e, last).point)
       },
+      onPointerUp: () => stopAiming(false),
+      onPointerCancel: () => stopAiming(true),
+      onLostPointerCapture: () => stopAiming(true),
       onPointerLeave: () => points.length > 0 && set(points),
       // captured: the click draws, it does not also select the wall under it
       onClickCapture(e: MouseEvent<SVGSVGElement>) {
         e.stopPropagation()
         if (tool === 'wall') wallClick(e)
-        else roomClick(e)
+        else if (tool === 'room') roomClick(e)
+        else if (tool === 'door' || tool === 'window') openingClick(e, tool)
       },
     },
   }

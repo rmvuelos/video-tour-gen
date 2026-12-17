@@ -4,6 +4,7 @@
 import { polygonArea } from '../scene/geometry'
 import type { Opening, Point, Scene } from '../scene/schema'
 import { selfIntersects } from './regions'
+import { pointInPolygon } from './tour-start'
 
 const EPS = 0.001 // the backend's tolerance, in metres
 const MIN_WALL_M = 0.05
@@ -49,7 +50,9 @@ const span = (o: Pick<Opening, 'offsetM' | 'widthM'>): [number, number] => [
   o.offsetM + o.widthM / 2,
 ]
 
-function fitProblem(openings: Opening[], length: number, height: number) {
+type Span = Pick<Opening, 'offsetM' | 'widthM' | 'heightM' | 'sillM'>
+
+function fitProblem(openings: Span[], length: number, height: number) {
   for (const o of openings) {
     const [start, end] = span(o)
     if (start < -EPS || end > length + EPS) return 'The opening would leave the wall'
@@ -58,7 +61,7 @@ function fitProblem(openings: Opening[], length: number, height: number) {
   return null
 }
 
-function overlapProblem(openings: Opening[]) {
+function overlapProblem(openings: Span[]) {
   const spans = openings.map(span)
   const overlap = spans.some(([s, e], j) =>
     spans.some(([s2, e2], i) => i < j && s < e2 - EPS && s2 < e - EPS),
@@ -143,4 +146,24 @@ export function validateRoomOutline(polygon: Point[]): string | null {
 export function validateNewRoom(scene: Scene, polygon: Point[]): string | null {
   if (scene.levels[0]!.rooms.length >= LIMITS.rooms) return `At most ${LIMITS.rooms} rooms`
   return validateRoomOutline(polygon)
+}
+
+/** An opening that does not exist yet, on the wall `wallId`. */
+export function validateNewOpening(scene: Scene, wallId: string, candidate: Span): string | null {
+  const wall = scene.levels[0]!.walls.find((w) => w.id === wallId)
+  if (!wall) return 'Wall not found'
+  if (wall.openings.length >= LIMITS.openingsPerWall) {
+    return `At most ${LIMITS.openingsPerWall} openings per wall`
+  }
+  const openings = [...wall.openings, candidate]
+  const height = wall.heightM ?? scene.levels[0]!.heightM
+  return fitProblem(openings, wallLength(wall.a, wall.b), height) ?? overlapProblem(openings)
+}
+
+/** The tour start must be inside a room, or the backend answers tour_start_outside_room. */
+export function validateStart(scene: Scene, position: Point): string | null {
+  if (position.some((v) => Math.abs(v) > MAX_COORD)) return `Within ${MAX_COORD} m of the origin`
+  return scene.levels[0]!.rooms.some((r) => pointInPolygon(position, r.polygon))
+    ? null
+    : 'The tour must start inside a room'
 }
