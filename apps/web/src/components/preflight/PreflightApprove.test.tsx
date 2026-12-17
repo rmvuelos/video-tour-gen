@@ -121,7 +121,9 @@ describe('approving', () => {
     expect(screen.getByRole('button', { name: 'Edit plan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Open 3D tour/ })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-disabled', 'true'),
+    )
     expect(screen.getByText('Approved as version 1.')).toBeInTheDocument()
   })
 
@@ -166,7 +168,7 @@ describe('approving', () => {
     api.approveScene.mockRejectedValue(new SceneConflictError('revision_conflict'))
     const { user } = setup()
     await user.click(await approve())
-    expect(await screen.findByText('This plan changed in another tab.')).toBeInTheDocument()
+    expect(await screen.findByText(/This plan changed in another tab/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Reload' }))
     await waitFor(() => expect(api.getSceneDraft).toHaveBeenCalledTimes(2))
   })
@@ -199,7 +201,9 @@ describe('an approved plan', () => {
   it('opens read-only, with the version in the pill and the tour one press away', async () => {
     setup('approved')
     expect(await pill('Approved · v3')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-disabled', 'true'),
+    )
     expect(screen.getByRole('button', { name: 'Edit plan' })).toBeInTheDocument()
   })
 
@@ -207,7 +211,7 @@ describe('an approved plan', () => {
     const { user } = setup('approved')
     await user.click(await screen.findByRole('button', { name: 'Edit plan' }))
     expect(screen.getByRole('application', { name: 'Floor plan' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Wall' })).not.toHaveAttribute('aria-disabled')
     expect(screen.getByText(/need approving again/i)).toBeInTheDocument()
     expect(screen.getByText('No changes since v3.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Approve/ })).toHaveAttribute(

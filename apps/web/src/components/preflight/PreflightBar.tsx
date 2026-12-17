@@ -36,7 +36,7 @@ export function PreflightBar({
         <Button variant="secondary" onClick={onEdit}>
           Edit plan
         </Button>
-        <Button variant="cta" onClick={onOpenTour}>
+        <Button variant="cta" data-open-tour onClick={onOpenTour}>
           Open 3D tour
         </Button>
       </div>
