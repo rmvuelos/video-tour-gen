@@ -19,6 +19,7 @@ import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
 import { NumberField } from './InspectorFields'
 import { AddRoomByCorners, AddRoomList, AddWallForm, offeredSpaces } from './InspectorAdd'
+import { ReviewList } from './InspectorReview'
 import { ExpandableRow, Row } from './InspectorRows'
 import { SelectionFields } from './SelectionFields'
 
@@ -73,7 +74,17 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
     onAnnounce?.(text)
   }
 
+  // what the model read with doubt on the selected element: Confirm settles all of it in one step
+  const pending = reviewItems(scene)
+    .map(({ path }) => ({ path, place: locate(scene, path)?.selection }))
+    .filter(({ place }) => place?.kind === selection?.kind && place?.id === selection?.id)
+    .map(({ path }) => path)
   const details = describeSelection(scene, selection)
+  const confirmSelected = () => {
+    dispatch({ type: 'confirmAll', paths: pending })
+    onAnnounce?.(`Confirmed: ${details?.title}.`)
+    heading.current?.focus() // the button is about to go: the heading is where the person is
+  }
   const editable = selection !== null && EDITABLE.has(selection.kind)
   return (
     <section
@@ -107,6 +118,11 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
             data-inspector-footer=""
             className="flex shrink-0 flex-wrap gap-2 border-t border-line bg-surface pt-3"
           >
+            {pending.length > 0 && (
+              <Button variant="secondary" onClick={confirmSelected}>
+                Confirm
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => pick(null)}>
               Back to scene
             </Button>
@@ -122,6 +138,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
           declaredAreaM2={declaredAreaM2}
           onCenter={onCenter}
           onOpenScale={onOpenScale}
+          onAnnounce={onAnnounce}
           pick={pick}
           onAdded={added}
         />
@@ -133,6 +150,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
 function SceneRows({
   declaredAreaM2,
   onCenter,
+  onAnnounce,
   onOpenScale,
   pick,
   onAdded,
@@ -143,11 +161,6 @@ function SceneRows({
   const area = areaSummary(scene, declaredAreaM2)
   const photos = photosSummary(scene)
   const rooms = scene.levels[0]!.rooms
-  const review = reviewItems(scene).map(({ path }) => ({
-    path,
-    name: describePath(scene, path),
-    place: locate(scene, path),
-  }))
   const show = (path: string) => {
     const place = locate(scene, path)
     if (!place) return
@@ -205,28 +218,8 @@ function SceneRows({
         </ul>
       </ExpandableRow>
       <Row label="Photos" value={`${photos.assigned} / ${photos.total} assigned`} />
-      <ExpandableRow label="To review" value={review.length}>
-        {review.length === 0 ? (
-          <p className="text-body text-fg-muted">Nothing to review.</p>
-        ) : (
-          <ul aria-label="To review" className="flex flex-col gap-2 text-body text-fg">
-            {review.map(({ path, name, place }) => (
-              <li key={path} className="flex items-center justify-between gap-2">
-                <span>{name}</span>
-                {place && (
-                  <button
-                    type="button"
-                    aria-label={`Show ${name}`}
-                    onClick={() => show(path)}
-                    className={LINK}
-                  >
-                    Show
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+      <ExpandableRow label="To review" value={reviewItems(scene).length}>
+        <ReviewList onShow={show} onAnnounce={onAnnounce} />
       </ExpandableRow>
       <ExpandableRow label="All elements" value={planItems(scene).length}>
         <ul aria-label="All elements" className="flex flex-col items-start gap-1">
