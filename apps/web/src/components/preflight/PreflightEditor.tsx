@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
 import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
+import { TOOLS, type Tool } from '../../lib/preflight/tools'
 import type { Point } from '../../lib/scene/schema'
 import { useMinWidth } from '../../lib/use-min-width'
 import { Button } from '../ui/Button'
@@ -35,6 +36,11 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   // the nonce makes the same text twice a new node, which a screen reader says again
   const [announcement, speak] = useState({ text: '', nonce: 0 })
   const setAnnouncement = (text: string) => speak((prev) => ({ text, nonce: prev.nonce + 1 }))
+  const [tool, setTool] = useState<Tool>('select')
+  const pickTool = (next: Tool) => {
+    setTool(next)
+    setAnnouncement(`${TOOLS.find((t) => t.tool === next)!.label} tool`)
+  }
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -106,7 +112,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
           )}
           <div className="relative">
             <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
-              {mode === 'plan' ? <ToolBar /> : <span />}
+              {mode === 'plan' ? <ToolBar tool={tool} onTool={pickTool} /> : <span />}
               <ViewToggle
                 mode={mode}
                 onChange={(next) => {
@@ -123,6 +129,8 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 reveal={reveal}
                 chips={chips}
                 onAnnounce={setAnnouncement}
+                tool={tool}
+                onTool={pickTool}
               />
             ) : (
               <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">

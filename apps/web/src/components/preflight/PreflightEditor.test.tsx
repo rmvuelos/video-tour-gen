@@ -300,3 +300,24 @@ describe('the controls do not crowd the chips', () => {
     expect(controls.closest('.max-sm\\:static')).toBeNull()
   })
 })
+
+describe('tools', () => {
+  test('a key on the canvas picks the tool, shows it pressed and says it', async () => {
+    const { user } = setup(1920)
+    screen.getByRole('application', { name: 'Floor plan' }).focus()
+    await user.keyboard('w')
+    expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('Wall tool')
+    await user.click(screen.getByRole('button', { name: 'Select' }))
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('the same keys typed in a text field of the inspector change nothing', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('All elements', { selector: 'summary *' }))
+    await user.click(screen.getByRole('button', { name: /^Room Baño/ }))
+    await user.type(screen.getByLabelText('Name'), 'wvr')
+    expect(screen.getByLabelText('Name')).toHaveValue('Bañowvr')
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})

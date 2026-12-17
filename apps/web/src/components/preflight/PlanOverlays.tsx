@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import image from '../../assets/icons/image.svg'
+import room from '../../assets/icons/room.svg'
 import select from '../../assets/icons/select.svg'
-import { Eyebrow } from '../ui/Eyebrow'
+import wall from '../../assets/icons/wall.svg'
+import { TOOLS, toolForKey, type Tool } from '../../lib/preflight/tools'
 import { Icon } from '../ui/Icon'
 
 const CHIP =
@@ -31,23 +33,41 @@ export function PhotosChip({ assigned, total }: { assigned: number; total: numbe
   )
 }
 
-/** Only Select until the drawing tools land: it shows the active tool, it does nothing yet. */
-export function ToolBar() {
+const TOOL_ICONS: Record<Tool, string> = { select, wall, room }
+
+/** One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. */
+export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
   return (
     <div
       role="toolbar"
       aria-label="Tools"
-      className="flex h-10 items-center rounded-[19px] bg-surface px-1 shadow-card"
+      className="flex items-center gap-1 rounded-[19px] bg-surface p-1 shadow-card"
+      onKeyDown={(e) => {
+        const asked = e.ctrlKey || e.metaKey || e.altKey ? null : toolForKey(e.key)
+        if (!asked) return
+        e.preventDefault()
+        onTool(asked)
+      }}
     >
-      <button
-        type="button"
-        aria-pressed="true"
-        aria-disabled="true"
-        className="flex h-8 cursor-pointer items-center gap-2 rounded-pill bg-selected px-3 text-fg-muted"
-      >
-        <Icon src={select} size="sm" />
-        <Eyebrow>Select</Eyebrow>
-      </button>
+      {TOOLS.map((t) => (
+        <button
+          key={t.tool}
+          type="button"
+          aria-label={t.label}
+          aria-pressed={tool === t.tool}
+          aria-keyshortcuts={t.key.toUpperCase()}
+          onClick={() => onTool(t.tool)}
+          className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-pill ${tool === t.tool ? 'bg-selected text-fg' : 'text-fg-muted hover:bg-control'}`}
+        >
+          <Icon src={TOOL_ICONS[t.tool]} size="sm" />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 hidden -translate-x-1/2 rounded-control bg-action px-2 py-1 text-caption whitespace-nowrap text-fg-on-action group-hover:block group-focus-visible:block"
+          >
+            {`${t.label} (${t.key.toUpperCase()})`}
+          </span>
+        </button>
+      ))}
     </div>
   )
 }
