@@ -245,3 +245,32 @@ test('/dev/preflight: the tour start is placed and turned by dragging, and edite
   await inspector.getByLabel('Direction (°)').press('Enter')
   await expect(inspector.getByLabel('Direction (°)')).toHaveValue('180.00')
 })
+
+for (const [width, height] of [
+  [1280, 800],
+  [390, 800],
+] as const) {
+  test(`/dev/preflight: at ${width} the actions footer overlaps no field`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/dev/preflight')
+    const canvas = page.getByRole('application', { name: 'Floor plan' })
+    await canvas
+      .getByRole('button', { name: /^Door on wall 1, / })
+      .first()
+      .focus()
+    await page.keyboard.press('Enter')
+    if (width < 1280) await page.getByRole('button', { name: 'Details' }).click()
+    const inspector = page.getByRole('region', { name: 'Inspector' })
+    const footer = inspector.locator('[data-inspector-footer]')
+    await expect(footer).toBeVisible()
+    const bar = (await footer.boundingBox())!
+    const zone = (await inspector.locator('[data-inspector-fields]').boundingBox())!
+    expect(zone.y + zone.height).toBeLessThanOrEqual(bar.y + 1)
+    expect(bar.y + bar.height).toBeLessThanOrEqual(height)
+    // the last field, reached with the keyboard, is scrolled into the zone and not under the bar
+    const last = inspector.locator('input:visible').last()
+    await last.focus()
+    const field = (await last.boundingBox())!
+    expect(field.y + field.height).toBeLessThanOrEqual(bar.y + 1)
+  })
+}
