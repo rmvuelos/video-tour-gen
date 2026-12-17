@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
 import { reviewItems } from '../../lib/preflight/approval'
 import {
@@ -19,6 +20,7 @@ import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
 import { NumberField } from './InspectorFields'
 import { AddRoomByCorners, AddRoomList, AddWallForm, offeredSpaces } from './InspectorAdd'
+import { PhotosList } from './InspectorPhotos'
 import { ReviewList } from './InspectorReview'
 import { ExpandableRow, Row } from './InspectorRows'
 import { SelectionFields } from './SelectionFields'
@@ -32,6 +34,8 @@ type Props = {
   onAnnounce?: ((text: string) => void) | undefined
   /** Asked to open the scale dialog; gets the button, to give the focus back to it. */
   onOpenScale?: ((opener: HTMLElement) => void) | undefined
+  /** Thumbnail (a derivative, never the original) of each photo, by file id. */
+  photoThumbs?: Record<string, ThumbUrl> | undefined
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'
@@ -43,7 +47,13 @@ const EDITABLE = new Set(['wall', 'opening', 'room', 'start'])
 const TEXT_ROWS = new Set(['Area', 'Eye height', 'Source'])
 
 /** The scene, or the selected element with its fields. */
-export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }: Props) {
+export function Inspector({
+  declaredAreaM2,
+  onCenter,
+  onAnnounce,
+  onOpenScale,
+  photoThumbs,
+}: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const heading = useRef<HTMLHeadingElement>(null)
@@ -143,6 +153,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce, onOpenScale }:
           onCenter={onCenter}
           onOpenScale={onOpenScale}
           onAnnounce={onAnnounce}
+          photoThumbs={photoThumbs}
           pick={pick}
           onAdded={added}
         />
@@ -156,6 +167,7 @@ function SceneRows({
   onCenter,
   onAnnounce,
   onOpenScale,
+  photoThumbs,
   pick,
   onAdded,
 }: Props & { pick: (selection: Selection) => void; onAdded: (text: string) => void }) {
@@ -221,7 +233,9 @@ function SceneRows({
           ))}
         </ul>
       </ExpandableRow>
-      <Row label="Photos" value={`${photos.assigned} / ${photos.total} assigned`} />
+      <ExpandableRow label="Photos" value={`${photos.assigned} / ${photos.total} assigned`}>
+        <PhotosList thumbs={photoThumbs} onAnnounce={onAnnounce} />
+      </ExpandableRow>
       <ExpandableRow label="To review" value={reviewItems(scene).length}>
         <ReviewList onShow={show} onAnnounce={onAnnounce} />
       </ExpandableRow>

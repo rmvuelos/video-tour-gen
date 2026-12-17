@@ -69,3 +69,10 @@ test('confirming a datum is a change of its own, not an edit of the wall', () =>
     describeChange(smallFlat, run({ type: 'confirm', path: '/photos/2/assignmentProv' })),
   ).toBe('confirmed')
 })
+
+test('moving a photo to another room is named, and a room deleted wins over it', () => {
+  const [photo] = smallFlat.photos
+  const moved = run({ type: 'assignPhoto', fileId: photo!.fileId, roomId: null })
+  expect(describeChange(smallFlat, moved)).toBe('photo assignment changed')
+  expect(describeChange(smallFlat, run({ type: 'deleteRoom', id: bath.id }))).toBe('room deleted')
+})

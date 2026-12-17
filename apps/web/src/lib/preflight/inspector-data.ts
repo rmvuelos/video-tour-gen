@@ -122,7 +122,7 @@ export function locate(scene: Scene, path: string): Location | null {
   return null
 }
 
-function sourceText(prov: Prov): string {
+export function sourceText(prov: Prov): string {
   if (prov.source === 'user') return 'Confirmed by you'
   if (prov.source === 'default') return 'Default value'
   const kind = prov.source === 'detected' ? 'Detected' : 'Estimated'

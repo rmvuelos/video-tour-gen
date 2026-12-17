@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { PreflightProvider } from '../../lib/preflight/context'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import type { Scene } from '../../lib/scene/schema'
+import { asThumbUrl } from '../../lib/preflight/thumb-url'
 import { PreflightEditor } from './PreflightEditor'
 
 // jsdom has no WebGL: the 3D view is a placeholder that says what scene it got.
@@ -142,6 +143,35 @@ describe('confirming what needs review', () => {
     }
     expect(screen.getByText('Nothing to review')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Nothing left to review.')
+  })
+})
+
+describe('assigning photos', () => {
+  test('the photos chip and the status follow an assignment', async () => {
+    const { user } = setup(1920)
+    await user.click(screen.getByText('Photos', { selector: 'summary *' }))
+    await user.selectOptions(screen.getByLabelText('Room of photo 3'), 'No room')
+    expect(screen.getByText('2 / 3 photos assigned')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Photo 3 has no room. 2 / 3 photos assigned.',
+    )
+  })
+
+  test('shows the thumbnails it is given', async () => {
+    viewport(1920)
+    const { photos } = smallFlat
+    render(
+      <PreflightProvider initialScene={smallFlat}>
+        <PreflightEditor
+          planUrl="/plan.png"
+          widthPx={2400}
+          heightPx={1200}
+          photoThumbs={{ [photos[0]!.fileId]: asThumbUrl('/derived/one.jpg') }}
+        />
+      </PreflightProvider>,
+    )
+    await userEvent.click(screen.getByText('Photos', { selector: 'summary *' }))
+    expect(document.querySelector('img[src="/derived/one.jpg"]')).not.toBeNull()
   })
 })
 

@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
+import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
 import { photosSummary } from '../../lib/preflight/inspector-data'
 import { TOOLS, type Tool } from '../../lib/preflight/tools'
@@ -21,13 +22,21 @@ type Props = {
   heightPx: number
   /** The m² the person declared for the project. */
   declaredAreaM2?: number | undefined
+  /** The thumbnail of each photo by file id: derivatives, never the originals. */
+  photoThumbs?: Record<string, ThumbUrl> | undefined
 }
 
 /**
  * The editor area of the pre-flight step (frame 02): canvas and inspector. From 1280 px they sit
  * side by side; below, the inspector opens from a Details button (D-28, gate §6).
  */
-export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: Props) {
+export function PreflightEditor({
+  planUrl,
+  widthPx,
+  heightPx,
+  declaredAreaM2,
+  photoThumbs,
+}: Props) {
   const { state } = usePreflight()
   const wide = useMinWidth('--breakpoint-editor')
   const sheet = useMinWidth('--breakpoint-sheet')
@@ -90,6 +99,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const inspector = (
     <Inspector
       declaredAreaM2={declaredAreaM2}
+      photoThumbs={photoThumbs}
       onAnnounce={setAnnouncement}
       onOpenScale={(opener) => {
         // from inside Details, which closes: the way back is the Details button
