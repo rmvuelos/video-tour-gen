@@ -70,6 +70,11 @@ function Workspace({
 }) {
   const { state, dispatch } = usePreflight()
   const save = useAutosave(project.id, state, source.revision)
+  const wrap = useRef<HTMLElement>(null)
+  const [toTourButton, setToTourButton] = useState(0)
+  useEffect(() => {
+    if (toTourButton > 0) wrap.current?.querySelector<HTMLElement>('[data-open-tour]')?.focus()
+  }, [toTourButton])
   const approval = useApproval({
     projectId: project.id,
     scene: state.scene,
@@ -77,19 +82,15 @@ function Workspace({
     saveNow: save.saveNow,
     say,
     onStale,
+    onApproved: () => setToTourButton((n) => n + 1),
   })
   const analyzing = project.status === 'analyzing'
   const conflict = save.status === 'conflict' ? save.code : approval.remote
   const [started, setStarted] = useState(!source.fresh)
   const [failedPlan, setFailedPlan] = useState<string | null>(null)
   const [tour, setTour] = useState(false)
-  const wrap = useRef<HTMLElement>(null)
   const heading = useId()
   const { focusPlan, focusSelected } = usePreflightFocus(wrap)
-  const [toTourButton, setToTourButton] = useState(0)
-  useEffect(() => {
-    if (toTourButton > 0) wrap.current?.querySelector<HTMLElement>('[data-open-tour]')?.focus()
-  }, [toTourButton])
 
   // an analysis owns the draft, a conflict means saving would overwrite, an approval is being
   // made, and an approved plan waits for Edit plan: look, do not touch
@@ -193,6 +194,7 @@ function Workspace({
               version={version?.number ?? null}
               onBack={() => void back()}
               onApprove={() => void approval.approve()}
+              onBlocked={say}
               onEdit={() => {
                 approval.edit()
                 say('Editing. Your changes need approving again.')
@@ -218,9 +220,12 @@ export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
     const before = status.current
     status.current = project.status
     if (project.status === 'analyzing' && before !== 'analyzing') say('Reading your plan')
-    if (before === 'analyzing' && project.status !== 'analyzing') {
-      reload() // the analysis wrote a new draft
-      say('Your plan is ready')
+    if (before !== null && before !== project.status) {
+      // an analysis wrote a new draft, or the server approved the plan: read it again
+      reload()
+      if (before === 'analyzing') say('Your plan is ready')
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- announcing a change of the page
+      else if (project.status === 'approved') say('This plan is approved.')
     }
   }, [project.status, reload, say])
   let body

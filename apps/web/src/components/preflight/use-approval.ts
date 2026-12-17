@@ -23,8 +23,10 @@ export function useApproval(input: {
   say: (text: string) => void
   /** The server says it was approved already: the page has to read the project again. */
   onStale: () => void
+  /** The plan is approved and is the one on screen: the focus can go to what comes next. */
+  onApproved?: (() => void) | undefined
 }) {
-  const { projectId, scene, initial, saveNow, say, onStale } = input
+  const { projectId, scene, initial, saveNow, say, onStale, onApproved } = input
   const [version, setVersion] = useState(initial.version)
   const [mode, setMode] = useState<'editing' | 'approved'>(
     initial.approved && initial.version !== null ? 'approved' : 'editing',
@@ -35,6 +37,7 @@ export function useApproval(input: {
   const [failed, setFailed] = useState(false)
   const latest = useRef(scene)
   const alive = useRef(true)
+  const busy = useRef(false) // a second press before the first one has rendered
   useEffect(() => {
     latest.current = scene
   })
@@ -61,21 +64,29 @@ export function useApproval(input: {
   }
 
   async function approve() {
+    if (busy.current) return
+    busy.current = true
     setApproving(true)
     setFailed(false)
     setRemote(null)
     try {
       const revision = await saveNow()
+      // what was saved is what gets approved, whatever the screen shows by the time it answers
+      const saved = latest.current
       if (!alive.current) return
       if (revision === null) return say('The plan was not approved because it could not be saved.')
       const answer = await approveScene(projectId, revision)
       if (!alive.current) return
-      setVersion({ number: answer.version, scene: latest.current })
-      setMode('approved')
+      setVersion({ number: answer.version, scene: saved })
       say(`Approved as version ${answer.version}.`)
+      if (latest.current === saved) {
+        setMode('approved')
+        onApproved?.()
+      }
     } catch (error) {
       if (alive.current) refused(error)
     } finally {
+      busy.current = false
       if (alive.current) setApproving(false)
     }
   }

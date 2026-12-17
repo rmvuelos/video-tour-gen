@@ -13,6 +13,8 @@ type Props = {
   version: number | null
   onBack: () => void
   onApprove: () => void
+  /** Approve was pressed while it cannot: what is missing, to say out loud. */
+  onBlocked: (text: string) => void
   onEdit: () => void
   onOpenTour: () => void
 }
@@ -26,6 +28,7 @@ export function PreflightBar({
   version,
   onBack,
   onApprove,
+  onBlocked,
   onEdit,
   onOpenTour,
 }: Props) {
@@ -58,7 +61,12 @@ export function PreflightBar({
         variant="cta"
         aria-disabled={blocked || approving || undefined}
         aria-describedby={helpId}
-        onClick={() => !blocked && !approving && onApprove()}
+        onClick={() => {
+          if (approving) return
+          if (blocked)
+            onBlocked(text) // the text is not a live region: it is said when asked
+          else onApprove()
+        }}
       >
         {approving ? 'Approving…' : 'Approve & generate'}
       </Button>
