@@ -51,12 +51,23 @@ export function usePreflightSource(projectId: string) {
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null)
   const [reads, setReads] = useState(0)
   const [signs, setSigns] = useState(0)
+  // a retry after a failure keeps showing it (busy) until the answer comes; a reload over a draft
+  // empties the source, so whatever is built on it starts over
+  const [reading, setReading] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
     load(projectId, controller.signal).then(
-      (result) => !controller.signal.aborted && setLoaded(result),
-      () => !controller.signal.aborted && setLoaded('failed'),
+      (result) => {
+        if (controller.signal.aborted) return
+        setLoaded(result)
+        setReading(false)
+      },
+      () => {
+        if (controller.signal.aborted) return
+        setLoaded('failed')
+        setReading(false)
+      },
     )
     return () => controller.abort()
   }, [projectId, reads])
@@ -77,12 +88,13 @@ export function usePreflightSource(projectId: string) {
   const refresh = useCallback(() => setSigns((n) => n + 1), [])
   const onThumbError = useResign(refresh)
   const reload = useCallback(() => {
-    setLoaded(null)
+    setReading(true)
+    setLoaded((now) => (now === 'failed' ? now : null))
     setReads((n) => n + 1)
   }, [])
   const source = useMemo(
     () => (loaded && loaded !== 'failed' ? toSource(loaded) : loaded),
     [loaded],
   )
-  return { source, reload, refresh, onThumbError }
+  return { source, reading, reload, refresh, onThumbError }
 }
