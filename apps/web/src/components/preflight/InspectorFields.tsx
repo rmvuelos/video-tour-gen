@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { parseNumber } from '../../lib/preflight/limits'
 import { Field } from '../ui/Field'
 import { FIELD_CLASS, Input } from '../ui/Input'
@@ -27,28 +27,35 @@ type TextProps = {
 export function EditField({ label, value, validate, onCommit, unit, maxLength }: TextProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [errorNonce, setErrorNonce] = useState(0)
+  const box = useRef<HTMLDivElement>(null)
   const revert = () => {
     setDraft(null)
     setError(null)
   }
-  function commit() {
+  function commit(key?: string) {
     if (draft === null) return
     const problem = validate(draft)
     setError(problem)
-    if (problem !== null) return
+    if (problem !== null) {
+      setErrorNonce((n) => n + 1)
+      // Enter keeps the person on the field they are fixing; a blur leaves them where they went
+      if (key === 'Enter') box.current?.querySelector('input')?.focus()
+      return
+    }
     setDraft(null)
     onCommit(draft)
   }
   function onKeyDown(e: KeyboardEvent) {
-    if (e.key === 'Enter') commit()
+    if (e.key === 'Enter') commit('Enter')
     if (e.key === 'Escape' && draft !== null) {
       revert()
     }
   }
   return (
-    <Field label={unit ? `${label} (${unit})` : label} {...(error ? { error } : {})}>
+    <Field label={unit ? `${label} (${unit})` : label} {...(error ? { error, errorNonce } : {})}>
       {(control) => (
-        <div className="relative">
+        <div ref={box} className="relative">
           <Input
             {...control}
             value={draft ?? value}
@@ -57,7 +64,7 @@ export function EditField({ label, value, validate, onCommit, unit, maxLength }:
             autoComplete="off"
             className={unit ? 'pr-10' : ''}
             onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
+            onBlur={() => commit()}
             onKeyDown={onKeyDown}
           />
           {unit && (

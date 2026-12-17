@@ -11,12 +11,23 @@ type Props = Omit<ComponentProps<'div'>, 'children'> & {
   label: string
   help?: string
   error?: string
+  /** Changes each time the same error is raised again, so it is announced again. */
+  errorNonce?: number
   required?: boolean
   children: (control: ControlProps) => ReactNode
 }
 
 /** Label, control, help and error. The control gets its ids and aria wiring through `children`. */
-export function Field({ label, help, error, required, children, className = '', ...rest }: Props) {
+export function Field({
+  label,
+  help,
+  error,
+  errorNonce,
+  required,
+  children,
+  className = '',
+  ...rest
+}: Props) {
   const id = useId()
   const [helpId, errorId] = [`${id}-help`, `${id}-error`]
   const describedBy = [help && helpId, error && errorId].filter(Boolean).join(' ')
@@ -38,7 +49,12 @@ export function Field({ label, help, error, required, children, className = '', 
         </p>
       )}
       {error && (
-        <p id={errorId} role="alert" className="text-caption font-medium text-danger">
+        <p
+          key={errorNonce}
+          id={errorId}
+          role="alert"
+          className="text-caption font-medium text-danger"
+        >
           {error}
         </p>
       )}
