@@ -581,4 +581,19 @@ describe('actions', () => {
     const { id } = actions.addWall([0, 0], [1, 0], 0.2)
     expect(id).toMatch(/^wall_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
+
+  test('confirmAll confirms several data as one undo step', () => {
+    const paths = ['/levels/0/rooms/1/prov', '/levels/0/rooms/1/labelProv']
+    const s = run(flat(), { type: 'confirmAll', paths })
+    expect(rooms(s)[1]!.prov).toEqual(USER)
+    expect(rooms(s)[1]!.labelProv).toEqual(USER)
+    expect(s.past).toHaveLength(1)
+    expect(run(s, { type: 'undo' }).scene).toBe(smallFlat)
+  })
+
+  test('confirmAll with nothing to confirm leaves the state alone', () => {
+    const s = flat()
+    expect(editorReducer(s, { type: 'confirmAll', paths: [] })).toBe(s)
+    expect(editorReducer(s, { type: 'confirmAll', paths: ['/levels/0/walls/99/prov'] })).toBe(s)
+  })
 })
