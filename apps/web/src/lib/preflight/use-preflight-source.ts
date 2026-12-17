@@ -44,7 +44,7 @@ function toSource({ files, ...rest }: Loaded): Source {
     if (f.kind === 'photo' && valid(f) && f.thumb_url) photoThumbs[f.id] = asThumbUrl(f.thumb_url)
   }
   const plan = files.find((f) => f.kind === 'plan' && valid(f))
-  return { ...rest, planUrl: plan?.thumb_url ?? null, photoThumbs }
+  return { ...rest, planUrl: plan?.plan_url ?? plan?.thumb_url ?? null, photoThumbs }
 }
 
 export function usePreflightSource(projectId: string) {
