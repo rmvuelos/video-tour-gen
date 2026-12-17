@@ -35,9 +35,9 @@ const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium te
 const typeName = (type: string) =>
   (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll('_', ' ')
 
-const EDITABLE = new Set(['wall', 'opening', 'room'])
+const EDITABLE = new Set(['wall', 'opening', 'room', 'start'])
 // the rows that stay as text when the fields are inputs
-const TEXT_ROWS = new Set(['Area', 'Source'])
+const TEXT_ROWS = new Set(['Area', 'Eye height', 'Source'])
 
 /** The scene, or the selected element with its fields. */
 export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
@@ -92,7 +92,9 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
             data-inspector-fields=""
             className="min-h-0 flex-1 overflow-y-auto border-t border-line"
           >
-            {editable && <SelectionFields kind={selection.kind} id={selection.id} />}
+            {editable && (
+              <SelectionFields kind={selection.kind} id={selection.id} onAdded={added} />
+            )}
             {details.rows
               .filter(([label]) => !editable || TEXT_ROWS.has(label))
               .map(([label, value]) => (
@@ -203,7 +205,7 @@ function SceneRows({
         <ul aria-label="All elements" className="flex flex-col items-start gap-1">
           {planItems(scene).map((item) => (
             <li key={itemKey(item)}>
-              {item.kind === 'photo' || item.kind === 'start' ? (
+              {item.kind === 'photo' ? (
                 <span className="px-2 py-1 text-label text-fg-muted">{item.label}</span>
               ) : (
                 <button

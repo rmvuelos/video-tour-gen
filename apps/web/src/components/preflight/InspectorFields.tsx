@@ -83,18 +83,19 @@ export function EditField({ label, value, validate, onCommit, unit, maxLength }:
 
 type NumberProps = {
   label: string
+  unit?: string
   value: number
   validate: (n: number) => string | null
   onCommit: (n: number) => void
 }
 
-/** A number in metres, always shown with its unit. A value equal to the current one does nothing. */
-export function NumberField({ label, value, validate, onCommit }: NumberProps) {
+/** A number with its unit always shown (metres unless said). A value equal to the current one does nothing. */
+export function NumberField({ label, unit = 'm', value, validate, onCommit }: NumberProps) {
   const read = (text: string) => parseNumber(text)
   return (
     <EditField
       label={label}
-      unit="m"
+      unit={unit}
       value={formatMetres(value)}
       validate={(text) => {
         const n = read(text)

@@ -1,9 +1,12 @@
+import { useState } from 'react'
+import { freeOffset } from '../../lib/preflight/openings'
 import { usePreflight } from '../../lib/preflight/context'
-import { editorReducer, type EditorAction } from '../../lib/preflight/editor'
+import { actions, editorReducer, type EditorAction } from '../../lib/preflight/editor'
 import {
   validateOpening,
   validateRoomName,
   validateRoomOutline,
+  validateStart,
   validateWall,
 } from '../../lib/preflight/limits'
 import {
@@ -14,6 +17,7 @@ import {
   type Room,
   type Wall,
 } from '../../lib/scene/schema'
+import { Button } from '../ui/Button'
 import { EditField, NumberField, SelectField } from './InspectorFields'
 
 const label = (type: string) => (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll('_', ' ')
@@ -40,9 +44,11 @@ function useBound() {
       value: number,
       limit: (n: number) => string | null,
       action: (n: number) => EditorAction,
+      unit?: string,
     ) => (
       <NumberField
         label={name}
+        {...(unit ? { unit } : {})}
         value={value}
         validate={(n) => limit(n) ?? guard(action(n))}
         onCommit={(n) => dispatch(action(n))}
@@ -51,7 +57,36 @@ function useBound() {
   }
 }
 
-function WallFields({ wall }: { wall: Wall }) {
+function AddOpening({ wallId, onAdded }: { wallId: string; onAdded: (text: string) => void }) {
+  const { scene, dispatch } = useBound()
+  const [problem, setProblem] = useState<string | null>(null)
+  const add = (kind: 'door' | 'window') => {
+    const offsetM = freeOffset(scene, wallId, kind)
+    if (offsetM === null) return setProblem(`No room for a ${kind} on this wall`)
+    setProblem(null)
+    dispatch(actions.addOpening(wallId, kind, offsetM))
+    onAdded(`${kind === 'door' ? 'Door' : 'Window'} added`)
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={() => add('door')}>
+          Add door
+        </Button>
+        <Button variant="secondary" onClick={() => add('window')}>
+          Add window
+        </Button>
+      </div>
+      {problem && (
+        <p role="alert" className="text-caption font-medium text-danger">
+          {problem}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function WallFields({ wall, onAdded }: { wall: Wall; onAdded: (text: string) => void }) {
   const { scene, num } = useBound()
   const { id, a, b } = wall
   const length = Math.hypot(b[0] - a[0], b[1] - a[1])
@@ -107,6 +142,7 @@ function WallFields({ wall }: { wall: Wall }) {
           )
         })}
       </div>
+      <AddOpening wallId={id} onAdded={onAdded} />
     </div>
   )
 }
@@ -186,18 +222,62 @@ function RoomFields({ room }: { room: Room }) {
   )
 }
 
-/** The editable fields of the selected wall, opening or room; null for anything else. */
-export function SelectionFields({ kind, id }: { kind: string; id: string }) {
+const MAX_YAW = 359.9
+
+function StartFields() {
+  const { scene, num } = useBound()
+  const { start } = scene.tour
+  const at = (position: Point): EditorAction => ({
+    type: 'setTourStart',
+    position,
+    yawDeg: start.yawDeg,
+  })
+  return (
+    <div className="flex flex-col gap-4 py-4">
+      {num(
+        'X',
+        start.position[0],
+        (n) => validateStart(scene, [n, start.position[1]]),
+        (n) => at([n, start.position[1]]),
+      )}
+      {num(
+        'Y',
+        start.position[1],
+        (n) => validateStart(scene, [start.position[0], n]),
+        (n) => at([start.position[0], n]),
+      )}
+      {num(
+        'Direction',
+        start.yawDeg,
+        (n) => (n < 0 || n > MAX_YAW ? `Between 0 and ${MAX_YAW}°` : null),
+        (n) => ({ type: 'setTourStart', position: start.position, yawDeg: n }),
+        '°',
+      )}
+    </div>
+  )
+}
+
+/** The editable fields of the selected element; null for the ones with nothing to edit. */
+export function SelectionFields({
+  kind,
+  id,
+  onAdded,
+}: {
+  kind: string
+  id: string
+  onAdded: (text: string) => void
+}) {
   const { scene } = useBound()
   const level = scene.levels[0]!
   if (kind === 'wall') {
     const wall = level.walls.find((w) => w.id === id)
-    return wall ? <WallFields key={id} wall={wall} /> : null
+    return wall ? <WallFields key={id} wall={wall} onAdded={onAdded} /> : null
   }
   if (kind === 'opening') {
     const opening = level.walls.flatMap((w) => w.openings).find((o) => o.id === id)
     return opening ? <OpeningFields key={id} opening={opening} /> : null
   }
+  if (kind === 'start') return <StartFields />
   if (kind === 'room') {
     const room = level.rooms.find((r) => r.id === id)
     return room ? <RoomFields key={id} room={room} /> : null
