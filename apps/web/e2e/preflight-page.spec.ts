@@ -260,6 +260,27 @@ test('the bottom bar stays in view from a tablet to the side-by-side editor, and
   }
 })
 
+test('the scroll padding is the real height of the bar, also with a long help text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 700 })
+  await mockStep02(page) // a draft with things to fix: the help is long
+  await page.goto('/projects/p1')
+  const bar = page.getByText(/^Before you can approve/).locator('..')
+  await expect(bar).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [height, padding] = await Promise.all([
+        bar.evaluate((el) => el.getBoundingClientRect().height),
+        page.evaluate(() =>
+          parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+        ),
+      ])
+      return Math.abs(height - padding) < 1 ? height : -1
+    })
+    .toBeGreaterThan(0)
+})
+
 test('the toolbar is one Tab stop and the arrows move along it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
   await mockStep02(page)
@@ -278,16 +299,15 @@ test('the toolbar is one Tab stop and the arrows move along it', async ({ page }
   await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeFocused()
 })
 
-test('on a phone the start card sits inside the plan and covers neither the chips nor the zoom', async ({
+test('on a phone the card says tracing needs a larger screen and sits inside the plan and covers neither the chips nor the zoom', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await mockStep02(page, { status: 'ready', draft: null })
   await page.goto('/projects/p1')
-  const card = page
-    .getByText('Start by setting the scale and tracing the outer walls')
-    .locator('..')
+  const card = page.getByText('Review your plan here. Tracing needs a larger screen.').locator('..')
   await expect(card).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start tracing' })).toHaveCount(0)
   const [cardBox, canvasBox, chipBox] = await Promise.all([
     card.boundingBox(),
     page.getByRole('application', { name: 'Floor plan' }).boundingBox(),
