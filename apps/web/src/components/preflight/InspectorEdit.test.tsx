@@ -138,7 +138,7 @@ describe('a wall', () => {
     const { user, onAnnounce } = await setup(wall)
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(levelNow().walls.map((w) => w.id)).not.toContain(south.id)
-    expect(onAnnounce).toHaveBeenCalledWith('Wall deleted')
+    expect(onAnnounce).toHaveBeenCalledWith('Wall and 1 opening deleted')
     expect(screen.getByRole('heading', { name: 'Scene' })).toHaveFocus()
   })
 })
@@ -219,6 +219,6 @@ describe('a room', () => {
   test('Delete announces the room', async () => {
     const { user, onAnnounce } = await setup(room)
     await user.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(onAnnounce).toHaveBeenCalledWith('Room deleted')
+    expect(onAnnounce).toHaveBeenCalledWith(expect.stringMatching(/^Room deleted/))
   })
 })

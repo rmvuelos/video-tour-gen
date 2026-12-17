@@ -45,6 +45,15 @@ describe('nudge', () => {
     expect(nudge(smallFlat, sel, 0, 0.5)).toBeNull() // across the wall
   })
 
+  test('refuses to push an opening onto its neighbour', () => {
+    const wall = level.walls.find((w) => w.openings.length === 2)!
+    const [first, second] = [...wall.openings].sort((p, q) => p.offsetM - q.offsetM)
+    const gap = second!.offsetM - first!.offsetM
+    const sel = { kind: 'opening', id: second!.id } as const
+    const dir = Math.sign(wall.b[0] - wall.a[0]) // the walls of the flat run along x
+    expect(nudge(smallFlat, sel, -(gap - 0.1) * dir, 0)).toBeNull()
+  })
+
   test('keeps an opening inside its wall', () => {
     const sel = { kind: 'opening', id: door.id } as const
     expect(nudge(smallFlat, sel, -5, 0)).toMatchObject({ patch: { offsetM: 0.45 } })
@@ -80,23 +89,47 @@ describe('nudge', () => {
 
 describe('removal', () => {
   test('says what to dispatch and what to announce for each kind', () => {
-    expect(removal({ kind: 'wall', id: 'w' })).toEqual({
+    expect(removal(smallFlat, { kind: 'wall', id: 'w' })).toEqual({
       action: { type: 'deleteWall', id: 'w' },
       name: 'Wall',
+      message: 'Wall deleted',
     })
-    expect(removal({ kind: 'opening', id: 'o' })).toEqual({
+    expect(removal(smallFlat, { kind: 'opening', id: 'o' })).toEqual({
       action: { type: 'deleteOpening', id: 'o' },
       name: 'Opening',
+      message: 'Opening deleted',
     })
-    expect(removal({ kind: 'room', id: 'r' })).toEqual({
+    expect(removal(smallFlat, { kind: 'room', id: 'r' })).toEqual({
       action: { type: 'deleteRoom', id: 'r' },
       name: 'Room',
+      message: 'Room deleted',
     })
   })
 
+  test('says what goes with a wall: its openings', () => {
+    const wall = level.walls.find((w) => w.openings.length === 2)!
+    expect(removal(smallFlat, { kind: 'wall', id: wall.id })?.message).toBe(
+      'Wall and 2 openings deleted',
+    )
+    const one = level.walls.find((w) => w.openings.length === 1)!
+    expect(removal(smallFlat, { kind: 'wall', id: one.id })?.message).toBe(
+      'Wall and 1 opening deleted',
+    )
+  })
+
+  test('says what goes with a room: the photos that lose it', () => {
+    const [first] = smallFlat.photos
+    const room = level.rooms.find((r) => r.id === first!.roomId)!
+    const count = smallFlat.photos.filter((p) => p.roomId === room.id).length
+    const noun = count === 1 ? 'photo' : 'photos'
+    expect(removal(smallFlat, { kind: 'room', id: room.id })?.message).toBe(
+      `Room deleted, ${count} ${noun} unassigned`,
+    )
+  })
+
   test('the tour start, a photo and no selection cannot be deleted', () => {
-    expect(removal({ kind: 'start', id: 'start' })).toBeNull()
-    expect(removal({ kind: 'photo', id: 'p' })).toBeNull()
-    expect(removal(null)).toBeNull()
+    expect(removal(smallFlat, { kind: 'start', id: 'start' })).toBeNull()
+    expect(removal(smallFlat, { kind: 'photo', id: 'p' })).toBeNull()
+    expect(removal(smallFlat, null)).toBeNull()
   })
 })

@@ -19,6 +19,12 @@ describe('parseNumber', () => {
     expect(parseNumber('-3')).toBe(-3)
   })
 
+  test('reads .5, 5. and the typographic minus', () => {
+    expect(parseNumber('.5')).toBe(0.5)
+    expect(parseNumber('5.')).toBe(5)
+    expect(parseNumber('\u22123.5')).toBe(-3.5)
+  })
+
   test('refuses what is not one number', () => {
     for (const text of ['', ' ', 'abc', '1,2,3', '1e3', '0x10', 'Infinity', '1 m']) {
       expect(parseNumber(text)).toBeNull()

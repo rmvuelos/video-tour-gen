@@ -26,8 +26,8 @@ const range = (v: number | undefined, bounds: Bounds) =>
 
 /** One plain number, with a dot or a comma for the decimals; null for anything else. */
 export function parseNumber(text: string): number | null {
-  const clean = text.trim().replace(',', '.')
-  return /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : null
+  const clean = text.trim().replace(',', '.').replace('\u2212', '-')
+  return /^-?(\d+\.?\d*|\.\d+)$/.test(clean) ? Number(clean) : null
 }
 
 const findOpening = (scene: Scene, id: string) => {

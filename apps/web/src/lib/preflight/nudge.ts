@@ -1,6 +1,7 @@
 // Moving and deleting the selected element from the keyboard: pure, they only build the action.
 import type { Point, Scene } from '../scene/schema'
 import type { EditorAction, EditorState } from './editor'
+import { validateOpening } from './limits'
 import { pointInPolygon } from './tour-start'
 
 type Selection = EditorState['selection']
@@ -42,7 +43,8 @@ export function nudge(
     const along = (dx * (wall.b[0] - wall.a[0]) + dy * (wall.b[1] - wall.a[1])) / length
     const half = opening.widthM / 2
     const offsetM = mm(Math.min(Math.max(opening.offsetM + along, half), length - half))
-    return offsetM === opening.offsetM
+    // the neighbours count too: the backend refuses overlapping openings
+    return offsetM === opening.offsetM || validateOpening(scene, opening.id, { offsetM })
       ? null
       : { type: 'updateOpening', id: opening.id, patch: { offsetM } }
   }
@@ -57,14 +59,27 @@ export function nudge(
   return null
 }
 
-const NAMES = { wall: 'Wall', opening: 'Opening', room: 'Room' } as const
+const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-/** What Delete does to the selection, and the name to announce; null for what cannot be deleted. */
-export function removal(selection: Selection): { action: EditorAction; name: string } | null {
+/** What Delete does to the selection, and what to announce; null for what cannot be deleted. */
+export function removal(
+  scene: Scene,
+  selection: Selection,
+): { action: EditorAction; name: string; message: string } | null {
   if (selection === null) return null
   const { kind, id } = selection
-  if (kind === 'wall') return { action: { type: 'deleteWall', id }, name: NAMES.wall }
-  if (kind === 'opening') return { action: { type: 'deleteOpening', id }, name: NAMES.opening }
-  if (kind === 'room') return { action: { type: 'deleteRoom', id }, name: NAMES.room }
+  if (kind === 'wall') {
+    const count = scene.levels[0]!.walls.find((w) => w.id === id)?.openings.length ?? 0
+    const message = count ? `Wall and ${plural(count, 'opening')} deleted` : 'Wall deleted'
+    return { action: { type: 'deleteWall', id }, name: 'Wall', message }
+  }
+  if (kind === 'opening') {
+    return { action: { type: 'deleteOpening', id }, name: 'Opening', message: 'Opening deleted' }
+  }
+  if (kind === 'room') {
+    const count = scene.photos.filter((p) => p.roomId === id).length
+    const message = count ? `Room deleted, ${plural(count, 'photo')} unassigned` : 'Room deleted'
+    return { action: { type: 'deleteRoom', id }, name: 'Room', message }
+  }
   return null
 }

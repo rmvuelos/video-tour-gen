@@ -57,11 +57,11 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
   }
 
   const remove = () => {
-    const removed = removal(selection)
+    const removed = removal(scene, selection)
     if (!removed) return
     takeFocus.current = true
     dispatch(removed.action)
-    onAnnounce?.(`${removed.name} deleted`)
+    onAnnounce?.(removed.message)
   }
 
   const details = describeSelection(scene, selection)
@@ -93,7 +93,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
             <Button variant="secondary" onClick={() => pick(null)}>
               Back to scene
             </Button>
-            {removal(selection) && (
+            {removal(scene, selection) && (
               <Button variant="danger" onClick={remove}>
                 Delete
               </Button>
