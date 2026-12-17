@@ -28,7 +28,7 @@ type SceneJson = {
   photos: { fileId: string }[]
 }
 /** The small flat of the shared fixtures, a fresh copy each time. */
-export const smallFlatJson = (): SceneJson & Record<string, unknown> =>
+const smallFlatJson = (): SceneJson & Record<string, unknown> =>
   JSON.parse(readFileSync(FIXTURE, 'utf8'))
 
 export type Step02Options = {
@@ -41,7 +41,7 @@ export type Step02Options = {
   approve?: 'store' | 'blocked'
 }
 
-export type Step02Seen = {
+type Step02Seen = {
   puts: { revision: number; scene: Record<string, unknown> }[]
   approves: number
 }
