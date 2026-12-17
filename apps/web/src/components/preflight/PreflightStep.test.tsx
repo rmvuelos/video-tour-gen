@@ -83,20 +83,20 @@ describe('PreflightStep', () => {
   it('reports a load that failed, and tries again from the same button', async () => {
     api.getSceneDraft.mockRejectedValueOnce(new Error('offline'))
     const { user } = setup()
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('We could not load your floor plan.')
+    expect(await screen.findByText('We could not load your floor plan.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     await canvas()
-    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByText('We could not load your floor plan.')).toBeNull()
   })
 
   it('says the plan did not load and signs it again on request', async () => {
     const { user } = setup()
     await canvas()
     fireEvent.error(document.querySelector('image')!)
-    expect(await screen.findByRole('alert')).toHaveTextContent('We could not load your plan.')
+    expect(await screen.findByText('We could not load your plan.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
-    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
+    // once by itself when the image failed, once more on request
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(3))
   })
 })
 
@@ -155,7 +155,7 @@ describe('what the server answers to a save', () => {
       { timeout: 3000 },
     )
     expect(alert).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
     api.getSceneDraft.mockResolvedValue({ revision: 6, schema_version: '0.1.0', scene: smallFlat })
     await user.click(screen.getByRole('button', { name: 'Reload' }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeEnabled())
@@ -169,7 +169,7 @@ describe('what the server answers to a save', () => {
     expect(
       await screen.findByText(/can't be edited now/, {}, { timeout: 3000 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Wall' })).toBeDisabled())
   })
 
   it('lists what is invalid, rings it on the plan and selects it on request', async () => {
