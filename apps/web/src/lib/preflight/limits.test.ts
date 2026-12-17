@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'vitest'
 import {
+  LIMITS,
   parseNumber,
+  validateNewRoom,
+  validateNewWall,
   validateLevelHeight,
   validateOpening,
   validateRoomName,
   validateWall,
 } from './limits'
+import type { Point, Scene } from '../scene/schema'
 import { smallFlat } from './test-scene'
 
 const level = smallFlat.levels[0]!
@@ -150,5 +154,100 @@ describe('validateRoomName', () => {
   test('allows up to 60 characters', () => {
     expect(validateRoomName('a'.repeat(60))).toBeNull()
     expect(validateRoomName('a'.repeat(61))).toMatch(/60/)
+  })
+})
+
+const square = (size: number, at = 20): Point[] => [
+  [at, at],
+  [at + size, at],
+  [at + size, at + size],
+  [at, at + size],
+]
+const manyWalls = (n: number): Scene => ({
+  ...smallFlat,
+  levels: [
+    {
+      ...level,
+      walls: Array.from({ length: n }, (_, i) => ({
+        ...south,
+        id: `w${i}`,
+        openings: [],
+      })),
+    },
+  ],
+})
+const manyRooms = (n: number): Scene => ({
+  ...smallFlat,
+  levels: [
+    {
+      ...level,
+      rooms: Array.from({ length: n }, (_, i) => ({ ...level.rooms[0]!, id: `r${i}` })),
+    },
+  ],
+})
+
+describe('the limits of the backend, in one place', () => {
+  test('are the ones the scene is checked against', () => {
+    expect(LIMITS).toEqual({
+      vertices: 200,
+      rooms: 100,
+      walls: 500,
+      openingsPerWall: 20,
+      coord: 1000,
+    })
+  })
+})
+
+describe('validateNewWall', () => {
+  test('accepts a wall of 5 cm or more inside the plane', () => {
+    expect(validateNewWall(smallFlat, [0, 0], [0.05, 0])).toBeNull()
+    expect(validateNewWall(smallFlat, [-1000, 0], [1000, 0])).toBeNull()
+  })
+
+  test('refuses a shorter one and one that leaves the plane', () => {
+    expect(validateNewWall(smallFlat, [0, 0], [0.04, 0])).toMatch(/at least 0\.05/i)
+    expect(validateNewWall(smallFlat, [0, 0], [1001, 0])).toMatch(/1000/)
+  })
+
+  test('refuses the wall after the 500th', () => {
+    expect(validateNewWall(manyWalls(499), [0, 0], [1, 0])).toBeNull()
+    expect(validateNewWall(manyWalls(500), [0, 0], [1, 0])).toMatch(/500 walls/)
+  })
+})
+
+describe('validateNewRoom', () => {
+  test('accepts a simple outline of 0.5 m2 or more', () => {
+    expect(validateNewRoom(smallFlat, square(2))).toBeNull()
+  })
+
+  test('refuses a small one, one that crosses itself and one that leaves the plane', () => {
+    expect(validateNewRoom(smallFlat, square(0.5))).toMatch(/0\.5 m²/)
+    const bow: Point[] = [
+      [0, 0],
+      [2, 2],
+      [2, 0],
+      [0, 2],
+    ]
+    expect(validateNewRoom(smallFlat, bow)).toMatch(/crosses itself/)
+    expect(validateNewRoom(smallFlat, square(2, 999))).toMatch(/1000/)
+  })
+
+  test('refuses fewer than three corners and more than 200', () => {
+    expect(
+      validateNewRoom(smallFlat, [
+        [0, 0],
+        [1, 0],
+      ]),
+    ).toMatch(/three corners/)
+    const circle: Point[] = Array.from({ length: 201 }, (_, i) => [
+      10 * Math.cos((i / 201) * 2 * Math.PI),
+      10 * Math.sin((i / 201) * 2 * Math.PI),
+    ])
+    expect(validateNewRoom(smallFlat, circle)).toMatch(/200 corners/)
+  })
+
+  test('refuses the room after the 100th', () => {
+    expect(validateNewRoom(manyRooms(99), square(2))).toBeNull()
+    expect(validateNewRoom(manyRooms(100), square(2))).toMatch(/100 rooms/)
   })
 })

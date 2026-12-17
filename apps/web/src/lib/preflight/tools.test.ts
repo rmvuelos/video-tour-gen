@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { validateNewWall } from './limits'
 import { emptyScene, smallFlat } from './test-scene'
 import { INTERIOR_M, PERIMETER_M, TOOLS, toolForKey, wallThickness } from './tools'
 
@@ -35,17 +34,5 @@ describe('wallThickness', () => {
   test('is 0.10 for a wall inside the outline', () => {
     expect(wallThickness(smallFlat, [2, 1], [2, 3])).toBe(0.1)
     expect(wallThickness(smallFlat, [1, 2], [7, 2])).toBe(0.1)
-  })
-})
-
-describe('validateNewWall', () => {
-  test('accepts a wall of 5 cm or more inside the plane', () => {
-    expect(validateNewWall([0, 0], [0.05, 0])).toBeNull()
-    expect(validateNewWall([-1000, 0], [1000, 0])).toBeNull()
-  })
-
-  test('refuses a shorter one and one that leaves the plane', () => {
-    expect(validateNewWall([0, 0], [0.04, 0])).toMatch(/at least 0\.05/i)
-    expect(validateNewWall([0, 0], [1001, 0])).toMatch(/1000/)
   })
 })
