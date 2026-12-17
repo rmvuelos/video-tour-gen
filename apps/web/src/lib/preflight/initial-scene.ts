@@ -40,6 +40,14 @@ export function initialScene(input: {
     photos: photoIds
       .slice(0, MAX_PHOTOS)
       .map((fileId) => ({ fileId, roomId: null, assignmentProv: DEFAULT })),
-    tour: { start: { position: [0, 0], yawDeg: 0, eyeHeightM: 1.6, prov: DEFAULT } },
+    // the middle of the plan: at the origin the arrow would sit on the corner, off the drawing
+    tour: {
+      start: {
+        position: [(widthPx * DEFAULT_METERS_PER_PX) / 2, (heightPx * DEFAULT_METERS_PER_PX) / 2],
+        yawDeg: 0,
+        eyeHeightM: 1.6,
+        prov: DEFAULT,
+      },
+    },
   }
 }
