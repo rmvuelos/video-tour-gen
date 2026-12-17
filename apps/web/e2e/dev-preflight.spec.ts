@@ -274,3 +274,32 @@ for (const [width, height] of [
     expect(field.y + field.height).toBeLessThanOrEqual(bar.y + 1)
   })
 }
+
+test('/dev/preflight: set the scale with the keyboard only, then undo it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  const row = inspector.getByRole('button', { name: /^Scale, 1 m = 250 px/ })
+  await row.focus()
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Set the scale' })
+  await expect(dialog).toBeVisible()
+  for (const [label, value] of [
+    [/^Point A x/, '200'],
+    [/^Point A y/, '1100'],
+    [/^Point B x/, '1200'],
+    [/^Point B y/, '1100'],
+    [/^Length/, '5'],
+  ] as const) {
+    await dialog.getByLabel(label).fill(value)
+  }
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  const scaled = inspector.getByRole('button', { name: /^Scale, 1 m = 200 px · from reference/ })
+  await expect(scaled).toBeFocused()
+  await expect(page.getByRole('status')).toContainText('Scale set: 1 m = 200 px')
+  await page.getByRole('application', { name: 'Floor plan' }).focus()
+  await page.keyboard.press('Control+z')
+  await expect(page.getByRole('status')).toContainText('Undone: scale changed')
+  await expect(inspector.getByRole('button', { name: /^Scale, 1 m = 250 px/ })).toBeVisible()
+})
