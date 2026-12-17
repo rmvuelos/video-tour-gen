@@ -35,7 +35,7 @@ export function Field({
     <div className={`flex flex-col gap-2 ${className}`} {...rest}>
       <label htmlFor={id} className="text-label font-medium text-fg">
         {label}
-        {required && ' (required)'}
+        {required && ', required'}
       </label>
       {children({
         id,
