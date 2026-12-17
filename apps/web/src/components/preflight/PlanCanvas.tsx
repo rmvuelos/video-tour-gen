@@ -56,6 +56,10 @@ type Props = {
   onTool?: (tool: Tool) => void
   /** The Scale tool traced its segment: the ends, in pixels of the plan image. */
   onScaleLine?: (a: Point, b: Point) => void
+  /** The keys (`kind:id`) of what the server rejected: ringed, and named so. */
+  problems?: readonly string[]
+  /** The plan image did not load (its signed URL may have expired). */
+  onPlanError?: () => void
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
@@ -69,6 +73,8 @@ export function PlanCanvas({
   tool = 'select',
   onTool,
   onScaleLine,
+  problems,
+  onPlanError,
 }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
@@ -148,7 +154,7 @@ export function PlanCanvas({
     return {
       id,
       kind,
-      label: `${labels.get(key) ?? ''}${tone(t)}`,
+      label: `${labels.get(key) ?? ''}${tone(t)}${problems?.includes(key) ? ', has a problem' : ''}`,
       selected: selection?.kind === kind && selection.id === id,
       tabStop: stopKey === key,
       onSelect,
@@ -264,6 +270,7 @@ export function PlanCanvas({
                 height={heightPx}
                 opacity={0.6}
                 preserveAspectRatio="xMidYMid meet"
+                onError={onPlanError}
               />
             )}
             <StartShape px={draw.start.px} yawDeg={draw.start.yawDeg} scale={scale} />
@@ -305,6 +312,7 @@ export function PlanCanvas({
               draw={draw}
               selected={selection ? itemKey(selection) : null}
               focused={focused?.visible ? focused.key : null}
+              problems={problems}
             />
           </svg>
           <PlanRuler metersPerPx={calibration.metersPerPx} scale={scale} />

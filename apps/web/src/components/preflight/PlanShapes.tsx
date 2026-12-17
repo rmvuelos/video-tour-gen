@@ -256,16 +256,16 @@ export function StartShape({ px, yawDeg, scale }: { px: Point; yawDeg: number; s
 }
 
 /** A surface ring under an ink ring, so the outline reads on any wall, room or plan. */
-function Halo({ mode, children }: { mode: 'selected' | 'focus'; children: ReactNode }) {
+function Halo({ mode, children }: { mode: 'selected' | 'focus' | 'problem'; children: ReactNode }) {
   return (
     <g data-halo={mode} fill="none">
       <g className="stroke-surface" strokeWidth={9}>
         {children}
       </g>
       <g
-        className="stroke-focus"
+        className={mode === 'problem' ? 'stroke-danger' : 'stroke-focus'}
         strokeWidth={4}
-        strokeDasharray={mode === 'focus' ? '5 4' : undefined}
+        strokeDasharray={mode === 'selected' ? undefined : mode === 'focus' ? '5 4' : '2 3'}
       >
         {children}
       </g>
@@ -278,10 +278,13 @@ export function HaloLayer({
   draw,
   selected,
   focused,
+  problems = [],
 }: {
   draw: PlanDraw
   selected: string | null
   focused: string | null
+  /** The keys of what the server rejected. */
+  problems?: readonly string[] | undefined
 }) {
   const geometry = (key: string): ReactNode => {
     const [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]
@@ -298,6 +301,11 @@ export function HaloLayer({
   }
   return (
     <g data-halo-layer="" pointerEvents="none">
+      {problems.map((key) => (
+        <Halo key={key} mode="problem">
+          {geometry(key)}
+        </Halo>
+      ))}
       {selected && <Halo mode="selected">{geometry(selected)}</Halo>}
       {focused && <Halo mode="focus">{geometry(focused)}</Halo>}
     </g>
