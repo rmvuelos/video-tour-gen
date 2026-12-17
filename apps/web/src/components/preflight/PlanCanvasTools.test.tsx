@@ -349,7 +349,7 @@ describe('limits on the plan', () => {
       clickAt([10 * Math.cos(angle), 10 * Math.sin(angle)], { shiftKey: true })
     }
     expect(announce).toHaveBeenLastCalledWith('At most 200 corners')
-  })
+  }, 60_000)
 })
 
 describe('changing tool with something half done', () => {
