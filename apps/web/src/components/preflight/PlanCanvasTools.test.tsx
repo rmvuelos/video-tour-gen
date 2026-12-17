@@ -103,6 +103,23 @@ describe('Wall tool', () => {
     expect(preview()!.querySelectorAll('line')).toHaveLength(0)
   })
 
+  test('the length sits beside the segment, out of the way of the room labels', () => {
+    setup('wall')
+    clickAt([1, 1])
+    pointer('pointermove', client([4, 1]))
+    const [line] = preview()!.querySelectorAll('line')
+    const text = preview()!.querySelector('text')!
+    const midY = (Number(line!.getAttribute('y1')) + Number(line!.getAttribute('y2'))) / 2
+    expect(Math.abs(Number(text.getAttribute('y')) - midY)).toBeGreaterThan(2)
+    clickAt([4, 1])
+    pointer('pointermove', client([4, 3]))
+    const [, vertical] = preview()!.querySelectorAll('line')
+    const midX = (Number(vertical!.getAttribute('x1')) + Number(vertical!.getAttribute('x2'))) / 2
+    expect(
+      Math.abs(Number(preview()!.querySelector('text')!.getAttribute('x')) - midX),
+    ).toBeGreaterThan(2)
+  })
+
   test('a double click ends the chain without adding a corner', () => {
     setup('wall')
     clickAt([1, 1])
