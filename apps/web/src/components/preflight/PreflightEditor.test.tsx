@@ -315,7 +315,11 @@ describe('tools', () => {
   test('the same keys typed in a text field of the inspector change nothing', async () => {
     const { user } = setup(1920)
     await user.click(screen.getByText('All elements', { selector: 'summary *' }))
-    await user.click(screen.getByRole('button', { name: /^Room Baño/ }))
+    await user.click(
+      within(screen.getByRole('list', { name: 'All elements' })).getByRole('button', {
+        name: /^Room Baño/,
+      }),
+    )
     await user.type(screen.getByLabelText('Name'), 'wvr')
     expect(screen.getByLabelText('Name')).toHaveValue('Bañowvr')
     expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
