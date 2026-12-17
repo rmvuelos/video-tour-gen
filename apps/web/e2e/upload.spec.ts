@@ -142,6 +142,10 @@ async function mockBackend(
       if (at >= 0) rows.splice(at, 1)
       return json(204)
     }
+    // no draft yet: step 02 starts one from the plan and photos of the ingest
+    if (pathname === '/projects/p1/scene' && method === 'GET') {
+      return json(404, { error: { code: 'scene_not_found', message: 'Scene not found.' } })
+    }
     if (pathname === '/projects/p1/jobs/latest' && stuck && !retried) {
       return json(200, {
         id: 'j1',
@@ -180,7 +184,14 @@ async function mockBackend(
         status: finished ? 'done' : 'running',
         error_code: null,
         attempts: 1,
-        files: rows.map((r) => ({ id: r.id, kind: r.kind, status: 'uploaded', error_code: null })),
+        files: rows.map((r) => ({
+          id: r.id,
+          kind: r.kind,
+          status: finished ? r.status : 'uploaded',
+          error_code: null,
+          width: r.kind === 'plan' ? 2400 : 800,
+          height: r.kind === 'plan' ? 1200 : 600,
+        })),
       })
     }
     return json(404, { error: { code: 'not_found', message: 'Not found.' } })
@@ -235,7 +246,7 @@ test('uploads a plan and photos, sends the details and follows the ingest to rea
   await send(page).dblclick()
 
   await expect(page.getByRole('heading', { name: 'Checking your files' })).toBeFocused()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeFocused({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeFocused({
     timeout: 15_000,
   })
   expect(seen.submits).toBe(1) // the double click sent one request
@@ -247,9 +258,7 @@ test('uploads a plan and photos, sends the details and follows the ingest to rea
   })
 })
 
-test('lists the ready files with their thumbnails and no request leaves the app', async ({
-  page,
-}) => {
+test('opens step 02 over the signed plan and no request leaves the app', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
   await mockBackend(page)
   const foreign: string[] = []
@@ -261,31 +270,15 @@ test('lists the ready files with their thumbnails and no request leaves the app'
   await page.goto('/projects/p1')
   await addAll(page)
   await send(page).click()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeFocused({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeFocused({
     timeout: 15_000,
   })
-
-  const list = page.getByRole('list', { name: 'Your files' })
-  await expect(list.getByRole('listitem')).toHaveCount(4)
-  await expect(list.getByRole('listitem').first()).toContainText('plan.png')
-  await expect(list.getByRole('listitem').first()).toContainText('Floor plan')
-  // Every thumbnail is really decoded (the signed URL answered with an image), at the token size.
-  const thumbs = list.locator('img')
-  await expect(thumbs).toHaveCount(4)
-  await expect
-    .poll(() =>
-      thumbs.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
-    )
-    .toBe(true)
-  const tile = await box(thumbs.first().locator('..'))
-  expect([tile.width, tile.height]).toEqual([56, 56])
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start tracing' })).toBeVisible()
+  // the plan is the signed derivative: a thumbnail of the mocked storage, never an original
+  const href = await page.locator('svg image').first().getAttribute('href')
+  expect(href).toContain('/storage/v1/object/sign/thumbs/')
   expect(foreign).toEqual([])
-  if (shotsDir) {
-    await page.mouse.move(0, 0)
-    await page.evaluate(() => document.fonts.ready)
-    const scheme = process.env['E2E_COLOR_SCHEME'] === 'dark' ? 'dark' : 'light'
-    await page.screenshot({ path: `${shotsDir}/ready-${scheme}.png` })
-  }
 })
 
 /** The empty upload screen at a size, settled: fonts loaded, nothing hovered or focused. */
@@ -416,7 +409,7 @@ test('replaces the invalid photo from its card and sends again', async ({ page }
   ).toHaveCount(0)
   await expect(send(page)).not.toHaveAttribute('aria-disabled', 'true')
   await send(page).click()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible({
     timeout: 15_000,
   })
   expect(seen.submits).toBe(2)
@@ -448,7 +441,7 @@ test('shows a stuck job with Try again, and follows the new job after it', async
   })
   if (shotsDir) await page.screenshot({ path: `${shotsDir}/stuck.png` })
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible({
     timeout: 15_000,
   })
 })

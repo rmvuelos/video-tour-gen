@@ -231,18 +231,5 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByText('2 of 4 files checked')).toBeVisible()
       await shot(page, `processing-${scheme}`)
     })
-
-    test(`result (${scheme})`, async ({ page }) => {
-      await mockBackend(page, { status: 'ready', rows: readyRows() })
-      await page.goto('/projects/p1')
-      const thumbs = page.getByRole('list', { name: 'Your files' }).locator('img')
-      await expect(thumbs).toHaveCount(4)
-      await expect
-        .poll(() =>
-          thumbs.evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0)),
-        )
-        .toBe(true)
-      await shot(page, `result-${scheme}`)
-    })
   })
 }
