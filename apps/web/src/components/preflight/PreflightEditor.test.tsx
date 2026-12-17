@@ -228,7 +228,7 @@ describe('announcements and focus', () => {
   test('clearing the selection is announced', async () => {
     const { user } = setup(1920)
     await user.click(screen.getByRole('button', { name: /^Room Baño.*confirmed$/ }))
-    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    expect(screen.getByRole('status')).toHaveTextContent(/selected\. Arrows move it/)
     await user.keyboard('{Escape}')
     expect(screen.getByRole('status')).toHaveTextContent('Selection cleared')
   })

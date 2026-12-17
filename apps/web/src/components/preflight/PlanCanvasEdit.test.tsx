@@ -122,16 +122,18 @@ describe('keyboard', () => {
     expect(document.activeElement).toHaveAttribute('data-key', `wall:${east!.id}`)
   })
 
-  test('undoing the creation of the focused element moves the focus to the plan', async () => {
+  test('when the focused element goes with the step, the focus goes to the plan', async () => {
     await select('select east')
     focusSelected()
     await user.keyboard('{Delete}')
-    app.focus()
     await user.keyboard('{Control>}z{/Control}')
+    await select('select east')
     focusSelected()
-    await user.keyboard('{Control>}z{/Control}')
-    expect(onAnnounce).toHaveBeenLastCalledWith('Nothing to undo')
+    await user.keyboard('{Control>}y{/Control}') // redo the delete: the focused wall is gone
+    expect(walls().map((w) => w.id)).not.toContain(east!.id)
     expect(app).toHaveFocus()
+    await user.keyboard('{Control>}z{/Control}{Control>}z{/Control}')
+    expect(onAnnounce).toHaveBeenLastCalledWith('Nothing to undo')
   })
 
   test('arrow keys move the selected wall 5 cm, 50 cm with Shift, and say so', async () => {
