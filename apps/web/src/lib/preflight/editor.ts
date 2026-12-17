@@ -319,7 +319,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       )
     }
     case 'select':
-      return commit(state, scene, action.selection)
+      // picking something else ends a drag in progress: it stays one undo step
+      return commit(closeGesture(state), scene, action.selection)
     case 'beginGesture':
       return { ...closeGesture(state), gesture: scene }
     case 'endGesture':
