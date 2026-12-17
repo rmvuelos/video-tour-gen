@@ -35,6 +35,14 @@ type SceneJson = {
 const smallFlatJson = (): SceneJson & Record<string, unknown> =>
   JSON.parse(readFileSync(FIXTURE, 'utf8'))
 
+/** The small flat with every model-read datum confirmed: nothing to review, ready to approve. */
+export const cleanFlatJson = (): SceneJson & Record<string, unknown> =>
+  JSON.parse(readFileSync(FIXTURE, 'utf8'), (_key, value: unknown) =>
+    value !== null && typeof value === 'object' && 'source' in value && 'confidence' in value
+      ? { source: 'user' }
+      : value,
+  )
+
 export type Step02Options = {
   status?: 'ready' | 'preflight' | 'approved' | 'analyzing'
   /** The draft the project opens with; null is a project nobody analysed. */
@@ -60,7 +68,7 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
   let status = options.status ?? 'preflight'
   let draft = options.draft === undefined ? smallFlatJson() : options.draft
   let revision = draft ? 1 : 0
-  let version = 0
+  let version = status === 'approved' ? 1 : 0
   const seen: Step02Seen = { puts: [], approves: 0 }
   await page.addInitScript(
     ([key, session]) => localStorage.setItem(key as string, JSON.stringify(session)),
@@ -161,9 +169,9 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
       return json(201, { version, approved_at: '2026-12-16T10:00:00Z', warnings: [] })
     }
     if (pathname.startsWith('/projects/p1/scene/versions/') && method === 'GET') {
-      return draft
+      return draft && version > 0
         ? json(200, {
-            version: Math.max(version, 1),
+            version,
             schema_version: '0.1.0',
             approved_at: '2026-12-16T10:00:00Z',
             scene: draft,

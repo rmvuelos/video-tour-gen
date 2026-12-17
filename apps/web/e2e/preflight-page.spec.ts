@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mockStep02 } from './fixtures/step02'
+import { cleanFlatJson, mockStep02 } from './fixtures/step02'
 
 // Step 02 on the project page, against the production build with Supabase and the API mocked.
 test.skip(!!process.env['E2E_SUPABASE'], 'these specs mock Supabase and the API')
@@ -137,4 +137,70 @@ test('with the sidebar of the app the plan takes the width and the inspector is 
       await expect.poll(async () => (await canvas.boundingBox())!.width).toBeGreaterThan(800)
     }
   }
+})
+
+test('approves with the keyboard, shows the approved state and opens the 3D tour', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  const seen = await mockStep02(page, { draft: cleanFlatJson() })
+  await page.goto('/projects/p1')
+  await expect(page.getByText('Ready to approve.')).toBeVisible()
+
+  const approve = page.getByRole('button', { name: 'Approve & generate' })
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Approved · v1')).toBeVisible()
+  expect(seen.approves).toBe(1)
+  await expect(page.getByRole('button', { name: 'Edit plan' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeDisabled()
+  await shot(page, 'preflight-page-approved')
+  await page.setViewportSize({ width: 1920, height: 1000 })
+
+  await page.getByRole('button', { name: 'Edit plan' }).click()
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeFocused()
+  const height = page.getByLabel(/^Wall height/)
+  await height.fill('2.8')
+  await height.press('Enter')
+  await expect(page.getByText('Edited since v1')).toBeVisible()
+  await expect.poll(() => seen.puts.length, { timeout: 5000 }).toBe(1)
+  await expect(page.getByText('All changes saved')).toBeVisible()
+})
+
+test('says what is missing and keeps Approve from working while it is', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  const seen = await mockStep02(page)
+  await page.goto('/projects/p1')
+  const approve = page.getByRole('button', { name: 'Approve & generate' })
+  await expect(approve).toHaveAttribute('aria-disabled', 'true')
+  await expect(approve).toHaveAccessibleDescription(/4 items to review/)
+  await approve.click({ force: true }) // aria-disabled still takes the press, and ignores it
+  await approve.focus()
+  await page.keyboard.press('Enter')
+  expect(seen.approves).toBe(0)
+})
+
+test('opens the approved 3D tour of an approved project and goes back to the uploads', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page, { status: 'approved', draft: cleanFlatJson() })
+  await page.goto('/projects/p1')
+  await expect(page.getByText('Approved · v1')).toBeVisible()
+  await page.getByRole('button', { name: 'Open 3D tour' }).click()
+  await expect(page.getByRole('heading', { name: 'Your 3D tour' })).toBeFocused()
+  await expect(page.getByRole('img', { name: /3D view of the floor plan/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to plan' }).click()
+  await expect(page.getByRole('button', { name: 'Open 3D tour' })).toBeFocused()
+})
+
+test('goes back to the uploads read-only and explains why', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page)
+  await page.goto('/projects/p1')
+  await page.getByRole('button', { name: 'Back to uploads' }).click()
+  await expect(page.getByRole('heading', { name: 'Your uploads' })).toBeFocused()
+  await expect(page.getByText(/analyse again, which discards the draft/)).toBeVisible()
+  await page.getByRole('button', { name: 'Back to plan' }).click()
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
 })
