@@ -95,3 +95,56 @@ describe('canRecalibrate', () => {
     expect(canRecalibrate(broken, doubled).ok).toBe(true)
   })
 })
+
+describe('canRecalibrate refuses what the backend would answer 422 to after the rescale', () => {
+  const level = cleanFlat.levels[0]!
+  const halve = calibration({
+    metersPerPx: base.metersPerPx / 2,
+    prov: { source: 'user' },
+    method: 'area',
+  })
+
+  test('a room that would get under 0.5 m2 (k < 1)', () => {
+    const tiny = {
+      ...level.rooms[0]!,
+      polygon: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ] as [number, number][],
+    }
+    const scene = { ...cleanFlat, levels: [{ ...level, rooms: [tiny, ...level.rooms.slice(1)] }] }
+    const result = canRecalibrate(scene, halve)
+    expect(result).toMatchObject({ ok: false, reason: 'room_too_small' })
+    expect(result.ok === false && result.detail).toMatch(/0\.25 m², under 0\.5 m²/)
+  })
+
+  test('a wall that would get under 0.05 m', () => {
+    const short = {
+      ...level.walls[0]!,
+      a: [0, 0] as [number, number],
+      b: [0.08, 0] as [number, number],
+      openings: [],
+    }
+    const scene = { ...cleanFlat, levels: [{ ...level, walls: [short, ...level.walls.slice(1)] }] }
+    const result = canRecalibrate(scene, halve)
+    expect(result).toMatchObject({ ok: false, reason: 'wall_too_short' })
+    expect(result.ok === false && result.detail).toBe('Wall 1 would be 0.04 m long, under 0.05 m')
+  })
+
+  test('a wall that was already too short is not blamed on the new scale', () => {
+    const short = {
+      ...level.walls[0]!,
+      a: [0, 0] as [number, number],
+      b: [0.03, 0] as [number, number],
+      openings: [],
+    }
+    const scene = { ...cleanFlat, levels: [{ ...level, walls: [short, ...level.walls.slice(1)] }] }
+    expect(canRecalibrate(scene, halve).ok).toBe(true)
+  })
+
+  test('the small flat halved is fine', () => {
+    expect(canRecalibrate(cleanFlat, halve).ok).toBe(true)
+  })
+})
