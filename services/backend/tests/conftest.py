@@ -40,9 +40,21 @@ REQUIRED_ENV = [
     "SUPABASE_SECRET_KEY",
     "SUPABASE_PUBLISHABLE_KEY",
 ]
-LOCAL_HOSTS = {"host.docker.internal", "127.0.0.1", "localhost"}
+LOCAL_HOSTS = {
+    "host.docker.internal",
+    "api.supabase.internal",
+    "db.supabase.internal",
+    "127.0.0.1",
+    "localhost",
+}
 TIMEOUT = 10
 PASSWORD = "test-password-123"
+
+
+def reachable(url: str) -> str:
+    """Signed URLs carry the browser's origin; the tests reach Storage the way the backend does."""
+    public = os.environ["SUPABASE_JWT_ISSUER"].removesuffix("/auth/v1")
+    return url.replace(public, os.environ["SUPABASE_URL"])
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ from app.ingest.sandbox import process_file
 from app.storage import StorageClient, create_storage
 from app.worker import celery_app
 from app.worker.ingest import ingest
-from tests.conftest import Account
+from tests.conftest import Account, reachable
 from tests.ingest_fixtures import encrypted_pdf_bytes, image_bytes, pdf_bytes
 
 pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("local_stack_only")]
@@ -63,7 +63,7 @@ def run_project(
         f"/projects/{project}/files", json={"files": files}, headers=user.headers
     ).json()["files"]
     for target, (*_, data) in zip(registered, blobs, strict=True):
-        url = target["upload_url"].replace("127.0.0.1", "host.docker.internal")
+        url = reachable(target["upload_url"])
         httpx.put(url, headers=target["headers"], content=data, timeout=TIMEOUT).raise_for_status()
     submit = client.post(
         f"/projects/{project}/submit", json={"plan_page_index": 1}, headers=user.headers
@@ -158,7 +158,7 @@ def test_replacing_the_invalid_file_reprocesses_only_the_new_one(
     data = image_bytes("JPEG", (80, 60))
     item = {"kind": "photo", "filename": "n.jpg", "size": len(data), "mime": "image/jpeg"}
     target = client.post(base, json={"files": [item]}, headers=ana.headers).json()["files"][0]
-    url = target["upload_url"].replace("127.0.0.1", "host.docker.internal")
+    url = reachable(target["upload_url"])
     httpx.put(url, headers=target["headers"], content=data, timeout=TIMEOUT).raise_for_status()
     sent: list[str] = []
     monkeypatch.setattr(celery_app, "send_task", lambda name, args: sent.append(args[0]))
@@ -227,7 +227,7 @@ def test_a_valid_plan_keeps_its_page_when_a_resubmit_names_another(
     data = image_bytes("JPEG", (80, 60))
     item = {"kind": "photo", "filename": "n.jpg", "size": len(data), "mime": "image/jpeg"}
     target = client.post(base, json={"files": [item]}, headers=ana.headers).json()["files"][0]
-    url = target["upload_url"].replace("127.0.0.1", "host.docker.internal")
+    url = reachable(target["upload_url"])
     httpx.put(url, headers=target["headers"], content=data, timeout=TIMEOUT).raise_for_status()
     monkeypatch.setattr(celery_app, "send_task", lambda name, args: None)
 
