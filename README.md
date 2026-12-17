@@ -159,6 +159,7 @@ Arranca Supabase (si no corre ya), api, worker y redis, y ejecuta los specs `@st
 
 - Unitarios: `pnpm test` (pytest en Docker).
 - Integración (marca `integration`, contra el Supabase local y con tokens reales): corren en el job `db`, con `node scripts/run-integration.mjs`.
+  - El job `db` alcanza Supabase por su red de Docker (`api.supabase.internal`, `db.supabase.internal`) y no por `host.docker.internal`: ese reenvío se atasca a veces con ráfagas de conexiones nuevas y acaba como `Errno 101`.
 
 ### Detalles
 
