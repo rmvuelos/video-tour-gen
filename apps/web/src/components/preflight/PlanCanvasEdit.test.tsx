@@ -377,7 +377,11 @@ describe('dragging', () => {
     await select('select east')
     pointer('pointerdown', client([8, 4]))
     pointer('pointermove', client([0.02, 4.01]))
-    expect(document.querySelector('[data-snap-guide]')).not.toBeNull()
+    const guide = document.querySelector('[data-snap-guide]')!
+    expect(guide).not.toBeNull()
+    // the focus colour on a surface outline: seen on a light plan and on a dark one
+    expect(guide.querySelector('circle.stroke-focus')).not.toBeNull()
+    expect(guide.querySelector('circle.stroke-surface')).not.toBeNull()
     pointer('pointerup', client([0.02, 4.01]))
     expect(document.querySelector('[data-snap-guide]')).toBeNull()
   })

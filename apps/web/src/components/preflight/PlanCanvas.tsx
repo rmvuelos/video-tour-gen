@@ -12,11 +12,12 @@ import {
 import { usePreflight } from '../../lib/preflight/context'
 import { effectiveCalibration, planDraw } from '../../lib/preflight/plan-draw'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
+import { TOOL_HELP, toolForKey, type Tool } from '../../lib/preflight/tools'
 import { mToPx } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
-import { SnapGuide, WallHandles } from './PlanDrafts'
+import { DraftPreview, SnapGuide, WallHandles } from './PlanDrafts'
 import { ChipRow } from './PlanOverlays'
 import {
   HaloLayer,
@@ -29,6 +30,7 @@ import {
   type ItemProps,
 } from './PlanShapes'
 import { usePlanEdit } from './use-plan-edit'
+import { usePlanTools } from './use-plan-tools'
 import { usePlanView } from './use-plan-view'
 import { ZoomControls } from './ZoomControls'
 
@@ -48,6 +50,9 @@ type Props = {
   chips?: { left: ReactNode; right: ReactNode }
   /** Told to the role=status region of the editor. */
   onAnnounce?: (text: string) => void
+  /** The tool in use, and how a key asks for another. */
+  tool?: Tool
+  onTool?: (tool: Tool) => void
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
@@ -58,6 +63,8 @@ export function PlanCanvas({
   reveal = null,
   chips,
   onAnnounce,
+  tool = 'select',
+  onTool,
 }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
@@ -85,12 +92,14 @@ export function PlanCanvas({
     center(mToPx(reveal.point, calibration))
   }, [reveal, center, calibration])
   const scale = size.width / view.w // screen pixels per plan pixel
+  const tools = usePlanTools({ ref, view, size, calibration, tool, onAnnounce })
   const edit = usePlanEdit({
     ref,
     view,
     size,
     calibration,
     panning: nav.panReady,
+    tool,
     onAnnounce,
   })
 
@@ -158,7 +167,16 @@ export function PlanCanvas({
     const target = e.target as Element
     const onCanvas = target === e.currentTarget
     if (!onCanvas && !target.hasAttribute('data-plan-item')) return
-    if (edit.onKeyDown(e)) return
+    if (tools.onKeyDown(e)) return
+    if (edit.onKeyDown(e)) {
+      if (e.ctrlKey || e.metaKey) tools.cancel() // undo and redo drop what was half drawn
+      return
+    }
+    const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
+    if (asked) {
+      e.preventDefault()
+      return onTool?.(asked)
+    }
     if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
     if (e.key === ' ') {
       e.preventDefault() // no page scroll
@@ -212,12 +230,12 @@ export function PlanCanvas({
           onKeyUp={(e) => e.key === ' ' && nav.setSpace(false)}
           onBlur={nav.reset}
           {...nav.gestureProps}
-          className={`relative h-canvas max-sm:h-canvas-sm w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : ''}`}
+          className={`relative h-canvas max-sm:h-canvas-sm w-full ${nav.multiTouch ? 'touch-none' : 'touch-pan-y'} overflow-hidden rounded-card-lg bg-surface ${nav.panReady ? 'cursor-grab' : tool === 'select' ? '' : 'cursor-crosshair'}`}
         >
           <svg
             viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
             className="size-full"
-            {...edit.svgProps}
+            {...(tool === 'select' ? edit.svgProps : tools.svgProps)}
             onClick={(e) => {
               if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
                 dispatch({ type: 'select', selection: null })
@@ -260,6 +278,9 @@ export function PlanCanvas({
               <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
             ))}
             {selectedWall && <WallHandles ends={selectedWall.axis} scale={scale} />}
+            {tools.preview && (
+              <DraftPreview preview={tools.preview} calibration={calibration} scale={scale} />
+            )}
             {edit.guide && (
               <SnapGuide
                 snap={edit.guide}
@@ -286,7 +307,7 @@ export function PlanCanvas({
       </div>
       <PlanLegend />
       <p id={helpId} className="mt-2 text-label text-fg-muted">
-        {HELP}
+        {`${HELP} ${TOOL_HELP[tool]}`.trim()}
       </p>
     </div>
   )

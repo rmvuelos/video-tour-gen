@@ -1,6 +1,11 @@
 import { usePreflight } from '../../lib/preflight/context'
 import { editorReducer, type EditorAction } from '../../lib/preflight/editor'
-import { validateOpening, validateRoomName, validateWall } from '../../lib/preflight/limits'
+import {
+  validateOpening,
+  validateRoomName,
+  validateRoomOutline,
+  validateWall,
+} from '../../lib/preflight/limits'
 import {
   ROOM_TYPES,
   Scene,
@@ -137,6 +142,9 @@ function OpeningFields({ opening }: { opening: Opening }) {
   )
 }
 
+const withCorner = (polygon: Point[], i: number, axis: 0 | 1, n: number): Point[] =>
+  polygon.map((p, j) => (j === i ? (axis === 0 ? [n, p[1]] : [p[0], n]) : p))
+
 function RoomFields({ room }: { room: Room }) {
   const { scene, dispatch } = useBound()
   const patch = (p: Extract<EditorAction, { type: 'updateRoom' }>['patch']) =>
@@ -163,6 +171,17 @@ function RoomFields({ room }: { room: Room }) {
         options={room.floorMaterialId === undefined ? [['', 'None'], ...floors] : floors}
         onChange={(floorMaterialId) => patch({ floorMaterialId })}
       />
+      {room.polygon.map((corner, i) =>
+        ([0, 1] as const).map((axis) => (
+          <NumberField
+            key={`${i}-${axis}`}
+            label={`Corner ${i + 1} ${axis === 0 ? 'x' : 'y'}`}
+            value={corner[axis]}
+            validate={(n) => validateRoomOutline(withCorner(room.polygon, i, axis, n))}
+            onCommit={(n) => patch({ polygon: withCorner(room.polygon, i, axis, n) })}
+          />
+        )),
+      )}
     </div>
   )
 }

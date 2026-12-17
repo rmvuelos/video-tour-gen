@@ -13,10 +13,11 @@ import { describeChange } from '../../lib/preflight/history'
 import { validateWall } from '../../lib/preflight/limits'
 import { BIG_STEP_M, nudge, removal, STEP_M } from '../../lib/preflight/nudge'
 import { snapPoint, type Snap } from '../../lib/preflight/snap'
-import { pxToM } from '../../lib/scene/geometry'
 import type { Calibration, Point } from '../../lib/scene/schema'
+import { roundMm, usePlanPointer } from './use-plan-pointer'
 import type { Size } from '../../lib/use-element-size'
 import type { View } from '../../lib/preflight/viewport'
+import type { Tool } from '../../lib/preflight/tools'
 
 const HANDLE_PX = 12 // screen pixels: how close counts as on an end, on a wall, on a snap point
 const HIT_PX = 10
@@ -34,10 +35,6 @@ const ARROWS: Record<string, readonly [number, number, string]> = {
   ArrowDown: [0, -1, 'down'],
 }
 const KIND_NAME = { wall: 'Wall', opening: 'Opening', room: 'Room', start: 'Tour start' } as const
-const roundMm = (p: Point): Point => [
-  Math.round(p[0] * 1000) / 1000,
-  Math.round(p[1] * 1000) / 1000,
-]
 
 type Options = {
   ref: RefObject<HTMLElement | null>
@@ -46,6 +43,8 @@ type Options = {
   calibration: Cal
   /** Pan with space held: the press is the view's, not an edit. */
   panning: boolean
+  /** Changing tool drops a drag in progress. */
+  tool: Tool
   onAnnounce: ((text: string) => void) | undefined
 }
 
@@ -53,7 +52,7 @@ type Options = {
  * Editing on the plan with the Select tool: keys for the selected element (move, delete, undo)
  * and dragging a wall or one of its ends. A drag is one gesture: one undo step, Esc undoes it.
  */
-export function usePlanEdit({ ref, view, size, calibration, panning, onAnnounce }: Options) {
+export function usePlanEdit({ ref, view, size, calibration, panning, tool, onAnnounce }: Options) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const drag = useRef<Drag | null>(null)
@@ -63,13 +62,7 @@ export function usePlanEdit({ ref, view, size, calibration, panning, onAnnounce 
   // after an undo or redo: the element that had the focus (null: the plan), once the scene is there
   const refocus = useRef<string | null | undefined>(undefined)
 
-  const metresPerScreenPx = (view.w / size.width) * calibration.metersPerPx
-  const toMetres = (e: { clientX: number; clientY: number }): Point => {
-    const rect = ref.current?.getBoundingClientRect()
-    const [w, h] = [rect?.width || size.width, rect?.height || size.height]
-    const [fx, fy] = [(e.clientX - (rect?.left ?? 0)) / w, (e.clientY - (rect?.top ?? 0)) / h]
-    return roundMm(pxToM([view.x + fx * view.w, view.y + fy * view.h], calibration))
-  }
+  const { toMetres, metresPerScreenPx } = usePlanPointer(ref, view, size, calibration)
 
   const stop = useCallback(
     (cancel: boolean) => {
@@ -90,6 +83,7 @@ export function usePlanEdit({ ref, view, size, calibration, panning, onAnnounce 
       cancel()
     }
   }, [stop])
+  useEffect(() => stop(true), [tool, stop])
   useEffect(() => {
     if (refocus.current === undefined) return
     const key = refocus.current

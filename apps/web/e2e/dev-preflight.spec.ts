@@ -143,3 +143,54 @@ test('/dev/preflight: with the keyboard only, select a wall, move it, delete it 
   await page.keyboard.press('Control+z')
   await expect(wall).toHaveCount(1)
 })
+
+test('/dev/preflight: draw a wall with the mouse, edit its thickness and undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  const box = (await canvas.boundingBox())!
+  await canvas.focus()
+  await page.keyboard.press('w')
+  await expect(page.getByRole('button', { name: 'Wall', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.15)
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.15)
+  await page.keyboard.press('Escape') // finishes the chain
+  await expect(page.getByRole('status')).toContainText('Wall finished')
+  await expect(canvas.getByRole('button', { name: /^Wall 7, / })).toBeVisible()
+  await expect(inspector.getByRole('heading', { name: 'Wall' })).toBeVisible()
+  const thickness = inspector.getByLabel('Thickness (m)')
+  await expect(thickness).toHaveValue('0.20')
+  await thickness.fill('0.3')
+  await thickness.press('Enter')
+  await expect(thickness).toHaveValue('0.30')
+  await canvas.focus()
+  await page.keyboard.press('Control+z')
+  await expect(thickness).toHaveValue('0.20')
+  await page.keyboard.press('Control+z')
+  await expect(canvas.getByRole('button', { name: /^Wall 7, / })).toHaveCount(0)
+})
+
+test('/dev/preflight: with the keyboard only, add a wall from the inspector', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await inspector.locator('summary', { hasText: 'Add wall' }).click()
+  for (const [label, value] of [
+    ['From x (m)', '0'],
+    ['From y (m)', '6'],
+    ['To x (m)', '8'],
+    ['To y (m)', '6'],
+  ]) {
+    await inspector.getByLabel(label!).fill(value!)
+  }
+  await inspector.getByLabel('To y (m)').press('Enter')
+  await expect(inspector.getByRole('heading', { name: 'Wall' })).toBeFocused()
+  await expect(inspector.getByLabel('Length (m)')).toHaveValue('8.00')
+  await expect(page.getByRole('status')).toContainText('Wall added, 8.00 m')
+})

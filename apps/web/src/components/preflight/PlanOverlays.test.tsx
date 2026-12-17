@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import { ChipRow, PhotosChip, ReviewChip, ToolBar, ViewToggle } from './PlanOverlays'
@@ -33,15 +33,86 @@ test('PhotosChip shows how many photos have a room', () => {
 })
 
 describe('ToolBar', () => {
-  test('has only the Select tool, pressed, until the drawing tools arrive', () => {
-    render(<ToolBar />)
+  test('has one icon button per tool, with the current one pressed', () => {
+    render(<ToolBar tool="wall" onTool={() => {}} />)
     const bar = screen.getByRole('toolbar', { name: 'Tools' })
     const buttons = screen.getAllByRole('button')
-    expect(buttons).toHaveLength(1)
-    expect(bar).toContainElement(buttons[0]!)
-    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'true')
-    // there is nothing to do with it yet: it shows a state, it does not offer an action
-    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-disabled', 'true')
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Select', 'Wall', 'Room'])
+    buttons.forEach((b) => expect(bar).toContainElement(b))
+    expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  test('each button is at least 40 px, names its key and has a tooltip with it', () => {
+    render(<ToolBar tool="select" onTool={() => {}} />)
+    for (const [name, key] of [
+      ['Select', 'V'],
+      ['Wall', 'W'],
+      ['Room', 'R'],
+    ]) {
+      const button = screen.getByRole('button', { name: name! })
+      expect(button).toHaveClass('min-h-10', 'min-w-10')
+      expect(button).toHaveAttribute('aria-keyshortcuts', key)
+      expect(screen.getByText(`${name} (${key})`)).toBeInTheDocument()
+    }
+  })
+
+  test('the current tool is as plain to see as the current view: filled with the action colour', () => {
+    render(<ToolBar tool="wall" onTool={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Wall' })).toHaveClass(
+      'bg-action',
+      'text-fg-on-action',
+    )
+    expect(screen.getByRole('button', { name: 'Select' })).not.toHaveClass('bg-action')
+  })
+
+  test('the tooltip can be reached with the pointer, and Esc hides it until the pointer leaves', async () => {
+    render(<ToolBar tool="select" onTool={() => {}} />)
+    const tip = screen.getByText('Wall (W)').closest('[data-tooltip]')!
+    expect(tip).not.toHaveClass('pointer-events-none')
+    expect(tip).toHaveClass('pt-2') // no gap between the button and its tooltip
+    expect(tip).toHaveClass('group-hover:block')
+    screen.getByRole('button', { name: 'Wall' }).focus()
+    await userEvent.keyboard('{Escape}')
+    expect(tip).not.toHaveClass('group-hover:block', 'group-focus-visible:block')
+    await userEvent.unhover(screen.getByRole('toolbar'))
+    fireEvent.pointerLeave(screen.getByRole('toolbar'))
+    expect(tip).toHaveClass('group-hover:block')
+  })
+
+  test('the bar is described by a list of the shortcuts', () => {
+    render(<ToolBar tool="select" onTool={() => {}} />)
+    const help = document.getElementById(
+      screen.getByRole('toolbar').getAttribute('aria-describedby')!,
+    )!
+    expect(help).toHaveTextContent('V Select')
+    expect(help).toHaveTextContent('W Wall')
+    expect(help).toHaveTextContent('R Room')
+  })
+
+  test('a letter with Shift is not a tool', async () => {
+    const onTool = vi.fn()
+    render(<ToolBar tool="select" onTool={onTool} />)
+    screen.getByRole('button', { name: 'Select' }).focus()
+    await userEvent.keyboard('{Shift>}w{/Shift}')
+    expect(onTool).not.toHaveBeenCalled()
+  })
+
+  test('a click picks the tool', async () => {
+    const onTool = vi.fn()
+    render(<ToolBar tool="select" onTool={onTool} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Room' }))
+    expect(onTool).toHaveBeenCalledWith('room')
+  })
+
+  test('the letter of a tool picks it with the focus on the bar, and modifiers do not', async () => {
+    const onTool = vi.fn()
+    render(<ToolBar tool="select" onTool={onTool} />)
+    screen.getByRole('button', { name: 'Select' }).focus()
+    await userEvent.keyboard('w')
+    await userEvent.keyboard('{Control>}r{/Control}')
+    await userEvent.keyboard('x')
+    expect(onTool.mock.calls).toEqual([['wall']])
   })
 })
 

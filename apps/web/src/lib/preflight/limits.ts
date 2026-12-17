@@ -1,11 +1,16 @@
 // What the inspector lets a number be: the ranges of the scene schema plus the semantic rules of
 // the backend (services/backend/app/scene/validation.py), so a typed value is refused here and
 // not with a 422 on save. Each validator returns the message to show, or null when it is fine.
+import { polygonArea } from '../scene/geometry'
 import type { Opening, Point, Scene } from '../scene/schema'
+import { selfIntersects } from './regions'
 
 const EPS = 0.001 // the backend's tolerance, in metres
 const MIN_WALL_M = 0.05
-const MAX_COORD = 1000
+/** What the backend refuses beyond (services/backend/app/scene/validation.py), in one place. */
+export const LIMITS = { vertices: 200, rooms: 100, walls: 500, openingsPerWall: 20, coord: 1000 }
+const MAX_COORD = LIMITS.coord
+const MIN_ROOM_M2 = 0.5
 
 type Bounds = { min: number; max: number; openMin?: boolean }
 const BOUNDS = {
@@ -113,3 +118,29 @@ export function validateLevelHeight(scene: Scene, heightM: number): string | nul
 
 export const validateRoomName = (name: string) =>
   name.length > 60 ? 'At most 60 characters' : null
+
+/** A wall that does not exist yet: inside the plane and long enough. */
+export function validateNewWall(scene: Scene, a: Point, b: Point): string | null {
+  if (scene.levels[0]!.walls.length >= LIMITS.walls) return `At most ${LIMITS.walls} walls`
+  if ([...a, ...b].some((v) => Math.abs(v) > MAX_COORD))
+    return `Within ${MAX_COORD} m of the origin`
+  return wallLength(a, b) < MIN_WALL_M - 1e-9 ? `At least ${MIN_WALL_M} m long` : null
+}
+
+/** An outline a room may have, new or edited: the first thing wrong with it, or null. */
+export function validateRoomOutline(polygon: Point[]): string | null {
+  if (polygon.length < 3) return 'A room needs at least three corners'
+  if (polygon.length > LIMITS.vertices) return `At most ${LIMITS.vertices} corners`
+  if (polygon.some((p) => p.some((v) => Math.abs(v) > MAX_COORD)))
+    return `Within ${MAX_COORD} m of the origin`
+  if (selfIntersects(polygon)) return 'The outline crosses itself'
+  return polygonArea(polygon) < MIN_ROOM_M2
+    ? `Too small: a room needs at least ${MIN_ROOM_M2} m²`
+    : null
+}
+
+/** A room with this outline, new: the first thing wrong with it, or null. */
+export function validateNewRoom(scene: Scene, polygon: Point[]): string | null {
+  if (scene.levels[0]!.rooms.length >= LIMITS.rooms) return `At most ${LIMITS.rooms} rooms`
+  return validateRoomOutline(polygon)
+}
