@@ -35,7 +35,9 @@ function setup(scene: Scene = cleanFlat) {
   return { ...hook, saveNow, say, onStale, onApproved }
 }
 
-beforeEach(() => api.approveScene.mockReset())
+beforeEach(() => {
+  api.approveScene.mockReset()
+})
 
 describe('useApproval', () => {
   it('approves the scene that was saved, and says so', async () => {

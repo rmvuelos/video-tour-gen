@@ -48,8 +48,11 @@ function setup(status: Project['status'] = 'preflight') {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  render(<PreflightStep project={project(status)} onBack={onBack} onStale={onStale} />)
-  return { user }
+  const ui = (next: Project['status']) => (
+    <PreflightStep project={project(next)} onBack={onBack} onStale={onStale} />
+  )
+  const view = render(ui(status))
+  return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
 }
 
 const approve = () => screen.findByRole('button', { name: /^Approve & generate/ })
@@ -107,6 +110,18 @@ describe('the bottom bar while editing', () => {
   })
 })
 
+describe('pressing Approve while something is missing', () => {
+  it('says out loud what is missing, and does not approve', async () => {
+    api.getSceneDraft.mockResolvedValue(draft(smallFlat))
+    const { user } = setup()
+    await user.click(await approve())
+    expect(
+      await screen.findByText(/^Before you can approve: 4 items to review/, { selector: 'span' }),
+    ).toBeInTheDocument()
+    expect(api.approveScene).not.toHaveBeenCalled()
+  })
+})
+
 describe('approving', () => {
   it('saves what is pending, approves that revision and shows the approved state', async () => {
     const { user } = setup()
@@ -120,6 +135,8 @@ describe('approving', () => {
     expect(await pill('Approved · v1')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Edit plan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Open 3D tour/ })).toBeInTheDocument()
+    // the button that took the focus is gone: it goes to the next thing to do
+    expect(screen.getByRole('button', { name: /Open 3D tour/ })).toHaveFocus()
     expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull()
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-disabled', 'true'),
@@ -178,6 +195,20 @@ describe('approving', () => {
     const { user } = setup()
     await user.click(await approve())
     await waitFor(() => expect(onStale).toHaveBeenCalledOnce())
+  })
+
+  it('shows the project as approved when the project is read again and it is', async () => {
+    api.approveScene.mockRejectedValue(new SceneConflictError('already_approved'))
+    const { user, status } = setup()
+    await user.click(await approve())
+    await waitFor(() => expect(onStale).toHaveBeenCalledOnce())
+    api.getSceneVersion.mockResolvedValue({ version: 3, approved_at: '', scene: cleanFlat })
+    status('approved') // what the page does when it has read the project again
+    expect(await pill('Approved · v3')).toBeInTheDocument()
+    expect(
+      await screen.findByText('This plan is approved.', { selector: 'span' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Open 3D tour/ })).toBeInTheDocument()
   })
 
   it('tells a network failure and lets the person try again', async () => {

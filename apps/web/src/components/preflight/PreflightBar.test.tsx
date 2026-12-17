@@ -6,6 +6,7 @@ import { PreflightBar } from './PreflightBar'
 const handlers = () => ({
   onBack: vi.fn(),
   onApprove: vi.fn(),
+  onBlocked: vi.fn(),
   onEdit: vi.fn(),
   onOpenTour: vi.fn(),
 })
@@ -38,6 +39,23 @@ describe('PreflightBar, editing', () => {
     await user.keyboard('{Enter}')
     await user.click(approve())
     expect(on.onApprove).not.toHaveBeenCalled()
+    // the press is answered out loud, with what is missing, once for each press
+    expect(on.onBlocked).toHaveBeenCalledTimes(2)
+    expect(on.onBlocked).toHaveBeenCalledWith(
+      'Before you can approve: Set the scale, 2 photos without a room.',
+    )
+  })
+
+  test('does not answer a press when nothing blocks it', async () => {
+    const { on, user } = bar()
+    await user.click(approve())
+    expect(on.onBlocked).not.toHaveBeenCalled()
+  })
+
+  test('does not make the text a live region: it is said when asked, not when it changes', () => {
+    bar({ help: ['Set the scale'] })
+    expect(screen.getByText(/^Before you can approve/)).not.toHaveAttribute('aria-live')
+    expect(screen.getByText(/^Before you can approve/)).not.toHaveAttribute('role')
   })
 
   test('says nothing changed since the approved version, and does not approve again', async () => {
