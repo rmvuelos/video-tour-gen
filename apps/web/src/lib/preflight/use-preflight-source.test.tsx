@@ -114,4 +114,65 @@ describe('usePreflightSource', () => {
     await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
     expect(result.current.source).toMatchObject({ revision: 1 })
   })
+
+  it('leaves out the files that are not valid and the ones without a thumbnail', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
+    api.listFiles.mockResolvedValue({
+      files: [
+        file(PLAN, 'plan', { thumb_url: null }),
+        file(PHOTO, 'photo', { thumb_url: null }),
+        file('p2', 'photo', { status: 'invalid' }),
+      ],
+    })
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    expect(result.current.source).toMatchObject({ planUrl: null, photoThumbs: {} })
+  })
+
+  it('does not start from a plan that is not valid, or has no size', async () => {
+    api.getSceneDraft.mockResolvedValue(null)
+    api.getLatestJob.mockResolvedValue({
+      files: [{ id: PLAN, kind: 'plan', status: 'invalid', width: 2400, height: 1200 }],
+    })
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).toBe('failed'))
+  })
+
+  it('does not bring a failed load back to life by signing again', async () => {
+    api.getSceneDraft.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).toBe('failed'))
+    act(() => result.current.refresh())
+    await waitFor(() => expect(api.listFiles).toHaveBeenCalledTimes(2))
+    expect(result.current.source).toBe('failed')
+  })
+
+  it('drops what arrives after it is gone, whether the read worked or not', async () => {
+    let resolve!: (draft: unknown) => void
+    let reject!: (error: unknown) => void
+    api.getSceneDraft.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    api.getSceneDraft.mockReturnValueOnce(new Promise((_, r) => (reject = r)))
+    const first = renderHook(() => usePreflightSource('p1'))
+    const second = renderHook(() => usePreflightSource('p1'))
+    first.unmount()
+    second.unmount()
+    resolve({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
+    reject(new Error('offline'))
+    await Promise.resolve()
+    expect(first.result.current.source).toBeNull()
+    expect(second.result.current.source).toBeNull()
+  })
+
+  it('drops a signing that arrives after it is gone', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
+    const { result, unmount } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    let resolve!: (list: unknown) => void
+    api.listFiles.mockReturnValue(new Promise((r) => (resolve = r)))
+    act(() => result.current.refresh())
+    unmount()
+    resolve({ files: [file(PLAN, 'plan', { thumb_url: 'https://late.test/p' })] })
+    await Promise.resolve()
+    expect(result.current.source).toMatchObject({ planUrl: `https://signed.test/${PLAN}?t=1` })
+  })
 })
