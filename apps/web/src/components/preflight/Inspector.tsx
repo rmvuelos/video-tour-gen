@@ -69,19 +69,22 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
   return (
     <section
       aria-label="Inspector"
-      className="max-h-inspector overflow-y-auto rounded-card-lg bg-surface p-card shadow-card"
+      className="flex max-h-inspector min-h-0 flex-col rounded-card-lg bg-surface p-card shadow-card"
     >
       <Eyebrow>Edit your space</Eyebrow>
       <h2
         ref={heading}
         tabIndex={-1}
-        className="mt-1 mb-4 text-title-lg font-semibold text-fg outline-none"
+        className="mt-1 mb-4 shrink-0 text-title-lg font-semibold text-fg outline-none"
       >
         {details?.title ?? 'Scene'}
       </h2>
       {details ? (
         <>
-          <div className="border-t border-line">
+          <div
+            data-inspector-fields=""
+            className="min-h-0 flex-1 overflow-y-auto border-t border-line"
+          >
             {editable && <SelectionFields kind={selection.kind} id={selection.id} />}
             {details.rows
               .filter(([label]) => !editable || TEXT_ROWS.has(label))
@@ -89,7 +92,10 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
                 <Row key={label} label={label} value={value} />
               ))}
           </div>
-          <div className="sticky bottom-0 mt-4 flex flex-wrap gap-2 bg-surface py-3">
+          <div
+            data-inspector-footer=""
+            className="flex shrink-0 flex-wrap gap-2 border-t border-line bg-surface pt-3"
+          >
             <Button variant="secondary" onClick={() => pick(null)}>
               Back to scene
             </Button>
@@ -131,7 +137,7 @@ function SceneRows({
   }
 
   return (
-    <div className="border-t border-line">
+    <div className="min-h-0 flex-1 overflow-y-auto border-t border-line">
       <Row
         label="Scale"
         value={scale.text}
