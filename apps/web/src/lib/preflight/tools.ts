@@ -1,14 +1,17 @@
 // The drawing tools of the toolbar, their keys and the defaults of what they draw.
 import type { Point, Scene } from '../scene/schema'
 
-export type Tool = 'select' | 'wall' | 'room'
+export type Tool = 'select' | 'wall' | 'door' | 'window' | 'room' | 'start'
 type ToolInfo = { tool: Tool; label: string; key: string }
 
 /** In toolbar order. One letter each, no modifiers (gate §3.2). */
 export const TOOLS: readonly ToolInfo[] = [
   { tool: 'select', label: 'Select', key: 'v' },
   { tool: 'wall', label: 'Wall', key: 'w' },
+  { tool: 'door', label: 'Door', key: 'd' },
+  { tool: 'window', label: 'Window', key: 'n' },
   { tool: 'room', label: 'Room', key: 'r' },
+  { tool: 'start', label: 'Tour start', key: 't' },
 ]
 
 export function toolForKey(key: string): Tool | null {
@@ -41,5 +44,10 @@ export function wallThickness(scene: Scene, a: Point, b: Point): number {
 export const TOOL_HELP: Record<Tool, string> = {
   select: '',
   wall: 'Wall tool: click to start a wall and click each corner. Double-click or Esc to finish. Alt turns snapping off.',
+  door: 'Door tool: click on a wall to place a door 0.80 m wide. Change its size in the inspector.',
+  window:
+    'Window tool: click on a wall to place a window 1.20 m wide with a 0.90 m sill. Change it in the inspector.',
+  start:
+    'Tour start tool: press where the tour begins and drag to point where it looks. Inside a room only; the keyboard way is the inspector.',
   room: 'Room tool: click inside a closed loop of walls to make the room. Shift and click draws the outline by hand; Enter or double-click closes it, Esc discards it.',
 }

@@ -62,7 +62,7 @@ export type EditorAction =
   | { type: 'redo' }
 
 const DEFAULT = { source: 'default' } as const
-const DEFAULT_SIZE = {
+export const DEFAULT_SIZE = {
   door: { widthM: 0.8, heightM: 2.1, sillM: 0 },
   window: { widthM: 1.2, heightM: 1.2, sillM: 0.9 },
   opening: { widthM: 0.8, heightM: 2.1, sillM: 0 },

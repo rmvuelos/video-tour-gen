@@ -1,8 +1,11 @@
 import { useId, useState, type ReactNode } from 'react'
 import image from '../../assets/icons/image.svg'
+import door from '../../assets/icons/door.svg'
 import room from '../../assets/icons/room.svg'
 import select from '../../assets/icons/select.svg'
+import start from '../../assets/icons/start.svg'
 import wall from '../../assets/icons/wall.svg'
+import windowIcon from '../../assets/icons/window.svg'
 import { TOOLS, toolForKey, type Tool } from '../../lib/preflight/tools'
 import { Icon } from '../ui/Icon'
 
@@ -33,7 +36,7 @@ export function PhotosChip({ assigned, total }: { assigned: number; total: numbe
   )
 }
 
-const TOOL_ICONS: Record<Tool, string> = { select, wall, room }
+const TOOL_ICONS: Record<Tool, string> = { select, wall, door, window: windowIcon, room, start }
 
 /** One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. */
 export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {

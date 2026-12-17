@@ -37,7 +37,14 @@ describe('ToolBar', () => {
     render(<ToolBar tool="wall" onTool={() => {}} />)
     const bar = screen.getByRole('toolbar', { name: 'Tools' })
     const buttons = screen.getAllByRole('button')
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Select', 'Wall', 'Room'])
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Select',
+      'Wall',
+      'Door',
+      'Window',
+      'Room',
+      'Tour start',
+    ])
     buttons.forEach((b) => expect(bar).toContainElement(b))
     expect(screen.getByRole('button', { name: 'Wall' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Select' })).toHaveAttribute('aria-pressed', 'false')
@@ -48,7 +55,10 @@ describe('ToolBar', () => {
     for (const [name, key] of [
       ['Select', 'V'],
       ['Wall', 'W'],
+      ['Door', 'D'],
+      ['Window', 'N'],
       ['Room', 'R'],
+      ['Tour start', 'T'],
     ]) {
       const button = screen.getByRole('button', { name: name! })
       expect(button).toHaveClass('min-h-10', 'min-w-10')

@@ -7,10 +7,10 @@ const south = smallFlat.levels[0]!.walls[0]! // (0,0)-(8,0), 0.2 thick, a door a
 
 describe('placeOpening', () => {
   test('puts the opening where the pointer is, along the wall under it', () => {
-    expect(placeOpening(smallFlat, [5, 0.05], 0.1, 'door')).toEqual({
+    expect(placeOpening(smallFlat, [6.5, 0.05], 0.1, 'door')).toEqual({
       ok: true,
       wallId: south.id,
-      offsetM: 5,
+      offsetM: 6.5,
     })
   })
 
@@ -38,7 +38,12 @@ describe('placeOpening', () => {
     })
     const short = {
       ...smallFlat,
-      levels: [{ ...smallFlat.levels[0]!, walls: [{ ...south, b: [0.5, 0], openings: [] }] }],
+      levels: [
+        {
+          ...smallFlat.levels[0]!,
+          walls: [{ ...south, b: [0.5, 0] as [number, number], openings: [] }],
+        },
+      ],
     }
     expect(placeOpening(short, [0.25, 0], 0.1, 'door')).toMatchObject({ ok: false })
   })
@@ -67,7 +72,12 @@ describe('freeOffset', () => {
     expect(freeOffset(smallFlat, 'nope', 'door')).toBeNull()
     const tiny = {
       ...smallFlat,
-      levels: [{ ...smallFlat.levels[0]!, walls: [{ ...south, b: [0.5, 0], openings: [] }] }],
+      levels: [
+        {
+          ...smallFlat.levels[0]!,
+          walls: [{ ...south, b: [0.5, 0] as [number, number], openings: [] }],
+        },
+      ],
     }
     expect(freeOffset(tiny, south.id, 'door')).toBeNull()
   })
