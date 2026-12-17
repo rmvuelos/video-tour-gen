@@ -134,6 +134,16 @@ describe('a wall', () => {
     expect(levelNow().walls[0]).toMatchObject({ thicknessM: 0.2, b: [8, 0] })
   })
 
+  test('a refused value keeps the focus on the field and says the problem again', async () => {
+    const { user } = await setup(wall)
+    await type(user, 'Thickness (m)', '2{Enter}')
+    const first = screen.getByRole('alert')
+    expect(screen.getByLabelText('Thickness (m)')).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('alert')).toHaveTextContent('Between 0.05 and 1 m')
+    expect(screen.getByRole('alert')).not.toBe(first)
+  })
+
   test('Delete removes it, says so and leaves the focus on the heading', async () => {
     const { user, onAnnounce } = await setup(wall)
     await user.click(screen.getByRole('button', { name: 'Delete' }))
