@@ -57,9 +57,9 @@ type Props = {
   /** The Scale tool traced its segment: the ends, in pixels of the plan image. */
   onScaleLine?: (a: Point, b: Point) => void
   /** The keys (`kind:id`) of what the server rejected: ringed, and named so. */
-  problems?: readonly string[]
+  problems?: readonly string[] | undefined
   /** The plan image did not load (its signed URL may have expired). */
-  onPlanError?: () => void
+  onPlanError?: (() => void) | undefined
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
