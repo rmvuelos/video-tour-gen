@@ -44,6 +44,7 @@ export function createAutosaver(
   let latest = initial.scene
   let sent = initial.scene
   let current: Promise<boolean> | null = null // the save loop running, if any
+  let asked = false // someone is waiting for the answer: a failure is final, no waits
   let conflicted = false
   let quiet = false // unmounted with changes pending: finish the job, report nothing
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
@@ -137,7 +138,7 @@ export function createAutosaver(
           }
           report({ ...SAVED, status: 'error' })
           const delay = RETRY_DELAYS_MS[failures++]
-          if (quiet || delay === undefined || !retryable(error)) return false
+          if (quiet || asked || delay === undefined || !retryable(error)) return false
           if (!(await sleep(delay)) && !quiet) return false
         }
       }
@@ -170,8 +171,13 @@ export function createAutosaver(
     /** Sends what is pending now (no waiting for the debounce); the revision, or null if it did not go. */
     async saveNow(): Promise<number | null> {
       clearTimeout(debounceTimer)
-      wake?.() // a retry wait is cut short; the loop ends and a new ask tries again
-      await flush()
+      asked = true
+      try {
+        wake?.() // a retry wait is cut short: the loop ends, and the next one tries once
+        if (!(await flush()) && latest !== saved) await flush()
+      } finally {
+        asked = false
+      }
       return latest === saved ? revision : null
     },
     stop() {
