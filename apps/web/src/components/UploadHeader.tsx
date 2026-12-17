@@ -1,7 +1,7 @@
 import { Eyebrow } from './ui/Eyebrow'
 import { Stepper } from './ui/Stepper'
 
-const STEPS = ['Upload assets', 'AI preflight', 'Generate & export']
+export const STEPS = ['Upload assets', 'AI preflight', 'Generate & export']
 
 /** Stepper and hero of the upload screen. The tagline is not a heading: the h1 is the project. */
 export function UploadHeader() {

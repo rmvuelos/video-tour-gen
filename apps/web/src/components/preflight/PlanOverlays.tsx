@@ -48,7 +48,15 @@ const TOOL_ICONS: Record<Tool, string> = {
 }
 
 /** One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. */
-export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
+export function ToolBar({
+  tool,
+  onTool,
+  disabled = false,
+}: {
+  tool: Tool
+  onTool: (tool: Tool) => void
+  disabled?: boolean
+}) {
   const helpId = useId()
   // Esc hides the tooltips until the pointer leaves or the focus moves (WCAG 1.4.13)
   const [tipsOff, setTipsOff] = useState(false)
@@ -62,6 +70,7 @@ export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
       onFocus={() => setTipsOff(false)}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setTipsOff(true)
+        if (disabled) return
         const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
         if (!asked) return
         e.preventDefault()
@@ -78,8 +87,10 @@ export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
           aria-label={t.label}
           aria-pressed={tool === t.tool}
           aria-keyshortcuts={t.key.toUpperCase()}
-          onClick={() => onTool(t.tool)}
-          className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-pill ${tool === t.tool ? 'bg-action text-fg-on-action' : 'text-fg-muted hover:bg-control'}`}
+          // aria-disabled, not disabled: a tool that had the focus when the editor locked keeps it
+          aria-disabled={disabled || undefined}
+          onClick={() => !disabled && onTool(t.tool)}
+          className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center aria-disabled:cursor-not-allowed aria-disabled:opacity-(--opacity-disabled) justify-center rounded-pill ${tool === t.tool ? 'bg-action text-fg-on-action' : 'text-fg-muted hover:bg-control'}`}
         >
           <Icon src={TOOL_ICONS[t.tool]} size="sm" />
           <span

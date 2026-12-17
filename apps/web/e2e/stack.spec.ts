@@ -76,7 +76,7 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
   await expect(page.getByText(/Uploaded$/)).toHaveCount(4, { timeout: 30_000 })
 
   await page.getByRole('button', { name: 'Check my files' }).click()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible({
     timeout: 120_000,
   })
 
@@ -137,7 +137,7 @@ test('@stack replaces a photo the worker rejects and gets to ready', async ({ pa
   await expect(page.getByText('broken.jpg')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Check my files' }).click()
-  await expect(page.getByRole('heading', { name: 'Your files are ready' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible({
     timeout: 120_000,
   })
 })

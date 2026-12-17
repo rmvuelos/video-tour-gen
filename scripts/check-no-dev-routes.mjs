@@ -3,18 +3,16 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 
-// Minified code renames identifiers, so the markers are literals that survive (UI text, library names).
+// Minified code renames identifiers, so the markers are literals that survive (UI text). The 3D
+// viewer itself (three, R3F, its fallback text) is production code since the pre-flight page.
 const MARKERS = [
   'UiGallery',
   'UI primitives',
   'SceneDevPage',
   'small-flat in 3D',
-  'Loading 3D view',
   'PreflightDevPage',
   'preflight editor (dev)',
   'Loading the editor',
-  'OrbitControls',
-  '@react-three',
 ]
 const dist = join(import.meta.dirname, '..', 'apps', 'web', 'dist')
 

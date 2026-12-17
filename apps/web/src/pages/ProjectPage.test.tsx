@@ -9,6 +9,13 @@ vi.mock('../lib/api', async (importActual) => ({
   apiFetch: mock.apiFetch,
 }))
 
+// The editor has its own tests: here it only shows which project and status it was given.
+vi.mock('../components/preflight/PreflightStep', () => ({
+  PreflightStep: ({ project }: { project: { status: string } }) => (
+    <p>{`editor for a ${project.status} project`}</p>
+  ),
+}))
+
 import { ApiRequestError } from '../lib/api'
 import { ProjectPage } from './ProjectPage'
 
@@ -89,13 +96,14 @@ describe('ProjectPage', () => {
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument()
   })
 
-  it('says a ready project is ready, with no next step yet', async () => {
+  it('opens step 02 for a ready project, with its title focused and no uploader', async () => {
     answer('ready')
     renderPage()
-    const heading = await screen.findByRole('heading', { name: 'Your files are ready' })
+    const heading = await screen.findByRole('heading', { name: 'Check your floor plan.' })
     // The heading renders before the effect that focuses it runs.
     await waitFor(() => expect(heading).toHaveFocus())
-    expect(screen.queryByRole('link', { name: /preflight/i })).not.toBeInTheDocument()
+    expect(screen.getByText('editor for a ready project')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'Progress' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
   })
 
@@ -110,7 +118,9 @@ describe('ProjectPage', () => {
       return Promise.resolve(project(status))
     })
     renderPage()
-    expect(await screen.findByRole('heading', { name: 'Your files are ready' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { name: 'Check your floor plan.' }),
+    ).toBeInTheDocument()
     expect(mock.apiFetch.mock.calls.filter(([path]) => path === '/projects/p1')).toHaveLength(2)
   })
 
@@ -274,7 +284,7 @@ describe('ProjectPage reading the result of the ingest', () => {
     expect(screen.getByRole('heading', { name: 'Checking your files' })).toBeInTheDocument()
     expect(reads()).toBe(2)
     await tick(2000)
-    expect(screen.getByRole('heading', { name: 'Your files are ready' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Check your floor plan.' })).toBeInTheDocument()
   })
 
   it('keeps the view through network errors on the re-read', async () => {
@@ -284,7 +294,7 @@ describe('ProjectPage reading the result of the ingest', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Checking your files' })).toBeInTheDocument()
     await tick(2000)
-    expect(screen.getByRole('heading', { name: 'Your files are ready' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Check your floor plan.' })).toBeInTheDocument()
   })
 
   it('shows the error with Try again after 5 failed re-reads, and Try again reads once more', async () => {
@@ -296,7 +306,7 @@ describe('ProjectPage reading the result of the ingest', () => {
     ingestWith([ready])
     await act(async () => screen.getByRole('button', { name: 'Try again' }).click())
     await tick(100)
-    expect(screen.getByRole('heading', { name: 'Your files are ready' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Check your floor plan.' })).toBeInTheDocument()
   })
 })
 
@@ -310,24 +320,22 @@ describe('ProjectPage heading', () => {
     },
   )
 
-  it.each(['ingesting', 'ready'])('shows the h1 in the %s view', async (status) => {
-    answer(status)
+  it('shows the project name as the h1 while it ingests', async () => {
+    answer('ingesting')
     renderPage()
     const heading = await screen.findByRole('heading', { name: 'Loft', level: 1 })
     expect(heading).not.toHaveClass('sr-only')
   })
 
-  it.each([
-    ['analyzing', 'We are analyzing your files.'],
-    ['preflight', 'Your floor plan is ready for review.'],
-    ['approved', 'This project is approved.'],
-  ])('shows a read-only message and no uploader when %s', async (status, text) => {
-    answer(status)
-    renderPage()
-    expect(await screen.findByText(text)).toBeInTheDocument()
-    expect(screen.queryByText(/drop|upload/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /send|submit/i })).not.toBeInTheDocument()
-    const heading = screen.getByRole('heading', { name: 'Loft', level: 1 })
-    expect(heading).not.toHaveClass('sr-only')
-  })
+  it.each(['ready', 'analyzing', 'preflight', 'approved'])(
+    'shows the title of step 02 as the h1, and the editor, when %s',
+    async (status) => {
+      answer(status)
+      renderPage()
+      expect(await screen.findByText(`editor for a ${status} project`)).toBeInTheDocument()
+      const heading = screen.getByRole('heading', { name: 'Check your floor plan.', level: 1 })
+      expect(heading).not.toHaveClass('sr-only')
+      expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
+    },
+  )
 })

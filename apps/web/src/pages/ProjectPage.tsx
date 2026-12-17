@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Alert } from '../components/ui/Alert'
-import { Card } from '../components/ui/Card'
 import { PageTitle } from '../components/PageTitle'
 import { IngestStatus } from '../components/IngestStatus'
-import { ReadyView } from '../components/ReadyView'
+import { PreflightHeader } from '../components/preflight/PreflightHeader'
+import { PreflightStep } from '../components/preflight/PreflightStep'
 import { UploadHeader } from '../components/UploadHeader'
 import { Uploader } from '../components/Uploader'
 import { ApiRequestError } from '../lib/api'
@@ -40,14 +40,11 @@ function ProjectBody({
         />
       )
     case 'ready':
-      return <ReadyView key={project.id} projectId={project.id} />
-    // shortcut: a one-line placeholder, the real screen arrives with the pre-flight editor (Figma frame 02).
     case 'analyzing':
-      return <Placeholder live>We are analyzing your files.</Placeholder>
     case 'preflight':
-      return <Placeholder>Your floor plan is ready for review.</Placeholder>
     case 'approved':
-      return <Placeholder>This project is approved.</Placeholder>
+      // the header with the h1 of step 02 is above, in ProjectView
+      return <PreflightStep key={project.id} project={project} />
     case 'draft':
     case 'needs_fix':
       return (
@@ -70,16 +67,6 @@ function ProjectBody({
     default:
       return project.status satisfies never
   }
-}
-
-function Placeholder({ children, live }: { children: string; live?: boolean }) {
-  return (
-    <Card className="max-w-xl p-6">
-      <p role={live ? 'status' : undefined} className="text-body">
-        {children}
-      </p>
-    </Card>
-  )
 }
 
 function ProjectView({ id }: { id: string }) {
@@ -155,13 +142,20 @@ function ProjectView({ id }: { id: string }) {
         Loading project…
       </p>
     )
-  const editing = state.project.status === 'draft' || state.project.status === 'needs_fix'
+  const { status } = state.project
+  const editing = status === 'draft' || status === 'needs_fix'
+  const checking =
+    status === 'ready' || status === 'analyzing' || status === 'preflight' || status === 'approved'
   return (
     <div className="flex flex-col gap-section">
-      {/* In the upload view the name is shown in the overview card: the h1 is for assistive tech. */}
-      <PageTitle className={`break-words ${editing ? 'sr-only' : 'text-title-lg font-semibold'}`}>
-        {state.project.name}
-      </PageTitle>
+      {checking ? (
+        <PreflightHeader />
+      ) : (
+        // In the upload view the name is shown in the overview card: the h1 is for assistive tech.
+        <PageTitle className={`break-words ${editing ? 'sr-only' : 'text-title-lg font-semibold'}`}>
+          {state.project.name}
+        </PageTitle>
+      )}
       <ProjectBody
         project={state.project}
         onSubmitted={() => setState({ project: { ...state.project, status: 'ingesting' } })}

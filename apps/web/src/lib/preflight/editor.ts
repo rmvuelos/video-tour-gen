@@ -31,6 +31,8 @@ export type EditorState = {
   /** The scene when a drag began; edits meanwhile are not undo steps (see endGesture). */
   gesture: Scene | null
   selection: Selection
+  /** Read-only (a conflict, an analysis running): only `select` and `setLocked` get through. */
+  locked: boolean
 }
 
 type OpeningPatch = Partial<Pick<Opening, 'type' | 'offsetM' | 'widthM' | 'heightM' | 'sillM'>>
@@ -56,6 +58,7 @@ export type EditorAction =
   | { type: 'setTourStart'; position: Point; yawDeg: number }
   | { type: 'setMaterialColor'; id: string; colorHex: string }
   | { type: 'select'; selection: Selection }
+  | { type: 'setLocked'; locked: boolean }
   | { type: 'beginGesture' }
   | { type: 'endGesture' }
   | { type: 'cancelGesture' }
@@ -108,6 +111,7 @@ export const initEditor = (scene: Scene): EditorState => ({
   future: [],
   gesture: null,
   selection: null,
+  locked: false,
 })
 
 const level = (scene: Scene): Level => scene.levels[0]!
@@ -176,6 +180,7 @@ function movedWallEnd(wall: Wall, end: 'a' | 'b', to: Point): Wall {
 
 export function editorReducer(state: EditorState, action: EditorAction): EditorState {
   const { scene } = state
+  if (state.locked && action.type !== 'select' && action.type !== 'setLocked') return state
   switch (action.type) {
     case 'addWall': {
       const wall: Wall = {
@@ -324,6 +329,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         materials.some((m, i) => m !== scene.materials[i]) ? { ...scene, materials } : scene,
       )
     }
+    case 'setLocked':
+      return state.locked === action.locked ? state : { ...state, locked: action.locked }
     case 'select':
       // picking something else ends a drag in progress: it stays one undo step
       return commit(closeGesture(state), scene, action.selection)

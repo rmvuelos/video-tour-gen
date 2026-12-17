@@ -9,7 +9,7 @@ import { centroid } from './tour-start'
 type Cal = Pick<Calibration, 'metersPerPx' | 'originPx'>
 
 /** 1 m = 200 px: used when the scene has no plan to calibrate against. */
-const DEFAULT_METERS_PER_PX = 0.005
+export const DEFAULT_METERS_PER_PX = 0.005
 
 /** `calibrated` is false when the scale is a guess (no plan, or the `assumed` method). */
 export function effectiveCalibration(
