@@ -1,10 +1,22 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
+import { useEffect, type ReactNode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { emptyScene, smallFlat } from '../../lib/preflight/test-scene'
 import type { Calibration } from '../../lib/scene/schema'
 import { CalibrationDialog } from './CalibrationDialog'
+
+function Select({ wallIndex, children }: { wallIndex: number; children: ReactNode }) {
+  const { state, dispatch } = usePreflight()
+  useEffect(() => {
+    dispatch({
+      type: 'select',
+      selection: { kind: 'wall', id: smallFlat.levels[0]!.walls[wallIndex]!.id },
+    })
+  }, [dispatch, wallIndex])
+  return state.selection ? children : null
+}
 
 function Probe() {
   const { state, dispatch } = usePreflight()
@@ -137,7 +149,9 @@ describe('from a known length', () => {
     const { user } = setup()
     await traceKnownLength(user, '0')
     await user.click(screen.getByRole('button', { name: 'Use this scale' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('More than 0 and up to 1000 m')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Length must be more than 0 and at most 1000 m',
+    )
     expect(screen.getByLabelText(/^Length/)).toHaveFocus()
     expect(past()).toBe('0')
   })
@@ -166,6 +180,128 @@ describe('from a known length', () => {
     const { user, onTrace } = setup()
     await user.click(screen.getByRole('button', { name: 'Trace it on the plan' }))
     expect(onTrace).toHaveBeenCalledOnce()
+  })
+})
+
+describe('picking a wall of the plan, the way to calibrate with the keyboard', () => {
+  test('offers the walls with their length and takes the ends from the scene', async () => {
+    const { user } = setup()
+    const wall = screen.getByLabelText('Wall of the plan')
+    expect(within(wall).getAllByRole('option')[1]).toHaveTextContent('Wall 1, 8.00 m now')
+    await user.selectOptions(wall, '0')
+    expect(screen.getByLabelText(/^Point A x/)).toHaveValue('200')
+    expect(screen.getByLabelText(/^Point B x/)).toHaveValue('2200')
+    await fill(user, /^Length/, '10')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(cal()).toMatchObject({ method: 'reference', reference: { lengthM: 10 } })
+    expect(cal().metersPerPx).toBeCloseTo(0.005)
+  })
+
+  test('starts on the wall that is selected', () => {
+    render(
+      <PreflightProvider initialScene={smallFlat}>
+        <Select wallIndex={2}>
+          <CalibrationDialog
+            declaredAreaM2={50}
+            initial={null}
+            onApplied={() => {}}
+            onTrace={() => {}}
+          />
+        </Select>
+      </PreflightProvider>,
+    )
+    expect(screen.getByLabelText('Wall of the plan')).toHaveValue('2')
+  })
+
+  test('with nothing chosen it asks for a wall and puts the focus on the select', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose a wall of the plan')
+    expect(screen.getByLabelText('Wall of the plan')).toHaveFocus()
+  })
+
+  test('the ends in pixels are an advanced mode, opened when they need fixing', async () => {
+    const { user } = setup()
+    const details = screen.getByText('Enter the ends in pixels').closest('details')!
+    expect(details).not.toHaveAttribute('open')
+    await user.selectOptions(screen.getByLabelText('Wall of the plan'), '0')
+    await fill(user, /^Length/, '5')
+    await fill(user, /^Point B x/, '3000')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(details).toHaveAttribute('open')
+    expect(screen.getByLabelText(/^Point A x/)).toHaveFocus()
+  })
+})
+
+describe('errors', () => {
+  test('a flagged field points at its message, and stops being flagged when edited', async () => {
+    const { user } = setup()
+    await traceKnownLength(user, '0')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    const length = screen.getByLabelText(/^Length/)
+    expect(length).toHaveAttribute('aria-invalid', 'true')
+    expect(length).toHaveAccessibleDescription('Length must be more than 0 and at most 1000 m')
+    await user.type(length, '5')
+    expect(length).not.toHaveAttribute('aria-invalid')
+  })
+
+  test('the field to fix comes from the result: a bad segment lands on the ends', async () => {
+    const { user } = setup()
+    await traceKnownLength(user, '5')
+    await fill(user, /^Point B x/, '205')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('use one of at least 10 px')
+    expect(screen.getByLabelText(/^Point A x/)).toHaveFocus()
+  })
+
+  test('says what to change when the scale would break a wall', async () => {
+    const { user } = setup()
+    await traceKnownLength(user, '0.01')
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(/Use a longer length or a shorter segment/)
+    expect(screen.getByLabelText(/^Length/)).toHaveFocus()
+  })
+
+  test('the length is required, and the ends stack in one column below sm', () => {
+    setup()
+    expect(screen.getByLabelText(/^Length/)).toBeRequired()
+    expect(screen.getByLabelText(/^Point A x/).closest('div.grid')).toHaveClass('grid-cols-1')
+  })
+})
+
+describe('tabs, round two', () => {
+  test('from the area tab, which cannot be selected, the arrows still move from where the focus is', async () => {
+    const { user } = setup({}, emptyScene)
+    const [length, area] = screen.getAllByRole('tab')
+    length!.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(area).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(length).toHaveFocus() // not stuck on the area tab
+  })
+
+  test('the reason the area tab is off is text under the tabs, and a press says it again', async () => {
+    const { user } = setup({}, emptyScene)
+    expect(screen.getAllByText(/Trace at least one room first/)[0]).toBeVisible()
+    await user.click(screen.getByRole('tab', { name: 'From area' }))
+    expect(document.querySelector('div[role="status"]')).toHaveTextContent(
+      'Trace at least one room first',
+    )
+  })
+
+  test('is named by its heading and keeps Tab inside with the area panel mounted and hidden', () => {
+    setup()
+    expect(screen.getByRole('heading', { name: 'Set the scale' })).toHaveAttribute('id')
+    expect(screen.getAllByRole('tabpanel', { hidden: true })[1]).toHaveAttribute('hidden')
+  })
+})
+
+describe('the same scale', () => {
+  test('says it was already that, instead of announcing a new scale', async () => {
+    const { user, onApplied } = setup({ declaredAreaM2: 32 })
+    await user.click(screen.getByRole('tab', { name: 'From area' }))
+    await user.click(screen.getByRole('button', { name: 'Use this scale' }))
+    expect(onApplied).toHaveBeenCalledWith('The scale was already that.')
   })
 })
 

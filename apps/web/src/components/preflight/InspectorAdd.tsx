@@ -25,10 +25,19 @@ export function CoordField({
   bad,
   unit = 'm',
   autoFocus,
+  required,
+  errorId,
   onChange,
-}: Coord & { unit?: string; autoFocus?: boolean; onChange: (v: string) => void }) {
+}: Coord & {
+  unit?: string
+  autoFocus?: boolean
+  required?: boolean
+  /** The message that explains `bad`, so a screen reader reads it with the field. */
+  errorId?: string
+  onChange: (v: string) => void
+}) {
   return (
-    <Field label={`${label} (${unit})`}>
+    <Field label={`${label} (${unit})`} {...(required ? { required } : {})}>
       {(control) => (
         <Input
           {...control}
@@ -38,6 +47,7 @@ export function CoordField({
           autoComplete="off"
           value={value}
           aria-invalid={bad ? true : undefined}
+          aria-describedby={bad && errorId ? errorId : control['aria-describedby']}
           onChange={(e) => onChange(e.target.value)}
         />
       )}
@@ -56,9 +66,17 @@ export const summary = (fields: { label: string }[], bad: number[]) =>
   `Enter a number in ${bad.map((i) => fields[i]!.label).join(', ')}`
 
 /** `nonce` changes when the same message is raised again, so it is announced again. */
-export function FormAlert({ children, nonce }: { children: ReactNode; nonce?: number }) {
+export function FormAlert({
+  children,
+  nonce,
+  id,
+}: {
+  children: ReactNode
+  nonce?: number
+  id?: string
+}) {
   return (
-    <p key={nonce} role="alert" className="text-caption font-medium text-danger">
+    <p key={nonce} id={id} role="alert" className="text-caption font-medium text-danger">
       {children}
     </p>
   )

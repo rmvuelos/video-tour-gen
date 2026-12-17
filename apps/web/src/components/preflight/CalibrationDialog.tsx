@@ -1,10 +1,12 @@
-import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { usePreflight } from '../../lib/preflight/context'
 import { scaleSummary } from '../../lib/preflight/inspector-data'
 import { scaleFromArea, scaleFromReference, type ScaleResult } from '../../lib/preflight/scale'
-import { polygonArea } from '../../lib/scene/geometry'
+import { mToPx, polygonArea } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
+import { SelectField } from './InspectorFields'
 import { CoordField, FormAlert, readNumbers, summary } from './InspectorAdd'
 import { Row } from './InspectorRows'
 
@@ -18,6 +20,9 @@ type Props = {
   onTrace: () => void
 }
 
+/** The id of the heading that names the dialog (the drawer points `aria-labelledby` at it). */
+export const SCALE_TITLE_ID = 'preflight-scale-title'
+
 const TABS = [
   { id: 'length', label: 'From a known length' },
   { id: 'area', label: 'From area' },
@@ -25,13 +30,14 @@ const TABS = [
 type TabId = (typeof TABS)[number]['id']
 
 const NEEDS_ROOM = 'Trace at least one room first: the scale is worked out from their area'
-const FIELDS = [
+const SEGMENT_FIELDS = [
   ['ax', 'Point A x'],
   ['ay', 'Point A y'],
   ['bx', 'Point B x'],
   ['by', 'Point B y'],
 ] as const
-const LENGTH = 'length'
+const LENGTH_INDEX = 4
+const NO_WALL = ''
 const FOOTER = 'flex shrink-0 gap-2 border-t border-line bg-surface px-card pt-3 pb-card'
 const BODY = 'min-h-0 flex-1 overflow-y-auto px-card pb-4'
 
@@ -42,6 +48,7 @@ export function CalibrationDialog({ declaredAreaM2, initial, onApplied, onTrace 
   const base = useId()
   const hasRooms = scene.levels[0]!.rooms.length > 0
   const [tab, setTab] = useState<TabId>('length')
+  const [said, setSaid] = useState(0) // a press on the tab that is not available says why, again
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const idOf = (id: TabId, part: 'tab' | 'panel') => `${base}-${part}-${id}`
 
@@ -49,25 +56,33 @@ export function CalibrationDialog({ declaredAreaM2, initial, onApplied, onTrace 
     const before = scene.plan!.calibration.metersPerPx
     const after = result.scene.plan!.calibration
     dispatch({ type: 'setCalibration', calibration: after })
-    const rescaled = Math.abs(after.metersPerPx - before) > 1e-12
+    if (Math.abs(after.metersPerPx / before - 1) < 1e-9) {
+      return onApplied('The scale was already that.')
+    }
     const text = scaleSummary(result.scene).text.replace(' · ', ', ')
-    onApplied(`Scale set: ${text}.${rescaled ? ' Walls, openings and rooms were rescaled.' : ''}`)
+    onApplied(`Scale set: ${text}. Walls, openings and rooms were rescaled.`)
   }
 
-  const choose = (id: TabId) => (id === 'area' && !hasRooms ? undefined : setTab(id))
+  function choose(id: TabId) {
+    if (id === 'area' && !hasRooms) return setSaid((n) => n + 1)
+    setTab(id)
+  }
   function onKeyDown(e: KeyboardEvent) {
-    const at = TABS.findIndex((t) => t.id === tab)
+    // from the tab that has the focus, which is not always the selected one (the area one cannot be)
+    const at = tabs.current.findIndex((t) => t === document.activeElement)
     const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[e.key]
-    if (to === undefined) return
+    if (to === undefined || at === -1) return
     e.preventDefault()
-    const next = TABS[(to + TABS.length) % TABS.length]!
-    tabs.current[TABS.indexOf(next)]?.focus()
-    choose(next.id)
+    const index = (to + TABS.length) % TABS.length
+    tabs.current[index]?.focus()
+    choose(TABS[index]!.id)
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <h2 className="shrink-0 px-card text-title-lg font-semibold text-fg">Set the scale</h2>
+      <h2 id={SCALE_TITLE_ID} className="shrink-0 px-card text-title-lg font-semibold text-fg">
+        Set the scale
+      </h2>
       <div
         role="tablist"
         aria-label="How to set the scale"
@@ -98,9 +113,14 @@ export function CalibrationDialog({ declaredAreaM2, initial, onApplied, onTrace 
           )
         })}
       </div>
-      <span id={`${base}-needs-room`} className="sr-only">
-        {NEEDS_ROOM}
-      </span>
+      {!hasRooms && (
+        <p id={`${base}-needs-room`} className="shrink-0 px-card pb-2 text-caption text-fg-muted">
+          {NEEDS_ROOM}
+        </p>
+      )}
+      <div role="status" className="sr-only">
+        {said > 0 && <span key={said}>{NEEDS_ROOM}</span>}
+      </div>
       {TABS.map((t) => (
         <div
           key={t.id}
@@ -134,37 +154,72 @@ function LengthPanel({
   onTrace: () => void
 }) {
   const { state } = usePreflight()
+  const { scene, selection } = state
+  const walls = scene.levels[0]!.walls
   const form = useRef<HTMLFormElement>(null)
+  const errorId = useId()
+  // the ends of a wall of the plan, in pixels of the image: what the segment would be
+  const wallEnds = (index: number) => {
+    const wall = walls[index]!
+    const cal = scene.plan!.calibration
+    return [...mToPx(wall.a, cal), ...mToPx(wall.b, cal)].map(show)
+  }
+  const selectedWall =
+    selection?.kind === 'wall' ? walls.findIndex((w) => w.id === selection.id) : -1
+  const [wall, setWall] = useState(() =>
+    initial === null && selectedWall !== -1 ? String(selectedWall) : NO_WALL,
+  )
   const [values, setValues] = useState(() => [
-    show(initial?.aPx[0]),
-    show(initial?.aPx[1]),
-    show(initial?.bPx[0]),
-    show(initial?.bPx[1]),
+    ...(initial
+      ? [...initial.aPx, ...initial.bPx].map(show)
+      : selectedWall !== -1
+        ? wallEnds(selectedWall)
+        : ['', '', '', '']),
     '',
   ])
+  const [advanced, setAdvanced] = useState(initial !== null)
   const [bad, setBad] = useState<number[]>([])
   const [problem, setProblem] = useState<{ text: string; nonce: number } | null>(null)
-  const fields = [...FIELDS, [LENGTH, 'Length']].map(([name, label], i) => ({
+  const fields = [...SEGMENT_FIELDS, ['length', 'Length']].map(([name, label], i) => ({
     name: name!,
     label: label!,
     value: values[i]!,
   }))
   const focus = (name: string) =>
     (form.current?.elements.namedItem(name) as HTMLInputElement | null)?.focus()
-  const fail = (text: string, culprits: number[]) => {
+  const fail = (text: string, culprits: number[], target?: string) => {
     setBad(culprits)
     setProblem({ text, nonce: (problem?.nonce ?? 0) + 1 })
-    focus(fields[culprits[0] ?? fields.length - 1]!.name)
+    const first = culprits[0] ?? LENGTH_INDEX
+    // the ends are in the folded part: open it so there is a field to take the focus
+    if (target === undefined && first < LENGTH_INDEX) flushSync(() => setAdvanced(true))
+    focus(target ?? fields[first]!.name)
   }
+  const edit = (i: number, v: string) => {
+    setValues((old) => old.map((x, j) => (j === i ? v : x)))
+    setBad((old) => old.filter((j) => j !== i)) // what is being fixed is no longer flagged
+    if (i < LENGTH_INDEX) setWall(NO_WALL)
+  }
+  function chooseWall(value: string) {
+    setWall(value)
+    if (value === NO_WALL) return
+    setBad([])
+    setValues((old) => [...wallEnds(Number(value)), old[LENGTH_INDEX]!])
+  }
+
   function submit(e: FormEvent) {
     e.preventDefault()
+    if (values.slice(0, 4).every((v) => v.trim() === '')) {
+      return walls.length > 0
+        ? fail('Choose a wall of the plan, or enter the ends of the segment', [], 'wall')
+        : fail('Enter the ends of the segment in pixels', [0, 1, 2, 3])
+    }
     const read = readNumbers(fields)
     if (read.bad.length > 0) return fail(summary(fields, read.bad), read.bad)
     const [ax, ay, bx, by, lengthM] = read.numbers as [number, number, number, number, number]
-    const result = scaleFromReference(state.scene, { aPx: [ax, ay], bPx: [bx, by], lengthM })
+    const result = scaleFromReference(scene, { aPx: [ax, ay], bPx: [bx, by], lengthM })
     if (!result.ok) {
-      const onSegment = /segment|ends/.test(result.message)
-      return fail(result.message, onSegment ? [0, 1, 2, 3] : [4])
+      return fail(result.message, result.culprit === 'segment' ? [0, 1, 2, 3] : [LENGTH_INDEX])
     }
     onApply(result)
   }
@@ -173,30 +228,61 @@ function LengthPanel({
     <form ref={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className={`${BODY} flex flex-col gap-4`}>
         <p className="text-body text-fg-muted">
-          Pick two points on a dimension you know (a measured wall, a door) and type how long it is.
-          The ends are in pixels of the plan image.
+          Pick a wall of the plan and type how long it really is. Or trace a length you know on the
+          plan.
         </p>
+        {walls.length > 0 && (
+          <SelectField
+            label="Wall of the plan"
+            name="wall"
+            value={wall}
+            options={[
+              [NO_WALL, 'Choose a wall'],
+              ...walls.map((w, i): [string, string] => [
+                String(i),
+                `Wall ${i + 1}, ${Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]).toFixed(2)} m now`,
+              ]),
+            ]}
+            onChange={chooseWall}
+          />
+        )}
+        <CoordField
+          {...fields[LENGTH_INDEX]!}
+          required
+          bad={bad.includes(LENGTH_INDEX)}
+          {...(bad.includes(LENGTH_INDEX) ? { errorId } : {})}
+          autoFocus={initial !== null} // the tool handed over a segment: only the length is left
+          onChange={(v) => edit(LENGTH_INDEX, v)}
+        />
         <Button variant="secondary" className="self-start" onClick={onTrace}>
           Trace it on the plan
         </Button>
-        <div className="grid grid-cols-2 gap-4">
-          {fields.slice(0, 4).map((f, i) => (
-            <CoordField
-              key={f.name}
-              {...f}
-              unit="px"
-              bad={bad.includes(i)}
-              onChange={(v) => setValues(values.map((old, j) => (j === i ? v : old)))}
-            />
-          ))}
-        </div>
-        <CoordField
-          {...fields[4]!}
-          autoFocus={initial !== null} // the tool handed over a segment: only the length is left
-          bad={bad.includes(4)}
-          onChange={(v) => setValues(values.map((old, j) => (j === 4 ? v : old)))}
-        />
-        {problem && <FormAlert nonce={problem.nonce}>{problem.text}</FormAlert>}
+        <details
+          open={advanced}
+          onToggle={(e) => setAdvanced(e.currentTarget.open)}
+          className="text-body text-fg"
+        >
+          <summary className="min-h-10 cursor-pointer py-2 font-medium">
+            Enter the ends in pixels
+          </summary>
+          <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+            {fields.slice(0, LENGTH_INDEX).map((f, i) => (
+              <CoordField
+                key={f.name}
+                {...f}
+                unit="px"
+                bad={bad.includes(i)}
+                {...(bad.includes(i) ? { errorId } : {})}
+                onChange={(v) => edit(i, v)}
+              />
+            ))}
+          </div>
+        </details>
+        {problem && (
+          <FormAlert id={errorId} nonce={problem.nonce}>
+            {problem.text}
+          </FormAlert>
+        )}
       </div>
       <div className={FOOTER}>
         <Button type="submit">Use this scale</Button>
@@ -215,8 +301,15 @@ function AreaPanel({
   const { state } = usePreflight()
   const { scene } = state
   const kind = scene.plan?.calibration.areaKind ?? 'useful'
-  const traced = scene.levels[0]!.rooms.reduce((sum, r) => sum + polygonArea(r.polygon), 0)
-  const proposal = declaredAreaM2 === undefined ? null : scaleFromArea(scene, declaredAreaM2, kind)
+  const traced = useMemo(
+    () => scene.levels[0]!.rooms.reduce((sum, r) => sum + polygonArea(r.polygon), 0),
+    [scene],
+  )
+  // this panel is mounted while hidden: it must not redo the sums on every render of the dialog
+  const proposal = useMemo(
+    () => (declaredAreaM2 === undefined ? null : scaleFromArea(scene, declaredAreaM2, kind)),
+    [scene, declaredAreaM2, kind],
+  )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className={BODY}>

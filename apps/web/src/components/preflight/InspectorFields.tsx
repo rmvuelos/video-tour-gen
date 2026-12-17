@@ -118,11 +118,13 @@ export function NumberField({ label, unit = 'm', help, value, validate, onCommit
 
 export function SelectField({
   label,
+  name,
   value,
   options,
   onChange,
 }: {
   label: string
+  name?: string
   value: string
   options: readonly (readonly [string, string])[]
   onChange: (value: string) => void
@@ -132,6 +134,7 @@ export function SelectField({
       {(control) => (
         <select
           {...control}
+          {...(name ? { name } : {})}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           className={`h-field ${FIELD_CLASS}`}
