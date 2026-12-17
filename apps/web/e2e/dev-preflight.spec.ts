@@ -118,3 +118,28 @@ test('/dev/preflight: at 1280 the two chips share one row over the plan', async 
   const photos = (await page.getByText('3 / 3 photos assigned').boundingBox())!
   expect(Math.abs(review.y - photos.y)).toBeLessThan(4)
 })
+
+test('/dev/preflight: with the keyboard only, select a wall, move it, delete it and undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const wall = canvas.getByRole('button', { name: /^Wall 1, 8\.00 m/ })
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  await canvas.focus()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight') // 3 rooms, then the first wall
+  await expect(wall).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(inspector.getByLabel('Start x (m)')).toHaveValue('0.00')
+  await page.keyboard.press('ArrowRight') // moves the selected wall, not the focus
+  await expect(inspector.getByLabel('Start x (m)')).toHaveValue('0.05')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(inspector.getByLabel('Start x (m)')).toHaveValue('0.55')
+  await page.keyboard.press('Delete')
+  await expect(inspector.getByRole('heading', { name: 'Scene' })).toBeVisible()
+  await expect(wall).toHaveCount(0)
+  await expect(canvas).toBeFocused()
+  await page.keyboard.press('Control+z')
+  await expect(wall).toHaveCount(1)
+})

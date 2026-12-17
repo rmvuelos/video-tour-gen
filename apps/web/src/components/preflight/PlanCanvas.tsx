@@ -16,6 +16,7 @@ import { mToPx } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { useElementSize } from '../../lib/use-element-size'
 import { PlanLegend } from './PlanLegend'
+import { SnapGuide, WallHandles } from './PlanDrafts'
 import { ChipRow } from './PlanOverlays'
 import {
   HaloLayer,
@@ -27,11 +28,12 @@ import {
   WallShape,
   type ItemProps,
 } from './PlanShapes'
+import { usePlanEdit } from './use-plan-edit'
 import { usePlanView } from './use-plan-view'
 import { ZoomControls } from './ZoomControls'
 
 const HELP =
-  'Arrow keys move between elements; Enter selects; Esc clears. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
+  'Arrow keys move between elements; Enter selects; Esc clears. With an element selected and focused, the arrow keys move it 5 cm (Shift 50 cm); Delete removes it and Esc deselects it, after which the arrows walk the elements again. Ctrl+Z undoes, Ctrl+Shift+Z redoes. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
 const EDGE_PX = 8 // an element closer than this to the edge of the canvas counts as hidden
 const CONTROLS_BAND_PX = 80 // the strip along the bottom that the controls and chips cover
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
@@ -44,10 +46,19 @@ type Props = {
   reveal?: { point: Point; nonce: number } | null
   /** Status chips for the bottom corners; the zoom controls sit between them. */
   chips?: { left: ReactNode; right: ReactNode }
+  /** Told to the role=status region of the editor. */
+  onAnnounce?: (text: string) => void
 }
 
 /** The plan as an SVG (not a canvas) so every element is reachable and has a name. */
-export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }: Props) {
+export function PlanCanvas({
+  planUrl,
+  widthPx,
+  heightPx,
+  reveal = null,
+  chips,
+  onAnnounce,
+}: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const helpId = useId()
@@ -60,6 +71,8 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
   )
   const draw = useMemo(() => planDraw(scene, calibration), [scene, calibration])
   const items = useMemo(() => planItems(scene), [scene])
+  const selectedWall =
+    selection?.kind === 'wall' ? draw.walls.find((w) => w.id === selection.id) : undefined
   const labels = new Map(items.map((i) => [itemKey(i), i.label]))
   const content = useMemo(() => ({ w: widthPx, h: heightPx }), [widthPx, heightPx])
   const nav = usePlanView(ref, content, size)
@@ -72,10 +85,26 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
     center(mToPx(reveal.point, calibration))
   }, [reveal, center, calibration])
   const scale = size.width / view.w // screen pixels per plan pixel
+  const edit = usePlanEdit({
+    ref,
+    view,
+    size,
+    calibration,
+    panning: nav.panReady,
+    onAnnounce,
+  })
 
   const onSelect = useCallback<ItemProps['onSelect']>(
-    (kind, id) => dispatch({ type: 'select', selection: { kind, id } }),
-    [dispatch],
+    (kind, id) => {
+      dispatch({ type: 'select', selection: { kind, id } })
+      const label = items.find((i) => itemKey(i) === `${kind}:${id}`)?.label
+      if (label) {
+        onAnnounce?.(
+          `${label.split(',')[0]} selected. Arrows move it 5 cm, Shift 50 cm, Esc to deselect`,
+        )
+      }
+    },
+    [dispatch, items, onAnnounce],
   )
   const onFocusItem = useCallback<ItemProps['onFocusItem']>((kind, id, visible) => {
     setFocused({ key: `${kind}:${id}`, visible })
@@ -126,10 +155,11 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
     const target = e.target as Element
     const onCanvas = target === e.currentTarget
     if (!onCanvas && !target.hasAttribute('data-plan-item')) return
+    if (edit.onKeyDown(e)) return
+    if (e.ctrlKey || e.metaKey) return // browser shortcuts such as Ctrl+0 and Ctrl+plus
     if (e.key === ' ') {
       e.preventDefault() // no page scroll
       nav.setSpace(true)
@@ -187,6 +217,7 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
           <svg
             viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
             className="size-full"
+            {...edit.svgProps}
             onClick={(e) => {
               if (e.target === e.currentTarget || (e.target as Element).tagName === 'image') {
                 dispatch({ type: 'select', selection: null })
@@ -228,6 +259,14 @@ export function PlanCanvas({ planUrl, widthPx, heightPx, reveal = null, chips }:
             {draw.pins.map((pin) => (
               <PinShape key={pin.number} number={pin.number} px={pin.px} scale={scale} />
             ))}
+            {selectedWall && <WallHandles ends={selectedWall.axis} scale={scale} />}
+            {edit.guide && (
+              <SnapGuide
+                snap={edit.guide}
+                px={mToPx(edit.guide.point, calibration)}
+                scale={scale}
+              />
+            )}
             <HaloLayer
               draw={draw}
               selected={selection ? itemKey(selection) : null}

@@ -58,6 +58,7 @@ function Item({
       aria-label={label}
       aria-pressed={selected}
       data-plan-item=""
+      data-key={`${kind}:${id}`}
       data-tone={tone}
       className="cursor-pointer outline-none"
       onClick={() => onSelect(kind, id)}

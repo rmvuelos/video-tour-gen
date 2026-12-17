@@ -54,10 +54,14 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
 
   const selected = state.selection !== null
   const wasSelected = useRef(false)
+  const lastScene = useRef(state.scene)
   useEffect(() => {
-    if (wasSelected.current && !selected) setAnnouncement('Selection cleared')
+    // a selection that went with its element (Delete, undo) already has a better announcement
+    const edited = lastScene.current !== state.scene
+    lastScene.current = state.scene
+    if (wasSelected.current && !selected && !edited) setAnnouncement('Selection cleared')
     wasSelected.current = selected
-  }, [selected])
+  }, [selected, state.scene])
 
   const photos = photosSummary(state.scene)
   const chips = {
@@ -118,6 +122,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
                 heightPx={heightPx}
                 reveal={reveal}
                 chips={chips}
+                onAnnounce={setAnnouncement}
               />
             ) : (
               <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
