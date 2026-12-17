@@ -19,6 +19,7 @@ const file = (id: string, kind: 'plan' | 'photo', over: object = {}) => ({
   kind,
   status: 'valid',
   thumb_url: `https://signed.test/${id}?t=1`,
+  plan_url: null,
   ...over,
 })
 const job = {
@@ -127,6 +128,23 @@ describe('usePreflightSource', () => {
     const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).not.toBeNull())
     expect(result.current.source).toMatchObject({ planUrl: null, photoThumbs: {} })
+  })
+
+  it('draws the plan from its full derivative, and from the thumbnail when that is missing', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
+    api.listFiles.mockResolvedValue({
+      files: [file(PLAN, 'plan', { plan_url: 'https://signed.test/full?t=1' })],
+    })
+    const full = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(full.result.current.source).not.toBeNull())
+    expect(full.result.current.source).toMatchObject({ planUrl: 'https://signed.test/full?t=1' })
+
+    api.listFiles.mockResolvedValue({ files: [file(PLAN, 'plan')] })
+    const fallback = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(fallback.result.current.source).not.toBeNull())
+    expect(fallback.result.current.source).toMatchObject({
+      planUrl: `https://signed.test/${PLAN}?t=1`,
+    })
   })
 
   it('does not start from a plan that is not valid, or has no size', async () => {
