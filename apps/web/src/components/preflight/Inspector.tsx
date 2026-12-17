@@ -13,11 +13,13 @@ import {
 import { validateLevelHeight } from '../../lib/preflight/limits'
 import { removal } from '../../lib/preflight/nudge'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
+import { enclosedSpaces } from '../../lib/preflight/regions'
 import { polygonArea } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
 import { NumberField } from './InspectorFields'
+import { AddRoomList, AddWallForm } from './InspectorAdd'
 import { ExpandableRow, Row } from './InspectorRows'
 import { SelectionFields } from './SelectionFields'
 
@@ -64,6 +66,12 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
     onAnnounce?.(removed.message)
   }
 
+  // the new element is selected: the form is gone, so the heading takes the focus
+  const added = (text: string) => {
+    takeFocus.current = true
+    onAnnounce?.(text)
+  }
+
   const details = describeSelection(scene, selection)
   const editable = selection !== null && EDITABLE.has(selection.kind)
   return (
@@ -107,7 +115,12 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
           </div>
         </>
       ) : (
-        <SceneRows declaredAreaM2={declaredAreaM2} onCenter={onCenter} pick={pick} />
+        <SceneRows
+          declaredAreaM2={declaredAreaM2}
+          onCenter={onCenter}
+          pick={pick}
+          onAdded={added}
+        />
       )}
     </section>
   )
@@ -117,7 +130,8 @@ function SceneRows({
   declaredAreaM2,
   onCenter,
   pick,
-}: Props & { pick: (selection: Selection) => void }) {
+  onAdded,
+}: Props & { pick: (selection: Selection) => void; onAdded: (text: string) => void }) {
   const { state, dispatch } = usePreflight()
   const { scene } = state
   const scale = scaleSummary(scene)
@@ -204,6 +218,12 @@ function SceneRows({
             </li>
           ))}
         </ul>
+      </ExpandableRow>
+      <ExpandableRow label="Add wall" value="">
+        <AddWallForm onAdded={onAdded} />
+      </ExpandableRow>
+      <ExpandableRow label="Add room" value={enclosedSpaces(scene).length}>
+        <AddRoomList onAdded={onAdded} />
       </ExpandableRow>
       <div className="pt-4">
         <Eyebrow>Materials</Eyebrow>
