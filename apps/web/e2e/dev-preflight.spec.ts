@@ -194,3 +194,53 @@ test('/dev/preflight: with the keyboard only, add a wall from the inspector', as
   await expect(inspector.getByLabel('Length (m)')).toHaveValue('8.00')
   await expect(page.getByRole('status')).toContainText('Wall added, 8.00 m')
 })
+
+test('/dev/preflight: add a door with the mouse and a window from the inspector, then undo', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  const doors = canvas.getByRole('button', { name: /^Door on wall 1, / })
+  await expect(canvas).toBeVisible()
+  const before = await doors.count()
+  const wall = (await canvas.getByRole('button', { name: /^Wall 1, 8\.00 m/ }).boundingBox())!
+  await canvas.focus()
+  await page.keyboard.press('d')
+  await page.mouse.click(wall.x + wall.width / 2, wall.y + wall.height / 2)
+  await expect(page.getByRole('status')).toContainText('Door added')
+  await expect(doors).toHaveCount(before + 1)
+  await expect(inspector.getByRole('heading', { name: 'Door' })).toBeVisible()
+  await page.keyboard.press('Control+z')
+  await expect(doors).toHaveCount(before)
+  // and with the keyboard: select the wall in the inspector and add a window
+  await inspector.locator('summary', { hasText: 'All elements' }).click()
+  await inspector.getByRole('button', { name: 'Wall 1, 8.00 m' }).click()
+  await inspector.getByRole('button', { name: 'Add window' }).click()
+  await expect(inspector.getByRole('heading', { name: 'Window' })).toBeFocused()
+})
+
+test('/dev/preflight: the tour start is placed and turned by dragging, and edited with numbers', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/dev/preflight')
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const inspector = page.getByRole('region', { name: 'Inspector' })
+  const living = (await canvas.getByRole('button', { name: /^Room Salón/ }).boundingBox())!
+  const [x, y] = [living.x + living.width / 2, living.y + living.height / 2]
+  await canvas.focus()
+  await page.keyboard.press('t')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y - 80) // up on the screen is 90 degrees
+  await page.mouse.up()
+  await expect(page.getByRole('status')).toContainText('Tour start set, looking at 90°')
+  await inspector.locator('summary', { hasText: 'All elements' }).click()
+  await inspector.getByRole('button', { name: 'Tour start' }).click()
+  await expect(inspector.getByLabel('Direction (°)')).toHaveValue('90.00')
+  await inspector.getByLabel('Direction (°)').fill('180')
+  await inspector.getByLabel('Direction (°)').press('Enter')
+  await expect(inspector.getByLabel('Direction (°)')).toHaveValue('180.00')
+})
