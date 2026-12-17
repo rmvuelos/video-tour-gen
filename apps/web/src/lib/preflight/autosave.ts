@@ -51,8 +51,18 @@ export function createAutosaver(
   let wake: (() => void) | null = null
   let control = new AbortController()
 
+  let last: AutosaveState | null = null
   const report = (state: AutosaveState) => {
-    if (!quiet && !control.signal.aborted) onChange(state)
+    if (quiet || control.signal.aborted) return
+    // the same news again would only re-render the editor
+    const same =
+      last &&
+      last.status === state.status &&
+      last.code === state.code &&
+      last.issues === state.issues
+    if (same) return
+    last = state
+    onChange(state)
   }
   const warn = (event: BeforeUnloadEvent) => event.preventDefault()
   const syncUnloadWarning = () =>
@@ -182,6 +192,10 @@ export function useAutosave(
     return () => saver.stop()
   }, [saver])
   const { scene } = state
-  useEffect(() => saver.push(scene), [saver, scene])
+  // a drag is one edit: nothing is saved, and nobody re-renders, until it is over
+  const dragging = state.gesture !== null
+  useEffect(() => {
+    if (!dragging) saver.push(scene)
+  }, [saver, scene, dragging])
   return result
 }

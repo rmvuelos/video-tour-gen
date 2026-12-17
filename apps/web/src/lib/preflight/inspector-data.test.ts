@@ -7,7 +7,6 @@ import {
   locate,
   photosSummary,
   scaleSummary,
-  wallHeightText,
 } from './inspector-data'
 import { cleanFlat, emptyScene, smallFlat } from './test-scene'
 
@@ -56,10 +55,6 @@ describe('areaSummary', () => {
     expect(areaSummary(emptyScene, undefined).text).toBe('0.0 m²')
     expect(areaSummary(emptyScene, 20).warn).toBe(true)
   })
-})
-
-test('wallHeightText', () => {
-  expect(wallHeightText(smallFlat)).toBe('2.50 m')
 })
 
 test('photosSummary counts the photos with a room', () => {

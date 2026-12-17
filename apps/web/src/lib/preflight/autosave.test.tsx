@@ -58,6 +58,30 @@ describe('useAutosave', () => {
     expect(result.current.status).toBe('saved')
   })
 
+  test('does not save, nor re-render, while a gesture is open; it saves when it ends', async () => {
+    api.saveSceneDraft.mockReturnValue(ok(1))
+    const { result, rerender } = setup()
+    const drag = (n: number): EditorState => ({ ...edit(n), gesture: base.scene })
+    const seen = result.current
+    rerender({ state: drag(1) })
+    rerender({ state: drag(2) })
+    await tick(3000)
+    expect(api.saveSceneDraft).not.toHaveBeenCalled()
+    expect(result.current).toBe(seen)
+    rerender({ state: edit(2) })
+    await tick(800)
+    expect(api.saveSceneDraft).toHaveBeenCalledTimes(1)
+  })
+
+  test('a change while already saving does not announce saving again', async () => {
+    api.saveSceneDraft.mockReturnValue(ok(1))
+    const { result, rerender } = setup()
+    rerender({ state: edit(1) })
+    const saving = result.current
+    rerender({ state: edit(2) })
+    expect(result.current).toBe(saving)
+  })
+
   test('uses the revision the server returned for the next save', async () => {
     api.saveSceneDraft.mockReturnValueOnce(ok(7)).mockReturnValueOnce(ok(8))
     const { rerender } = setup(3)

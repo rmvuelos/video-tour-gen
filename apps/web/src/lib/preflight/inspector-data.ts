@@ -33,8 +33,6 @@ export function areaSummary(
   }
 }
 
-export const wallHeightText = (scene: Scene) => m(scene.levels[0]!.heightM)
-
 export function photosSummary(scene: Scene): { assigned: number; total: number } {
   return {
     assigned: scene.photos.filter((p) => p.roomId !== null).length,

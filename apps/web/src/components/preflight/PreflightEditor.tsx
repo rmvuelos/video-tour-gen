@@ -32,7 +32,9 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const [mode, setMode] = useState<ViewMode>('plan')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [reveal, setReveal] = useState<{ point: Point; nonce: number } | null>(null)
-  const [announcement, setAnnouncement] = useState('')
+  // the nonce makes the same text twice a new node, which a screen reader says again
+  const [announcement, speak] = useState({ text: '', nonce: 0 })
+  const setAnnouncement = (text: string) => speak((prev) => ({ text, nonce: prev.nonce + 1 }))
   const detailsButton = useRef<HTMLButtonElement>(null)
   const root = useRef<HTMLDivElement>(null)
 
@@ -65,6 +67,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   const inspector = (
     <Inspector
       declaredAreaM2={declaredAreaM2}
+      onAnnounce={setAnnouncement}
       onCenter={(point, name) => {
         setAnnouncement(`Centered on ${name}`)
         setReveal((prev) => ({ point, nonce: (prev?.nonce ?? 0) + 1 }))
@@ -76,7 +79,7 @@ export function PreflightEditor({ planUrl, widthPx, heightPx, declaredAreaM2 }: 
   return (
     <div ref={root} tabIndex={-1} className="outline-none">
       <div role="status" className="sr-only">
-        {announcement}
+        {announcement.text && <span key={announcement.nonce}>{announcement.text}</span>}
       </div>
       <div
         inert={open}

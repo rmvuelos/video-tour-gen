@@ -8,29 +8,38 @@ import {
   locate,
   photosSummary,
   scaleSummary,
-  wallHeightText,
   type Selection,
 } from '../../lib/preflight/inspector-data'
+import { validateLevelHeight } from '../../lib/preflight/limits'
+import { removal } from '../../lib/preflight/nudge'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
 import { polygonArea } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
+import { NumberField } from './InspectorFields'
 import { ExpandableRow, Row } from './InspectorRows'
+import { SelectionFields } from './SelectionFields'
 
 type Props = {
   /** The m² the person declared for the project; the rooms are compared against it. */
   declaredAreaM2?: number | undefined
   /** Asked to bring a point (metres) into view on the canvas. */
   onCenter?: ((point: Point, name: string) => void) | undefined
+  /** Told to the role=status region of the editor. */
+  onAnnounce?: ((text: string) => void) | undefined
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'
 const typeName = (type: string) =>
   (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll('_', ' ')
 
-/** Read-only for now: nothing here changes the scene. */
-export function Inspector({ declaredAreaM2, onCenter }: Props) {
+const EDITABLE = new Set(['wall', 'opening', 'room'])
+// the rows that stay as text when the fields are inputs
+const TEXT_ROWS = new Set(['Area', 'Source'])
+
+/** The scene, or the selected element with its fields. */
+export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const heading = useRef<HTMLHeadingElement>(null)
@@ -47,30 +56,55 @@ export function Inspector({ declaredAreaM2, onCenter }: Props) {
     dispatch({ type: 'select', selection: next })
   }
 
+  const remove = () => {
+    const removed = removal(scene, selection)
+    if (!removed) return
+    takeFocus.current = true
+    dispatch(removed.action)
+    onAnnounce?.(removed.message)
+  }
+
   const details = describeSelection(scene, selection)
+  const editable = selection !== null && EDITABLE.has(selection.kind)
   return (
     <section
       aria-label="Inspector"
-      className="max-h-inspector overflow-y-auto rounded-card-lg bg-surface p-card shadow-card"
+      className="flex max-h-inspector min-h-0 flex-col rounded-card-lg bg-surface p-card shadow-card"
     >
       <Eyebrow>Edit your space</Eyebrow>
       <h2
         ref={heading}
         tabIndex={-1}
-        className="mt-1 mb-4 text-title-lg font-semibold text-fg outline-none"
+        className="mt-1 mb-4 shrink-0 text-title-lg font-semibold text-fg outline-none"
       >
         {details?.title ?? 'Scene'}
       </h2>
       {details ? (
         <>
-          <div className="border-t border-line">
-            {details.rows.map(([label, value]) => (
-              <Row key={label} label={label} value={value} />
-            ))}
+          <div
+            data-inspector-fields=""
+            className="min-h-0 flex-1 overflow-y-auto border-t border-line"
+          >
+            {editable && <SelectionFields kind={selection.kind} id={selection.id} />}
+            {details.rows
+              .filter(([label]) => !editable || TEXT_ROWS.has(label))
+              .map(([label, value]) => (
+                <Row key={label} label={label} value={value} />
+              ))}
           </div>
-          <Button variant="secondary" className="mt-4" onClick={() => pick(null)}>
-            Back to scene
-          </Button>
+          <div
+            data-inspector-footer=""
+            className="flex shrink-0 flex-wrap gap-2 border-t border-line bg-surface pt-3"
+          >
+            <Button variant="secondary" onClick={() => pick(null)}>
+              Back to scene
+            </Button>
+            {removal(scene, selection) && (
+              <Button variant="danger" onClick={remove}>
+                Delete
+              </Button>
+            )}
+          </div>
         </>
       ) : (
         <SceneRows declaredAreaM2={declaredAreaM2} onCenter={onCenter} pick={pick} />
@@ -84,7 +118,7 @@ function SceneRows({
   onCenter,
   pick,
 }: Props & { pick: (selection: Selection) => void }) {
-  const { state } = usePreflight()
+  const { state, dispatch } = usePreflight()
   const { scene } = state
   const scale = scaleSummary(scene)
   const area = areaSummary(scene, declaredAreaM2)
@@ -103,7 +137,7 @@ function SceneRows({
   }
 
   return (
-    <div className="border-t border-line">
+    <div className="min-h-0 flex-1 overflow-y-auto border-t border-line">
       <Row
         label="Scale"
         value={scale.text}
@@ -111,7 +145,14 @@ function SceneRows({
         note={scale.set ? undefined : 'Drawn at a default scale until you set it.'}
       />
       <Row label="Floor area" value={area.text} warn={area.warn} />
-      <Row label="Wall height" value={wallHeightText(scene)} />
+      <div data-row="" className="border-b border-line py-3">
+        <NumberField
+          label="Wall height"
+          value={scene.levels[0]!.heightM}
+          validate={(n) => validateLevelHeight(scene, n)}
+          onCommit={(heightM) => dispatch({ type: 'setLevelHeight', heightM })}
+        />
+      </div>
       <ExpandableRow label="Rooms" value={rooms.length}>
         <ul className="flex flex-col gap-2 text-body text-fg">
           {rooms.map((r) => (

@@ -19,7 +19,7 @@ test('/dev/preflight: a room is selected with the keyboard and the inspector sho
   await expect(room(page)).toHaveAttribute('aria-pressed', 'true')
   const inspector = page.getByRole('region', { name: 'Inspector' })
   await expect(inspector.getByRole('heading', { name: 'Room' })).toBeVisible()
-  await expect(inspector.getByText('Dormitorio', { exact: true })).toBeVisible()
+  await expect(inspector.getByLabel('Name')).toHaveValue('Dormitorio')
   await expect(inspector.getByText('7.2 m²')).toBeVisible()
   // Esc on the canvas clears it and the inspector goes back to the scene
   await room(page).focus()
