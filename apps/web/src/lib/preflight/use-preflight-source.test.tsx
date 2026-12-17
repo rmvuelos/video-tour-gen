@@ -68,14 +68,25 @@ describe('usePreflightSource', () => {
     await waitFor(() => expect(result.current.source).toBe('failed'))
   })
 
-  it('fails on a network error and reads everything again on reload', async () => {
+  it('fails on a network error and reads everything again on reload, still showing the failure', async () => {
     api.getSceneDraft.mockRejectedValueOnce(new Error('offline'))
     api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
     const { result } = renderHook(() => usePreflightSource('p1'))
     await waitFor(() => expect(result.current.source).toBe('failed'))
     act(() => result.current.reload())
-    expect(result.current.source).toBeNull()
+    expect(result.current).toMatchObject({ source: 'failed', reading: true })
     await waitFor(() => expect(result.current.source).toMatchObject({ revision: 1 }))
+    expect(result.current.reading).toBe(false)
+  })
+
+  it('empties the source on reload while it holds a draft, so the editor starts over', async () => {
+    api.getSceneDraft.mockResolvedValue({ revision: 1, schema_version: '0.1.0', scene: smallFlat })
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    api.getSceneDraft.mockResolvedValue({ revision: 2, schema_version: '0.1.0', scene: smallFlat })
+    act(() => result.current.reload())
+    expect(result.current.source).toBeNull()
+    await waitFor(() => expect(result.current.source).toMatchObject({ revision: 2 }))
   })
 
   it('signs again on a failed thumbnail without touching the draft', async () => {
