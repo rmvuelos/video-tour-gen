@@ -96,4 +96,30 @@ describe('saveNow', () => {
     expect(revision).toBeNull()
     await expect(result.current.saveNow()).resolves.toBeNull()
   })
+
+  test('answers null at once when the network fails, without the waits of the retries', async () => {
+    api.saveSceneDraft.mockRejectedValueOnce(new TypeError('offline'))
+    const { result, rerender } = setup()
+    rerender({ state: edit(1) })
+    let revision: number | null = 0
+    await act(async () => {
+      revision = await result.current.saveNow()
+    })
+    expect(revision).toBeNull()
+    expect(api.saveSceneDraft).toHaveBeenCalledTimes(2) // once, and once more it is asked again
+    expect(result.current.status).toBe('error')
+  })
+
+  test('cuts a retry wait short and tries once more', async () => {
+    api.saveSceneDraft.mockRejectedValueOnce(new TypeError('offline'))
+    api.saveSceneDraft.mockReturnValue(ok(4))
+    const { result, rerender } = setup()
+    rerender({ state: edit(1) })
+    await act(() => vi.advanceTimersByTimeAsync(800)) // failed, now waiting to retry
+    let revision: number | null = 0
+    await act(async () => {
+      revision = await result.current.saveNow()
+    })
+    expect(revision).toBe(4)
+  })
 })
