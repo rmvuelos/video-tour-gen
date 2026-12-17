@@ -89,7 +89,7 @@ export function Inspector({ declaredAreaM2, onCenter, onAnnounce }: Props) {
                 <Row key={label} label={label} value={value} />
               ))}
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="sticky bottom-0 mt-4 flex flex-wrap gap-2 bg-surface py-3">
             <Button variant="secondary" onClick={() => pick(null)}>
               Back to scene
             </Button>
