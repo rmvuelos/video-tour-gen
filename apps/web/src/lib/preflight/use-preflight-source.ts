@@ -3,19 +3,21 @@
 // list only signs derivatives. Signed URLs live 15 min, so the files are listed again when one
 // fails or the tab comes back; the draft is read once and never replaced from under the editor.
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { ApiRequestError } from '../api'
 import { getSceneDraft, getSceneVersion } from '../scene'
 import type { Scene } from '../scene/schema'
 import { getLatestJob, listFiles, type ProjectFile } from '../uploads'
 import { useResign } from '../use-resign'
 import { initialScene } from './initial-scene'
+import { deepEqual } from './same'
 import { asThumbUrl, type ThumbUrl } from './thumb-url'
 
 type Loaded = {
   revision: number
   scene: Scene
   fresh: boolean
-  /** The approved version the draft is the same as; null while it was never approved. */
-  version: number | null
+  /** The latest approved version and its scene; null while the project was never approved. */
+  version: { number: number; scene: Scene } | null
   files: ProjectFile[]
 }
 export type Source = Omit<Loaded, 'files'> & {
@@ -25,12 +27,26 @@ export type Source = Omit<Loaded, 'files'> & {
 
 const valid = (f: { status: string }) => f.status === 'valid'
 
-async function load(projectId: string, approved: boolean, signal: AbortSignal): Promise<Loaded> {
-  const [draft, { files }, version] = await Promise.all([
+/** `null` when nothing was approved yet (404); any other failure throws. */
+async function latestVersion(projectId: string, signal: AbortSignal) {
+  try {
+    const { version, scene } = await getSceneVersion(projectId, 'latest', signal)
+    return { number: version, scene }
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.status === 404) return null
+    throw error
+  }
+}
+
+async function load(projectId: string, signal: AbortSignal): Promise<Loaded> {
+  const [draft, { files }] = await Promise.all([
     getSceneDraft(projectId, signal),
     listFiles(projectId, signal),
-    approved ? getSceneVersion(projectId, 'latest', signal).then((v) => v.version) : null,
   ])
+  const found = draft ? await latestVersion(projectId, signal) : null
+  // the same scene, not just an equal one: an edit is then a scene that is not the version's
+  const version =
+    found && draft && deepEqual(found.scene, draft.scene) ? { ...found, scene: draft.scene } : found
   if (draft) return { revision: draft.revision, scene: draft.scene, fresh: false, version, files }
   // nothing analysed it: the first draft is the plan and the photos, and its first save is revision 0
   const job = await getLatestJob(projectId, signal)
@@ -55,8 +71,7 @@ function toSource({ files, ...rest }: Loaded): Source {
   return { ...rest, planUrl: plan?.plan_url ?? plan?.thumb_url ?? null, photoThumbs }
 }
 
-/** `approved`: the project is approved, so the draft is its latest version. */
-export function usePreflightSource(projectId: string, approved: boolean) {
+export function usePreflightSource(projectId: string) {
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null)
   const [reads, setReads] = useState(0)
   const [signs, setSigns] = useState(0)
@@ -66,7 +81,7 @@ export function usePreflightSource(projectId: string, approved: boolean) {
 
   useEffect(() => {
     const controller = new AbortController()
-    load(projectId, approved, controller.signal).then(
+    load(projectId, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return
         setLoaded(result)
@@ -79,7 +94,7 @@ export function usePreflightSource(projectId: string, approved: boolean) {
       },
     )
     return () => controller.abort()
-  }, [projectId, approved, reads])
+  }, [projectId, reads])
 
   useEffect(() => {
     if (signs === 0) return
