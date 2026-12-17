@@ -3,14 +3,21 @@
 // list only signs derivatives. Signed URLs live 15 min, so the files are listed again when one
 // fails or the tab comes back; the draft is read once and never replaced from under the editor.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { getSceneDraft } from '../scene'
+import { getSceneDraft, getSceneVersion } from '../scene'
 import type { Scene } from '../scene/schema'
 import { getLatestJob, listFiles, type ProjectFile } from '../uploads'
 import { useResign } from '../use-resign'
 import { initialScene } from './initial-scene'
 import { asThumbUrl, type ThumbUrl } from './thumb-url'
 
-type Loaded = { revision: number; scene: Scene; fresh: boolean; files: ProjectFile[] }
+type Loaded = {
+  revision: number
+  scene: Scene
+  fresh: boolean
+  /** The approved version the draft is the same as; null while it was never approved. */
+  version: number | null
+  files: ProjectFile[]
+}
 export type Source = Omit<Loaded, 'files'> & {
   planUrl: string | null
   photoThumbs: Record<string, ThumbUrl>
@@ -18,12 +25,13 @@ export type Source = Omit<Loaded, 'files'> & {
 
 const valid = (f: { status: string }) => f.status === 'valid'
 
-async function load(projectId: string, signal: AbortSignal): Promise<Loaded> {
-  const [draft, { files }] = await Promise.all([
+async function load(projectId: string, approved: boolean, signal: AbortSignal): Promise<Loaded> {
+  const [draft, { files }, version] = await Promise.all([
     getSceneDraft(projectId, signal),
     listFiles(projectId, signal),
+    approved ? getSceneVersion(projectId, 'latest', signal).then((v) => v.version) : null,
   ])
-  if (draft) return { revision: draft.revision, scene: draft.scene, fresh: false, files }
+  if (draft) return { revision: draft.revision, scene: draft.scene, fresh: false, version, files }
   // nothing analysed it: the first draft is the plan and the photos, and its first save is revision 0
   const job = await getLatestJob(projectId, signal)
   const plan = job.files.find((f) => f.kind === 'plan' && valid(f))
@@ -35,7 +43,7 @@ async function load(projectId: string, signal: AbortSignal): Promise<Loaded> {
     heightPx: plan.height,
     photoIds,
   })
-  return { revision: 0, scene, fresh: true, files }
+  return { revision: 0, scene, fresh: true, version: null, files }
 }
 
 function toSource({ files, ...rest }: Loaded): Source {
@@ -47,7 +55,8 @@ function toSource({ files, ...rest }: Loaded): Source {
   return { ...rest, planUrl: plan?.plan_url ?? plan?.thumb_url ?? null, photoThumbs }
 }
 
-export function usePreflightSource(projectId: string) {
+/** `approved`: the project is approved, so the draft is its latest version. */
+export function usePreflightSource(projectId: string, approved: boolean) {
   const [loaded, setLoaded] = useState<Loaded | 'failed' | null>(null)
   const [reads, setReads] = useState(0)
   const [signs, setSigns] = useState(0)
@@ -57,7 +66,7 @@ export function usePreflightSource(projectId: string) {
 
   useEffect(() => {
     const controller = new AbortController()
-    load(projectId, controller.signal).then(
+    load(projectId, approved, controller.signal).then(
       (result) => {
         if (controller.signal.aborted) return
         setLoaded(result)
@@ -70,7 +79,7 @@ export function usePreflightSource(projectId: string) {
       },
     )
     return () => controller.abort()
-  }, [projectId, reads])
+  }, [projectId, approved, reads])
 
   useEffect(() => {
     if (signs === 0) return

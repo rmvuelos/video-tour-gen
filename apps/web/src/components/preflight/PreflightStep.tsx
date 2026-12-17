@@ -138,7 +138,10 @@ function Workspace({
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
 export function PreflightStep({ project }: Props) {
-  const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
+  const { source, reading, reload, refresh, onThumbError } = usePreflightSource(
+    project.id,
+    project.status === 'approved',
+  )
   // one polite region for the whole step, which outlives the reload of the draft below
   const [said, setSaid] = useState({ text: '', nonce: 0 })
   const say = useCallback((text: string) => setSaid((p) => ({ text, nonce: p.nonce + 1 })), [])
