@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import { reviewItems } from '../../lib/preflight/approval'
 import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import { usePreflight } from '../../lib/preflight/context'
@@ -28,6 +28,8 @@ type Props = {
   problems?: readonly string[] | undefined
   /** The plan image did not load. */
   onPlanError?: (() => void) | undefined
+  /** A card over the plan (no draft yet, an analysis running): all else waits, out of reach. */
+  idle?: ReactNode
 }
 
 /**
@@ -42,6 +44,7 @@ export function PreflightEditor({
   photoThumbs,
   problems,
   onPlanError,
+  idle,
 }: Props) {
   const { state } = usePreflight()
   const wide = useMinWidth('--breakpoint-editor')
@@ -135,7 +138,7 @@ export function PreflightEditor({
       >
         <div className="relative">
           {!wide && (
-            <div className="mb-3 flex justify-end">
+            <div inert={idle !== undefined} className="mb-3 flex justify-end">
               <Button
                 ref={detailsButton}
                 variant="secondary"
@@ -149,48 +152,55 @@ export function PreflightEditor({
             </div>
           )}
           <div className="relative">
-            <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
+            <div inert={idle !== undefined}>
+              <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
+                {mode === 'plan' ? (
+                  <ToolBar tool={tool} onTool={pickTool} disabled={state.locked} />
+                ) : (
+                  <span />
+                )}
+                <ViewToggle
+                  mode={mode}
+                  onChange={(next) => {
+                    setMode(next)
+                    setReveal(null) // consumed: coming back to the plan must not centre again
+                  }}
+                />
+              </div>
               {mode === 'plan' ? (
-                <ToolBar tool={tool} onTool={pickTool} disabled={state.locked} />
+                <PlanCanvas
+                  planUrl={planUrl}
+                  widthPx={widthPx}
+                  heightPx={heightPx}
+                  reveal={reveal}
+                  chips={chips}
+                  onAnnounce={setAnnouncement}
+                  tool={tool}
+                  onTool={pickTool}
+                  problems={problems}
+                  onPlanError={onPlanError}
+                  onScaleLine={(aPx, bPx) => {
+                    scaleOpener.current = canvas()
+                    setCalibrating({ initial: { aPx, bPx } })
+                  }}
+                />
               ) : (
-                <span />
+                <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
+                  <Suspense fallback={<p className="p-6">Loading 3D view…</p>}>
+                    <SceneView scene={state.scene} />
+                  </Suspense>
+                  <ChipRow left={chips.left} right={chips.right} />
+                </div>
               )}
-              <ViewToggle
-                mode={mode}
-                onChange={(next) => {
-                  setMode(next)
-                  setReveal(null) // consumed: coming back to the plan must not centre again
-                }}
-              />
             </div>
-            {mode === 'plan' ? (
-              <PlanCanvas
-                planUrl={planUrl}
-                widthPx={widthPx}
-                heightPx={heightPx}
-                reveal={reveal}
-                chips={chips}
-                onAnnounce={setAnnouncement}
-                tool={tool}
-                onTool={pickTool}
-                problems={problems}
-                onPlanError={onPlanError}
-                onScaleLine={(aPx, bPx) => {
-                  scaleOpener.current = canvas()
-                  setCalibrating({ initial: { aPx, bPx } })
-                }}
-              />
-            ) : (
-              <div className="relative min-h-canvas rounded-card-lg bg-surface pt-16 pb-24">
-                <Suspense fallback={<p className="p-6">Loading 3D view…</p>}>
-                  <SceneView scene={state.scene} />
-                </Suspense>
-                <ChipRow left={chips.left} right={chips.right} />
+            {idle && (
+              <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+                {idle}
               </div>
             )}
           </div>
         </div>
-        {wide && inspector}
+        {wide && (idle === undefined ? inspector : <div inert>{inspector}</div>)}
       </div>
       {open && (
         <Drawer

@@ -14,6 +14,8 @@ function Lock() {
 }
 
 function setup(locked: boolean, idle?: React.ReactNode) {
+  document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
+  document.documentElement.style.setProperty('--breakpoint-sheet', '48rem')
   window.matchMedia = vi.fn(() => ({
     matches: true,
     addEventListener: () => {},
