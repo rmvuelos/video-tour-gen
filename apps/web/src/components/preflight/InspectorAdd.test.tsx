@@ -209,7 +209,7 @@ describe('Add room by corners', () => {
       corners([
         ['0', '0'],
         ['a', '0'],
-        ['2', ''],
+        ['2', 'b'],
       ]),
     )
     await user.click(screen.getByRole('button', { name: 'Add room from corners' }))

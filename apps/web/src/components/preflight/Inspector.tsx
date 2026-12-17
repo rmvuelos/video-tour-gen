@@ -13,13 +13,12 @@ import {
 import { validateLevelHeight } from '../../lib/preflight/limits'
 import { removal } from '../../lib/preflight/nudge'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
-import { enclosedSpaces } from '../../lib/preflight/regions'
 import { polygonArea } from '../../lib/scene/geometry'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
 import { NumberField } from './InspectorFields'
-import { AddRoomList, AddWallForm } from './InspectorAdd'
+import { AddRoomByCorners, AddRoomList, AddWallForm, offeredSpaces } from './InspectorAdd'
 import { ExpandableRow, Row } from './InspectorRows'
 import { SelectionFields } from './SelectionFields'
 
@@ -222,8 +221,9 @@ function SceneRows({
       <ExpandableRow label="Add wall" value="">
         <AddWallForm onAdded={onAdded} />
       </ExpandableRow>
-      <ExpandableRow label="Add room" value={enclosedSpaces(scene).length}>
+      <ExpandableRow label="Add room" value={offeredSpaces(scene).length}>
         <AddRoomList onAdded={onAdded} />
+        <AddRoomByCorners onAdded={onAdded} />
       </ExpandableRow>
       <div className="pt-4">
         <Eyebrow>Materials</Eyebrow>

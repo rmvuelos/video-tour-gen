@@ -43,7 +43,7 @@ export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
       aria-label="Tools"
       className="flex items-center gap-1 rounded-[19px] bg-surface p-1 shadow-card"
       onKeyDown={(e) => {
-        const asked = e.ctrlKey || e.metaKey || e.altKey ? null : toolForKey(e.key)
+        const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
         if (!asked) return
         e.preventDefault()
         onTool(asked)

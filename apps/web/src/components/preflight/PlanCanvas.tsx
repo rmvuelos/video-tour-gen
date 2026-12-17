@@ -99,6 +99,7 @@ export function PlanCanvas({
     size,
     calibration,
     panning: nav.panReady,
+    tool,
     onAnnounce,
   })
 
@@ -171,7 +172,7 @@ export function PlanCanvas({
       if (e.ctrlKey || e.metaKey) tools.cancel() // undo and redo drop what was half drawn
       return
     }
-    const asked = e.ctrlKey || e.metaKey || e.altKey ? null : toolForKey(e.key)
+    const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
     if (asked) {
       e.preventDefault()
       return onTool?.(asked)

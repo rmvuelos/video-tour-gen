@@ -1,4 +1,6 @@
 import {
+  useEffect,
+  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -7,9 +9,10 @@ import {
 } from 'react'
 import { usePreflight } from '../../lib/preflight/context'
 import { actions } from '../../lib/preflight/editor'
-import { existingRoomAt, roomPolygonAt, selfIntersects } from '../../lib/preflight/regions'
+import { LIMITS, validateNewRoom, validateNewWall } from '../../lib/preflight/limits'
+import { existingRoomAt, roomPolygonAt } from '../../lib/preflight/regions'
 import { snapPoint, type Snap } from '../../lib/preflight/snap'
-import { wallThickness, type Tool } from '../../lib/preflight/tools'
+import { TOOLS, wallThickness, type Tool } from '../../lib/preflight/tools'
 import type { View } from '../../lib/preflight/viewport'
 import { polygonArea } from '../../lib/scene/geometry'
 import type { Calibration, Point } from '../../lib/scene/schema'
@@ -18,7 +21,6 @@ import { usePlanPointer } from './use-plan-pointer'
 
 const SNAP_PX = 10
 const MIN_STEP_M = 0.05 // a click closer than this to the last corner is the same corner
-const MIN_ROOM_M2 = 0.5 // the backend's minimum
 
 type Draft = { tool: Tool; points: Point[]; hover: Point | null }
 export type Preview = { kind: 'wall' | 'room'; points: Point[]; hover: Point | null }
@@ -46,11 +48,25 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
   const [draft, setDraft] = useState<Draft>({ tool, points: [], hover: null })
   // another tool, another drawing: what was half drawn is dropped (adjusting state while rendering)
   const current = draft.tool === tool ? draft : { tool, points: [], hover: null }
-  if (draft.tool !== tool) setDraft(current)
+  const [dropped, setDropped] = useState<{ tool: Tool } | null>(null) // new object each time
+  if (draft.tool !== tool) {
+    setDraft(current)
+    if (draft.points.length > 0) setDropped({ tool: draft.tool })
+  }
   const { points } = current
   const last = points.at(-1)
   const radiusM = SNAP_PX * metresPerScreenPx
   const say = (text: string) => onAnnounce?.(text)
+  const toolLabel = TOOLS.find((t) => t.tool === tool)?.label
+  const announce = useRef(onAnnounce)
+  useEffect(() => {
+    announce.current = onAnnounce
+  })
+  useEffect(() => {
+    if (dropped === null) return
+    const what = dropped.tool === 'wall' ? 'Wall finished' : 'Outline discarded'
+    announce.current?.(`${what}. ${toolLabel} tool`)
+  }, [dropped, toolLabel])
   const set = (next: Point[], hover: Point | null = null) => setDraft({ tool, points: next, hover })
 
   const snapAt = (e: { clientX: number; clientY: number; altKey: boolean }, from?: Point): Snap =>
@@ -62,11 +78,16 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     if (e.detail >= 2) return last ? finishWall() : undefined
     const { point } = snapAt(e, last)
     if (!last) {
+      if (point.some((v) => Math.abs(v) > LIMITS.coord)) {
+        return say(`Within ${LIMITS.coord} m of the origin`)
+      }
       set([point])
       say('Wall started. Click each corner; double-click or Esc to finish.')
       return
     }
     if (dist(point, last) < MIN_STEP_M) return
+    const problem = validateNewWall(scene, last, point)
+    if (problem) return say(problem)
     dispatch(actions.addWall(last, point, wallThickness(scene, last, point)))
     set([...points, point])
     say(`Wall added, ${dist(point, last).toFixed(2)} m`)
@@ -78,9 +99,8 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
   }
 
   function closeOutline() {
-    if (points.length < 3) return say('A room needs at least three corners')
-    if (selfIntersects(points)) return say('The outline crosses itself')
-    if (polygonArea(points) < MIN_ROOM_M2) return say('Too small: a room needs at least 0.5 m²')
+    const problem = validateNewRoom(scene, points)
+    if (problem) return say(problem)
     dispatch(actions.addRoom(points))
     set([])
     say(`Room added, ${polygonArea(points).toFixed(1)} m². Name it in the inspector.`)
@@ -93,6 +113,8 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
         return say('No closed loop of walls here. Hold Shift and click to draw the outline.')
       }
       if (existingRoomAt(scene, polygon)) return say('That space already is a room')
+      const problem = validateNewRoom(scene, polygon)
+      if (problem) return say(problem)
       dispatch(actions.addRoom(polygon))
       return say(`Room added, ${polygonArea(polygon).toFixed(1)} m². Name it in the inspector.`)
     }
@@ -100,6 +122,7 @@ export function usePlanTools({ ref, view, size, calibration, tool, onAnnounce }:
     const { point } = snapAt(e, last)
     if (points.length >= 3 && dist(point, points[0]!) <= radiusM) return closeOutline()
     if (last && dist(point, last) < MIN_STEP_M) return
+    if (points.length >= LIMITS.vertices) return say(`At most ${LIMITS.vertices} corners`)
     set([...points, point])
   }
 

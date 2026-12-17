@@ -17,6 +17,7 @@ import type { Calibration, Point } from '../../lib/scene/schema'
 import { roundMm, usePlanPointer } from './use-plan-pointer'
 import type { Size } from '../../lib/use-element-size'
 import type { View } from '../../lib/preflight/viewport'
+import type { Tool } from '../../lib/preflight/tools'
 
 const HANDLE_PX = 12 // screen pixels: how close counts as on an end, on a wall, on a snap point
 const HIT_PX = 10
@@ -42,6 +43,8 @@ type Options = {
   calibration: Cal
   /** Pan with space held: the press is the view's, not an edit. */
   panning: boolean
+  /** Changing tool drops a drag in progress. */
+  tool: Tool
   onAnnounce: ((text: string) => void) | undefined
 }
 
@@ -49,7 +52,7 @@ type Options = {
  * Editing on the plan with the Select tool: keys for the selected element (move, delete, undo)
  * and dragging a wall or one of its ends. A drag is one gesture: one undo step, Esc undoes it.
  */
-export function usePlanEdit({ ref, view, size, calibration, panning, onAnnounce }: Options) {
+export function usePlanEdit({ ref, view, size, calibration, panning, tool, onAnnounce }: Options) {
   const { state, dispatch } = usePreflight()
   const { scene, selection } = state
   const drag = useRef<Drag | null>(null)
@@ -80,6 +83,7 @@ export function usePlanEdit({ ref, view, size, calibration, panning, onAnnounce 
       cancel()
     }
   }, [stop])
+  useEffect(() => stop(true), [tool, stop])
   useEffect(() => {
     if (refocus.current === undefined) return
     const key = refocus.current

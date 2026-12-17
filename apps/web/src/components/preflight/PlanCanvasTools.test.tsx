@@ -355,7 +355,7 @@ describe('changing tool with something half done', () => {
 
   test('drops a drag in progress', () => {
     const { to } = setup('select', smallFlat)
-    screen.getAllByRole('button', { name: /^Wall 2,/ })[0]!.click()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Wall 2,/ })[0]!)
     pointer('pointerdown', client([8, 4]))
     pointer('pointermove', client([9, 4]))
     expect(walls()[1]!.b).toEqual([9, 4])
