@@ -42,7 +42,7 @@ describe('Field', () => {
         {(props) => <Input {...props} />}
       </Field>,
     )
-    expect(screen.getByRole('textbox', { name: 'Area (required)' })).toBeRequired()
+    expect(screen.getByRole('textbox', { name: 'Area, required' })).toBeRequired()
   })
 
   it('does not let a disabled input take typing', async () => {
