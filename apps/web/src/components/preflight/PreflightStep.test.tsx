@@ -135,7 +135,8 @@ describe('a project nobody analysed', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Start tracing' })).toBeNull()
     // reviewing and approving stay possible, so the bar is there from the start
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeInTheDocument()
+    expect((await canvas()).closest('[inert]')).toBeNull() // the plan can still be looked at
   })
 
   it('makes the first save with revision 0', async () => {

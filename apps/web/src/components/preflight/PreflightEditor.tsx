@@ -37,6 +37,8 @@ type Props = {
   onPlanError?: (() => void) | undefined
   /** A card over the plan (no draft yet, an analysis running): all else waits, out of reach. */
   idle?: ReactNode
+  /** False: the card only says something (a phone, where nothing is traced) and the plan stays usable. */
+  idleBlocks?: boolean
 }
 
 /**
@@ -52,8 +54,10 @@ export function PreflightEditor({
   problems,
   onPlanError,
   idle,
+  idleBlocks = true,
 }: Props) {
   const { state } = usePreflight()
+  const blocked = idle !== undefined && idleBlocks
   const root = useRef<HTMLDivElement>(null)
   // side by side needs room for a plan worth tracing on: what the editor has, not the screen
   // (a 1280 px screen with the app's sidebar leaves it under 900 px)
@@ -153,7 +157,7 @@ export function PreflightEditor({
       >
         <div className="relative">
           {!wide && (
-            <div inert={idle !== undefined} className="mb-3 flex justify-end">
+            <div inert={blocked} className="mb-3 flex justify-end">
               <Button
                 ref={detailsButton}
                 variant="secondary"
@@ -167,7 +171,7 @@ export function PreflightEditor({
             </div>
           )}
           <div className="relative">
-            <div inert={idle !== undefined}>
+            <div inert={blocked}>
               <div className="pointer-events-none absolute top-6 right-6 left-6 z-10 flex flex-wrap items-start justify-between gap-3 max-sm:pointer-events-auto max-sm:static max-sm:mb-3 [&>*]:pointer-events-auto">
                 {mode === 'plan' ? (
                   <ToolBar
@@ -217,13 +221,15 @@ export function PreflightEditor({
               )}
             </div>
             {idle && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center p-6 max-sm:items-start max-sm:pt-36">
+              <div
+                className={`absolute inset-0 z-20 flex items-center justify-center p-6 max-sm:items-start max-sm:pt-36 ${blocked ? '' : 'pointer-events-none'}`}
+              >
                 {idle}
               </div>
             )}
           </div>
         </div>
-        {wide && (idle === undefined ? inspector : <div inert>{inspector}</div>)}
+        {wide && (blocked ? <div inert>{inspector}</div> : inspector)}
       </div>
       {open && (
         <Drawer

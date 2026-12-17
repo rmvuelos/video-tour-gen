@@ -4,6 +4,7 @@ import { issueKeys, issuePlace } from '../../lib/preflight/issues'
 import { usePreflightSource, type Source } from '../../lib/preflight/use-preflight-source'
 import { useAutosave } from '../../lib/preflight/autosave'
 import type { Project } from '../../lib/projects'
+import { useMinWidth } from '../../lib/use-min-width'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
@@ -27,9 +28,17 @@ type Props = {
 
 const PILL = 'rounded-pill bg-control px-3 py-1 text-label font-medium text-fg'
 
-function IdleCard({ analyzing, onStart }: { analyzing: boolean; onStart: () => void }) {
+function IdleCard({
+  analyzing,
+  phone,
+  onStart,
+}: {
+  analyzing: boolean
+  phone: boolean
+  onStart: () => void
+}) {
   return (
-    <Card className="flex max-w-md flex-col items-center gap-4 p-6 text-center">
+    <Card className="pointer-events-auto flex max-w-md flex-col items-center gap-4 p-6 text-center">
       {analyzing ? (
         <>
           <p id="reading" className="text-body">
@@ -37,6 +46,8 @@ function IdleCard({ analyzing, onStart }: { analyzing: boolean; onStart: () => v
           </p>
           <ProgressBar labelledBy="reading" />
         </>
+      ) : phone ? (
+        <p className="text-body">Review your plan here. Tracing needs a larger screen.</p>
       ) : (
         <>
           <p className="text-body">Start by setting the scale and tracing the outer walls</p>
@@ -87,6 +98,8 @@ function Workspace({
   const analyzing = project.status === 'analyzing'
   const conflict = save.status === 'conflict' ? save.code : approval.remote
   const [started, setStarted] = useState(!source.fresh)
+  // nothing is traced on a phone (the editor drops those tools): there is nothing to start
+  const phone = !useMinWidth('--breakpoint-sheet')
   const [failedPlan, setFailedPlan] = useState<string | null>(null)
   const [tour, setTour] = useState(false)
   const heading = useId()
@@ -173,10 +186,12 @@ function Workspace({
               setFailedPlan(source.planUrl)
               onThumbError()
             }}
+            idleBlocks={analyzing || !phone}
             idle={
               analyzing || !started ? (
                 <IdleCard
                   analyzing={analyzing}
+                  phone={phone}
                   onStart={() => {
                     setStarted(true)
                     focusPlan()
@@ -185,7 +200,7 @@ function Workspace({
               ) : undefined
             }
           />
-          {!analyzing && started && (
+          {!analyzing && (started || phone) && (
             <PreflightBar
               mode={approval.mode}
               help={approval.help}
