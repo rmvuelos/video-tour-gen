@@ -217,7 +217,7 @@ export function PreflightEditor({
               )}
             </div>
             {idle && (
-              <div className="absolute inset-0 z-20 flex items-center justify-center p-6">
+              <div className="absolute inset-0 z-20 flex items-center justify-center p-6 max-sm:items-start max-sm:pt-36">
                 {idle}
               </div>
             )}
