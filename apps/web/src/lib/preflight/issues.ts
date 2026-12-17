@@ -50,9 +50,9 @@ const DRAWN = new Set(['wall', 'opening', 'room'])
 
 /** The keys (`kind:id`) of the walls, openings and rooms of the canvas that have a problem. */
 export function issueKeys(scene: Scene, issues: readonly SceneIssue[]): string[] {
-  const keys = issues
-    .map((issue) => issuePlace(scene, issue.path)?.selection)
-    .filter((selection) => selection !== undefined && DRAWN.has(selection.kind))
-    .map((selection) => itemKey(selection))
+  const keys = issues.flatMap((issue) => {
+    const selection = issuePlace(scene, issue.path)?.selection
+    return selection && DRAWN.has(selection.kind) ? [itemKey(selection)] : []
+  })
   return [...new Set(keys)]
 }
