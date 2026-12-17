@@ -8,15 +8,22 @@ export function SnapGuide({ snap, px, scale }: { snap: Snap; px: Point; scale: n
   const r = 7 / scale
   return (
     <g data-snap-guide={snap.kind} pointerEvents="none" fill="none">
-      <circle
-        cx={px[0]}
-        cy={px[1]}
-        r={r}
-        className="stroke-accent"
-        strokeWidth={2}
-        vectorEffect="non-scaling-stroke"
-      />
-      <circle cx={px[0]} cy={px[1]} r={r / 3} className="fill-accent" />
+      {/* the focus colour on a surface outline reads on a light plan and on a dark one */}
+      {[
+        ['stroke-surface', 5],
+        ['stroke-focus', 2],
+      ].map(([className, width]) => (
+        <circle
+          key={className}
+          cx={px[0]}
+          cy={px[1]}
+          r={r}
+          className={className as string}
+          strokeWidth={width as number}
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
+      <circle cx={px[0]} cy={px[1]} r={r / 3} className="fill-focus" />
     </g>
   )
 }
@@ -55,6 +62,16 @@ function WallPreview({
   scale: number
 }) {
   const size = 14 / scale // the text keeps its screen size at any zoom
+  // beside the segment, on its upper side, so it does not sit on the labels of the rooms
+  const [dx, dy] = to ? [to[0] - from[0], to[1] - from[1]] : [0, 0]
+  const length = Math.hypot(dx, dy) || 1
+  const side = dx < 0 ? 1 : -1
+  const at: Point = to
+    ? [
+        (from[0] + to[0]) / 2 + (side * -dy * (20 / scale)) / length,
+        (from[1] + to[1]) / 2 + (side * dx * (20 / scale)) / length,
+      ]
+    : from
   return (
     <g data-preview="wall" pointerEvents="none" fill="none">
       <circle cx={from[0]} cy={from[1]} r={4 / scale} className="fill-focus" />
@@ -62,9 +79,9 @@ function WallPreview({
         <>
           <PreviewLine from={from} to={to} />
           <text
-            x={(from[0] + to[0]) / 2}
-            y={(from[1] + to[1]) / 2}
-            dy="-0.6em"
+            x={at[0]}
+            y={at[1]}
+            dominantBaseline="middle"
             textAnchor="middle"
             fontSize={size}
             fontWeight={600}

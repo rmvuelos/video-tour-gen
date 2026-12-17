@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import image from '../../assets/icons/image.svg'
 import room from '../../assets/icons/room.svg'
 import select from '../../assets/icons/select.svg'
@@ -37,18 +37,28 @@ const TOOL_ICONS: Record<Tool, string> = { select, wall, room }
 
 /** One icon button per tool (gate §3.2). Its letter works with the focus on the bar too. */
 export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => void }) {
+  const helpId = useId()
+  // Esc hides the tooltips until the pointer leaves or the focus moves (WCAG 1.4.13)
+  const [tipsOff, setTipsOff] = useState(false)
   return (
     <div
       role="toolbar"
       aria-label="Tools"
+      aria-describedby={helpId}
       className="flex items-center gap-1 rounded-[19px] bg-surface p-1 shadow-card"
+      onPointerLeave={() => setTipsOff(false)}
+      onFocus={() => setTipsOff(false)}
       onKeyDown={(e) => {
+        if (e.key === 'Escape') setTipsOff(true)
         const asked = e.ctrlKey || e.metaKey || e.altKey || e.shiftKey ? null : toolForKey(e.key)
         if (!asked) return
         e.preventDefault()
         onTool(asked)
       }}
     >
+      <span id={helpId} className="sr-only">
+        {`Shortcuts: ${TOOLS.map((t) => `${t.key.toUpperCase()} ${t.label}`).join(', ')}`}
+      </span>
       {TOOLS.map((t) => (
         <button
           key={t.tool}
@@ -57,14 +67,17 @@ export function ToolBar({ tool, onTool }: { tool: Tool; onTool: (tool: Tool) => 
           aria-pressed={tool === t.tool}
           aria-keyshortcuts={t.key.toUpperCase()}
           onClick={() => onTool(t.tool)}
-          className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-pill ${tool === t.tool ? 'bg-selected text-fg' : 'text-fg-muted hover:bg-control'}`}
+          className={`group relative flex min-h-10 min-w-10 cursor-pointer items-center justify-center rounded-pill ${tool === t.tool ? 'bg-action text-fg-on-action' : 'text-fg-muted hover:bg-control'}`}
         >
           <Icon src={TOOL_ICONS[t.tool]} size="sm" />
           <span
+            data-tooltip=""
             aria-hidden="true"
-            className="pointer-events-none absolute top-full left-1/2 z-20 mt-2 hidden -translate-x-1/2 rounded-control bg-action px-2 py-1 text-caption whitespace-nowrap text-fg-on-action group-hover:block group-focus-visible:block"
+            className={`absolute top-full left-1/2 z-20 hidden -translate-x-1/2 pt-2 ${tipsOff ? '' : 'group-hover:block group-focus-visible:block'}`}
           >
-            {`${t.label} (${t.key.toUpperCase()})`}
+            <span className="block rounded-control bg-action px-2 py-1 text-caption whitespace-nowrap text-fg-on-action">
+              {`${t.label} (${t.key.toUpperCase()})`}
+            </span>
           </span>
         </button>
       ))}
