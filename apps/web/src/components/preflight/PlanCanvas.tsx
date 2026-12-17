@@ -33,7 +33,7 @@ import { usePlanView } from './use-plan-view'
 import { ZoomControls } from './ZoomControls'
 
 const HELP =
-  'Arrow keys move between elements; Enter selects; Esc clears. With an element selected, the arrow keys move it 5 cm (Shift 50 cm), Delete removes it and Esc deselects it. Ctrl+Z undoes, Ctrl+Shift+Z redoes. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
+  'Arrow keys move between elements; Enter selects; Esc clears. With an element selected and focused, the arrow keys move it 5 cm (Shift 50 cm); Delete removes it and Esc deselects it, after which the arrows walk the elements again. Ctrl+Z undoes, Ctrl+Shift+Z redoes. Zoom + − 0 or Ctrl+wheel, pan Alt+arrows.'
 const EDGE_PX = 8 // an element closer than this to the edge of the canvas counts as hidden
 const CONTROLS_BAND_PX = 80 // the strip along the bottom that the controls and chips cover
 const FALLBACK_SIZE = { width: 1071, height: 515 } // the Figma canvas, until it is measured
@@ -95,8 +95,16 @@ export function PlanCanvas({
   })
 
   const onSelect = useCallback<ItemProps['onSelect']>(
-    (kind, id) => dispatch({ type: 'select', selection: { kind, id } }),
-    [dispatch],
+    (kind, id) => {
+      dispatch({ type: 'select', selection: { kind, id } })
+      const label = items.find((i) => itemKey(i) === `${kind}:${id}`)?.label
+      if (label) {
+        onAnnounce?.(
+          `${label.split(',')[0]} selected. Arrows move it 5 cm, Shift 50 cm, Esc to deselect`,
+        )
+      }
+    },
+    [dispatch, items, onAnnounce],
   )
   const onFocusItem = useCallback<ItemProps['onFocusItem']>((kind, id, visible) => {
     setFocused({ key: `${kind}:${id}`, visible })
