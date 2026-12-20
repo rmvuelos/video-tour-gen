@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Alert } from '../components/ui/Alert'
 import { PageTitle } from '../components/PageTitle'
@@ -11,6 +11,7 @@ import { Uploader } from '../components/Uploader'
 import { ApiRequestError } from '../lib/api'
 import { getProject, type Project } from '../lib/projects'
 import { useDocumentTitle } from '../lib/use-document-title'
+import { useAnalyzePoll } from '../lib/use-analyze-poll'
 import { useProjectCrumb } from '../lib/use-project-crumb'
 
 // After a job finishes the project may take a moment to show its new status.
@@ -25,12 +26,14 @@ function ProjectBody({
   onSettled,
   onNotEditable,
   onStale,
+  stuck,
 }: {
   project: Project
   onSubmitted: () => void
   onSettled: () => void
   onNotEditable: () => void
   onStale: () => void
+  stuck: boolean
 }) {
   // Back to uploads from step 02: the same files, only to look at (D-31).
   const [uploads, setUploads] = useState(false)
@@ -57,6 +60,7 @@ function ProjectBody({
           project={project}
           onBack={() => setUploads(true)}
           onStale={onStale}
+          stuck={stuck}
         />
       )
     case 'draft':
@@ -133,7 +137,12 @@ function ProjectView({ id }: { id: string }) {
     }
   }, [id, reads])
 
-  const reread = () => setReads((n) => n + 1)
+  const reread = useCallback(() => setReads((n) => n + 1), [])
+  const stuck = useAnalyzePoll(
+    id,
+    !!state && 'project' in state && state.project.status === 'analyzing',
+    reread,
+  )
   const tryAgain = () => {
     if (retrying) return
     expecting.current = false
@@ -180,6 +189,7 @@ function ProjectView({ id }: { id: string }) {
         }}
         onNotEditable={reread}
         onStale={reread}
+        stuck={stuck}
       />
     </div>
   )

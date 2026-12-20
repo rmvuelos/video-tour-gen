@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   getSceneVersion: vi.fn(),
   listFiles: vi.fn(),
   getLatestJob: vi.fn(),
+  skipAnalyze: vi.fn(),
 }))
 vi.mock('../../lib/scene', async (importActual) => ({
   ...(await importActual<typeof import('../../lib/scene')>()),
@@ -21,6 +22,7 @@ vi.mock('../../lib/scene', async (importActual) => ({
 vi.mock('../../lib/uploads', () => ({
   listFiles: api.listFiles,
   getLatestJob: api.getLatestJob,
+  skipAnalyze: api.skipAnalyze,
 }))
 
 import { SceneConflictError, SceneInvalidError } from '../../lib/scene'
@@ -37,7 +39,7 @@ const listing = {
   files: [{ id: PLAN, kind: 'plan', status: 'valid', thumb_url: 'https://signed.test/plan?t=1' }],
 }
 
-function setup(status: Project['status'] = 'preflight', phone = false) {
+function setup(status: Project['status'] = 'preflight', phone = false, stuck = false) {
   // jsdom has no CSS or viewport: a wide screen, so the inspector sits beside the canvas
   document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
   document.documentElement.style.setProperty('--breakpoint-sheet', '48rem')
@@ -48,7 +50,7 @@ function setup(status: Project['status'] = 'preflight', phone = false) {
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
   const ui = (next: Project['status']) => (
-    <PreflightStep project={project(next)} onBack={() => {}} />
+    <PreflightStep project={project(next)} onBack={() => {}} stuck={stuck} />
   )
   const view = render(ui(status))
   return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
@@ -237,5 +239,24 @@ describe('what the server answers to a save', () => {
     expect(screen.getByText('Changes not saved: fix the marked items')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Show Door on wall/ }))
     expect(screen.getByRole('heading', { name: /Door/ })).toBeInTheDocument()
+  })
+
+  it('offers to continue without suggestions only while a stuck analysis blocks the editor', async () => {
+    api.skipAnalyze.mockResolvedValue(undefined)
+    const { user, status } = setup('analyzing', false, true)
+    await user.click(await screen.findByRole('button', { name: 'Continue without suggestions' }))
+    expect(api.skipAnalyze).toHaveBeenCalledWith('p1')
+    status('ready')
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Continue without suggestions' })).toBeNull(),
+    )
+  })
+
+  it('does not offer it when the analysis is not stuck, nor once the project is ready', async () => {
+    const first = setup('analyzing')
+    await canvas()
+    expect(screen.queryByText('Suggestions are taking too long.')).toBeNull()
+    first.status('ready')
+    expect(screen.queryByText('Suggestions are taking too long.')).toBeNull()
   })
 })

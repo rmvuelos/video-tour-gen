@@ -15,13 +15,16 @@ vi.mock('../components/preflight/PreflightStep', () => ({
     project,
     onBack,
     onStale,
+    stuck,
   }: {
     project: { status: string }
     onBack: () => void
     onStale: () => void
+    stuck?: boolean
   }) => (
     <>
       <p>{`editor for a ${project.status} project`}</p>
+      {stuck && <p>mock stuck</p>}
       <button onClick={onBack}>mock back</button>
       <button onClick={onStale}>mock stale</button>
     </>
@@ -371,4 +374,65 @@ describe('ProjectPage heading', () => {
       expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
     },
   )
+})
+
+describe('ProjectPage while the project is analyzing', () => {
+  const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }))
+  afterEach(() => vi.useRealTimers())
+
+  const reads = () => mock.apiFetch.mock.calls.filter(([path]) => path === '/projects/p1').length
+  /** The project reads `analyzing` for `n` reads and `ready` after; the job is `job`. */
+  function analyzing(n: number, job: object = { status: 'running', stale: false }) {
+    let read = 0
+    mock.apiFetch.mockImplementation((path: string) => {
+      if (path.includes('/jobs/latest')) return Promise.resolve(job)
+      if (path === '/projects/p1')
+        return Promise.resolve(project(read++ < n ? 'analyzing' : 'ready'))
+      return new Promise(() => undefined)
+    })
+  }
+
+  it('reads the project every 2 s until it is ready, then stops', async () => {
+    analyzing(2)
+    renderPage()
+    await tick(100)
+    expect(screen.getByText('editor for a analyzing project')).toBeInTheDocument()
+    await tick(2000)
+    expect(screen.getByText('editor for a analyzing project')).toBeInTheDocument()
+    await tick(2000)
+    expect(screen.getByText('editor for a ready project')).toBeInTheDocument()
+    const before = reads()
+    await tick(10_000)
+    expect(reads()).toBe(before)
+  })
+
+  it('asks the editor to offer Continue without suggestions when the job is stale', async () => {
+    analyzing(99, { status: 'running', stale: true })
+    renderPage()
+    await tick(100) // React renders the project, and only then starts to poll
+    await tick(2100)
+    expect(screen.getByText('mock stuck')).toBeInTheDocument()
+  })
+
+  it('asks for it after 3 minutes of analyzing', async () => {
+    analyzing(999)
+    renderPage()
+    await tick(100)
+    await tick(170_000)
+    expect(screen.queryByText('mock stuck')).not.toBeInTheDocument()
+    await tick(10_000)
+    expect(screen.getByText('mock stuck')).toBeInTheDocument()
+  })
+
+  it('leaves no timer behind when the page unmounts', async () => {
+    analyzing(99)
+    const { unmount } = renderPage()
+    await tick(100)
+    await tick(2100)
+    const before = reads()
+    unmount()
+    await tick(10_000)
+    expect(reads()).toBe(before)
+  })
 })

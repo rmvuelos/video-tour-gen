@@ -11,6 +11,7 @@ import { Card } from '../ui/Card'
 import { Eyebrow } from '../ui/Eyebrow'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SaveStatus } from '../ui/SaveStatus'
+import { AnalyzeStuck } from './AnalyzeStuck'
 import { PreflightEditor } from './PreflightEditor'
 import { ConflictAlerts } from './ConflictAlerts'
 import { PreflightBar } from './PreflightBar'
@@ -24,6 +25,8 @@ type Props = {
   onBack: () => void
   /** The server knows something the page does not: read the project again. */
   onStale?: () => void
+  /** The analysis took too long or failed: offer to go on without its suggestions. */
+  stuck?: boolean
 }
 
 const PILL = 'rounded-pill bg-control px-3 py-1 text-label font-medium text-fg'
@@ -225,7 +228,7 @@ function Workspace({
 }
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
-export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
+export function PreflightStep({ project, onBack, onStale = () => {}, stuck = false }: Props) {
   const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
   // one polite region for the whole step, which outlives the reload of the draft below
   const [said, setSaid] = useState({ text: '', nonce: 0 })
@@ -287,6 +290,9 @@ export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
       <div role="status" className="sr-only">
         {said.text && <span key={said.nonce}>{said.text}</span>}
       </div>
+      {stuck && project.status === 'analyzing' && (
+        <AnalyzeStuck projectId={project.id} say={say} onDone={onStale} />
+      )}
       {body}
     </>
   )
