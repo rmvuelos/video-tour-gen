@@ -201,8 +201,9 @@ describe('what the server answers to a save', () => {
       { timeout: 3000 },
     )
     expect(alert).toBeInTheDocument()
-    // the focus goes where the way out is, and the alert is the only one that speaks
-    expect(screen.getByRole('button', { name: 'Reload' })).toHaveFocus()
+    // the focus goes where the way out is, and the alert is the only one that speaks; the move is
+    // an effect, so it can land a tick after the text does
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reload' })).toHaveFocus())
     const spoken = screen.getAllByRole('alert').filter((a) => a.textContent !== '')
     expect(spoken).toHaveLength(1)
     expect(screen.getByText('Changes not saved: reload the plan')).toBeInTheDocument()
