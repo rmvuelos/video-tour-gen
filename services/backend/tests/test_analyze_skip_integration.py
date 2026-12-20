@@ -26,7 +26,11 @@ def db() -> Iterator[Db]:
 @pytest.fixture
 def stuck(db: Db, make_user: Callable[[], Account]) -> Callable[..., tuple[Account, str, str]]:
     def make(
-        job_status: str = "running", project: str = "analyzing", beat: str = LONG_AGO
+        job_status: str = "running",
+        project: str = "analyzing",
+        beat: str = LONG_AGO,
+        created: str | None = None,
+        attempts: int = 1,
     ) -> tuple[Account, str, str]:
         user = make_user()
         project_id = str(uuid.uuid4())
@@ -36,8 +40,8 @@ def stuck(db: Db, make_user: Callable[[], Account]) -> Callable[..., tuple[Accou
         )
         job = db.execute(
             "insert into jobs (project_id, user_id, type, status, attempts, started_at, "
-            f"claimed_at, heartbeat_at, created_at) values (%s, %s, 'analyze', %s, 1, now(), "
-            f"{beat}, {beat}, {beat}) returning id",
+            f"claimed_at, heartbeat_at, created_at) values (%s, %s, 'analyze', %s, {attempts}, "
+            f"now(), {beat}, {beat}, {created or beat}) returning id",
             (project_id, user.id, job_status),
         ).fetchone()
         assert job
@@ -126,3 +130,31 @@ def test_a_foreign_project_is_a_404_and_stays_untouched(
 
     assert response.status_code == 404
     assert states(db, project, job) == ("analyzing", "running", None)
+
+
+def test_a_job_requeued_for_a_retry_is_not_stale_however_old_it_is(
+    client: TestClient, db: Db, stuck: Callable[..., tuple[Account, str, str]]
+) -> None:
+    # created long ago, but its worker beat a moment ago and put it back for the backoff
+    user, project, job = stuck("queued", beat="now()", created=LONG_AGO, attempts=1)
+
+    latest = client.get(f"/projects/{project}/jobs/latest?type=analyze", headers=user.headers)
+    skipped = client.post(url(project), headers=user.headers)
+
+    assert latest.json()["stale"] is False
+    assert skipped.status_code == 409
+    assert states(db, project, job) == ("analyzing", "queued", None)
+
+
+def test_the_latest_analyze_job_of_a_foreign_project_is_a_404(
+    client: TestClient,
+    stuck: Callable[..., tuple[Account, str, str]],
+    make_user: Callable[[], Account],
+) -> None:
+    _, project, _ = stuck("running")
+
+    response = client.get(
+        f"/projects/{project}/jobs/latest?type=analyze", headers=make_user().headers
+    )
+
+    assert response.status_code == 404

@@ -199,6 +199,7 @@ def test_a_soft_time_limit_in_the_classifier_is_the_jobs_not_the_photos() -> Non
     with pytest.raises(SoftTimeLimitExceeded):
         job_module._classify(Slow(), b"x", FILES[0])
 
+
 @pytest.mark.parametrize("failure", ["bug", "outage"])
 def test_a_failed_analysis_gives_the_project_back_as_ready(env: Env, failure: str) -> None:
     error: Exception = (

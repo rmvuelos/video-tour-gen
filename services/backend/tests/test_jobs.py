@@ -81,6 +81,12 @@ def test_latest_job_comes_with_the_state_of_each_file(client: TestClient, env: E
     assert env.pool.ran("from project_files") == [(PROJECT_ID, USER.id)]
 
 
+def test_latest_of_a_foreign_project_is_a_404_for_every_type(client: TestClient, env: Env) -> None:
+    env.pool.answers = [a for a in env.pool.answers if "limit 1" not in a[0]]
+
+    assert client.get(LATEST, params={"type": "analyze"}).status_code == 404
+
+
 def test_the_type_of_the_latest_job_defaults_to_ingest_and_can_be_analyze(
     client: TestClient, env: Env
 ) -> None:
@@ -107,6 +113,8 @@ def test_a_queued_analyze_job_whose_message_was_lost_is_stale_but_an_ingest_one_
 
     sql = next(sql for sql, _ in env.pool.calls if "limit 1" in sql)
     assert "type = 'analyze' and status = 'queued'" in sql
+    # measured from the last sign of life, so a legitimate retry (back to `queued`) is not stale
+    assert "coalesce(heartbeat_at, claimed_at, created_at)" in sql
     assert f"interval '{STALE_QUEUED_SECONDS} seconds'" in sql
 
 

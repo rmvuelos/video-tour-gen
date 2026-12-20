@@ -6,7 +6,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from celery.exceptions import Retry
+from celery.exceptions import Retry, SoftTimeLimitExceeded
 
 import app.worker.ingest as job_module
 import app.worker.jobrun as jobrun_module
@@ -376,6 +376,18 @@ def test_a_database_outage_while_releasing_after_a_refused_message_is_logged_not
     result = run()
 
     assert result.successful()
+
+
+def test_a_soft_time_limit_while_sending_is_not_swallowed_as_a_broker_error(env: Env) -> None:
+    env.send_error = SoftTimeLimitExceeded()
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        job_module._enqueue_analyze(
+            env.pool,  # type: ignore[arg-type]
+            {"id": ANALYZE_JOB, "project_id": PROJECT, "user_id": USER_ID},
+        )
+
+    assert not env.pool.ran("enqueue_failed") and not env.pool.ran("set status = 'ready'")
 
 
 def test_an_exhausted_ingest_job_leaves_the_project_alone(env: Env) -> None:
