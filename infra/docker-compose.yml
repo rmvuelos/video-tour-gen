@@ -1,10 +1,12 @@
 name: video-tour-gen
 
+x-backend-build: &backend-build
+  context: ../services/backend
+  additional_contexts:
+    shared: ../shared
+
 x-backend: &backend
-  build:
-    context: ../services/backend
-    additional_contexts:
-      shared: ../shared
+  build: *backend-build
   image: video-tour-gen-backend
   env_file:
     - path: ../services/backend/.env.local
@@ -29,8 +31,15 @@ services:
       CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173
     ports: ['127.0.0.1:58000:8000']
 
+  # WITH_MODEL=1 docker compose build worker: adds the SigLIP2 model (~400 MB, pinned and
+  # sha256-checked) at /opt/model. Default 0: no download, same image. Own tag so the api never has it.
   worker:
     <<: *backend
+    build:
+      <<: *backend-build
+      args:
+        WITH_MODEL: ${WITH_MODEL:-0}
+    image: video-tour-gen-worker
     command: celery -A app.worker.celery_app worker -P prefork --concurrency 2 -l info
 
   # one-off jobs: docker compose run --rm backend <cmd>
