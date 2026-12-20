@@ -1,0 +1,4 @@
+# build stage `model-export` only (never in the runtime image)
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
