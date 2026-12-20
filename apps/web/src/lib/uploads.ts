@@ -1,11 +1,14 @@
 import type { AreaKind } from './details'
 import { apiFetch } from './api'
+import type { Room } from './scene/schema'
 
 type Kind = 'plan' | 'photo'
 type JobStatus = 'queued' | 'running' | 'done' | 'failed'
 type Signal = AbortSignal | null
 
 type FileStatus = 'pending' | 'uploaded' | 'valid' | 'invalid'
+/** What the classifier thinks a photo shows (a suggestion; never `other`). */
+type RoomHint = { type: Exclude<Room['type'], 'other'>; confidence: number }
 export type ProjectFile = {
   id: string
   kind: Kind
@@ -19,6 +22,8 @@ export type ProjectFile = {
   thumb_url: string | null
   /** Signed, same expiry; the full derivative of a valid plan, null for photos. */
   plan_url: string | null
+  /** Photos only, once analyzed; null without a model or when the photo could not be read. */
+  room_hint: RoomHint | null
 }
 export type FileRequest = { kind: Kind; filename: string; size: number; mime: string }
 export type UploadTarget = {

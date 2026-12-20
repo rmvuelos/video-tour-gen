@@ -120,6 +120,7 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
           kind === 'plan'
             ? `${SUPABASE_URL}/storage/v1/object/sign/derived/${id}/main.png?t=1`
             : null,
+        room_hint: null,
       })
       return json(200, {
         files: [
