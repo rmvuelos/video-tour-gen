@@ -71,7 +71,7 @@ const jobs = [
     [
       `docker run --rm -v "${cwd}:/repo:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo ${GITLEAKS_IMAGE} git /repo --log-opts=HEAD --redact --no-banner --ignore-gitleaks-allow`,
       'pnpm audit --audit-level high',
-      `${backend} sh -c "uv export --frozen --no-emit-project -o /tmp/req.txt >/dev/null && uv tool run ${PIP_AUDIT} -r /tmp/req.txt --disable-pip"`,
+      `${backend} sh -c "uv export --frozen --no-emit-project --group model -o /tmp/req.txt >/dev/null && uv tool run ${PIP_AUDIT} -r /tmp/req.txt --disable-pip"`,
     ],
   ],
   [

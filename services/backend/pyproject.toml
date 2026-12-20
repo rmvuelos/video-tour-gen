@@ -9,6 +9,7 @@ dependencies = [
     "httpx2>=2.16",  # Storage client (runtime since the upload API)
     "pyjwt[crypto]>=2.10",
     "packaging>=24",  # kombu 5.7.0 imports it (kombu.transport.redis) but does not declare it
+    "numpy>=2,<3",  # BSD-3: SigLIP2 preprocessing and scoring (already in the image via shapely)
     "psycopg[binary,pool]>=3.2",
     "pillow>=12,<14",
     "pydantic-settings>=2.16",
@@ -19,6 +20,8 @@ dependencies = [
 ]
 
 [dependency-groups]
+# Only the worker image built with WITH_MODEL=1 installs it (+75 MB); imported lazily, so the api, CI and dev never need it.
+model = ["onnxruntime>=1.20,<2"]  # MIT: SigLIP2 vision tower
 dev = [
     "jsonschema>=4.23",  # tests only (MIT): shared/scene fixtures vs schema
     "mypy>=1.10",
@@ -35,8 +38,12 @@ package = false
 pythonpath = ["."]
 testpaths = ["tests"]
 # integration tests need Supabase: CI runs them with `-m integration` in the db job
-addopts = "--cov=app --cov-report=term-missing -m 'not integration'"
-markers = ["integration: needs the local Supabase stack (DATABASE_URL, SUPABASE_*)"]
+# model tests need the real SigLIP2 model (image built with WITH_MODEL=1): run by hand with `-m model`
+addopts = "--cov=app --cov-report=term-missing -m 'not integration and not model'"
+markers = [
+    "integration: needs the local Supabase stack (DATABASE_URL, SUPABASE_*)",
+    "model: needs the real SigLIP2 model in /opt/model (WITH_MODEL=1)",
+]
 
 [tool.ruff]
 line-length = 100
@@ -50,7 +57,7 @@ plugins = ["pydantic.mypy"]
 files = ["app", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*", "shapely.*"]
+module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*", "shapely.*", "onnxruntime.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
