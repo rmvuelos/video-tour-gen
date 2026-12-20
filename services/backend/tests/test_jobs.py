@@ -10,6 +10,7 @@ from app.api import app
 from app.auth import current_user
 from app.db import get_pool
 from app.ratelimit import RateLimiter, read_limiter, submit_limiter
+from app.submit import STALE_QUEUED_SECONDS
 from app.worker import celery_app
 from app.worker.limits import HEARTBEAT_STALE_SECONDS, STALE_RUNNING_SQL
 from tests.fakes import PROJECT_ID, USER, FakePool
@@ -76,8 +77,45 @@ def test_latest_job_comes_with_the_state_of_each_file(client: TestClient, env: E
     assert body["id"] == str(JOB_ID) and body["status"] == "failed"
     assert body["error_code"] == "storage_unavailable" and body["duration_ms"] == 1200
     assert body["files"] == [{**FILE, "id": str(FILE["id"])}]
-    assert env.pool.ran("created_at desc, id desc limit 1") == [(PROJECT_ID, USER.id)]
+    assert env.pool.ran("created_at desc, id desc limit 1") == [(PROJECT_ID, USER.id, "ingest")]
     assert env.pool.ran("from project_files") == [(PROJECT_ID, USER.id)]
+
+
+def test_latest_of_a_foreign_project_is_a_404_for_every_type(client: TestClient, env: Env) -> None:
+    env.pool.answers = [a for a in env.pool.answers if "limit 1" not in a[0]]
+
+    assert client.get(LATEST, params={"type": "analyze"}).status_code == 404
+
+
+def test_the_type_of_the_latest_job_defaults_to_ingest_and_can_be_analyze(
+    client: TestClient, env: Env
+) -> None:
+    client.get(LATEST)
+    client.get(LATEST, params={"type": "analyze"})
+
+    assert env.pool.ran("limit 1") == [
+        (PROJECT_ID, USER.id, "ingest"),
+        (PROJECT_ID, USER.id, "analyze"),
+    ]
+
+
+@pytest.mark.parametrize("value", ["scene", "", "INGEST"])
+def test_an_unknown_job_type_is_a_422(client: TestClient, env: Env, value: str) -> None:
+    response = client.get(LATEST, params={"type": value})
+
+    assert response.status_code == 422 and env.pool.ran("limit 1") == []
+
+
+def test_a_queued_analyze_job_whose_message_was_lost_is_stale_but_an_ingest_one_is_not(
+    client: TestClient, env: Env
+) -> None:
+    client.get(LATEST)
+
+    sql = next(sql for sql, _ in env.pool.calls if "limit 1" in sql)
+    assert "type = 'analyze' and status = 'queued'" in sql
+    # measured from the last sign of life, so a legitimate retry (back to `queued`) is not stale
+    assert "coalesce(heartbeat_at, claimed_at, created_at)" in sql
+    assert f"interval '{STALE_QUEUED_SECONDS} seconds'" in sql
 
 
 @pytest.mark.parametrize("stale", [False, True])
@@ -109,7 +147,7 @@ def test_retry_creates_and_enqueues_a_new_job_after_a_failure(client: TestClient
 
     assert response.status_code == 202 and response.json()["id"] == str(NEW_JOB["id"])
     assert env.sent == [("ingest", [str(NEW_JOB["id"])])]
-    assert env.pool.ran("insert into jobs") == [(PROJECT_ID, USER.id)]
+    assert env.pool.ran("insert into jobs") == [(PROJECT_ID, USER.id, "ingest")]
 
 
 @pytest.mark.parametrize("status", ["queued", "running", "done"])
@@ -193,3 +231,85 @@ def test_ordering_is_total_so_equal_timestamps_cannot_shuffle(client: TestClient
     sqls = " ".join(sql for sql, _ in env.pool.calls)
     assert "order by created_at desc, id desc limit 1" in sqls
     assert "order by (kind = 'plan') desc, created_at, id" in sqls
+
+
+SKIP = f"/projects/{PROJECT_ID}/jobs/analyze/skip"
+
+
+def analyzing(env: Env, **last: Any) -> None:
+    env.pool.answers[0] = ("for update", [{"id": PROJECT_ID, "status": "analyzing"}])
+    env.latest(**last)
+
+
+def test_skip_frees_a_project_whose_analysis_failed(client: TestClient, env: Env) -> None:
+    analyzing(env)  # FAILED: the job is already over
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 204
+    assert env.pool.ran("limit 1") == [(PROJECT_ID, USER.id, "analyze")]
+    assert env.pool.ran("worker_lost") == []
+    assert env.pool.ran("set status = 'ready'") == [(PROJECT_ID, USER.id)]
+    assert env.sent == []  # nothing is queued: the editor works without suggestions
+
+
+@pytest.mark.parametrize("status", ["running", "queued"])
+def test_skip_abandons_a_stuck_job_before_freeing_the_project(
+    client: TestClient, env: Env, status: str
+) -> None:
+    analyzing(env, status=status, stale=True)
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 204
+    assert env.pool.ran("worker_lost") == [(JOB_ID, USER.id)]
+    sqls = [sql for sql, _ in env.pool.calls]
+    assert sqls.index(next(q for q in sqls if "worker_lost" in q)) < sqls.index(
+        next(q for q in sqls if "set status = 'ready'" in q)
+    )
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "done"])
+def test_skip_is_refused_while_the_job_is_alive_or_finished(
+    client: TestClient, env: Env, status: str
+) -> None:
+    analyzing(env, status=status, stale=False)
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 409 and response.json()["error"]["code"] == "job_not_stuck"
+    assert env.pool.ran("set status = 'ready'") == [] and env.pool.ran("worker_lost") == []
+
+
+@pytest.mark.parametrize("project", ["ingesting", "ready", "preflight", "approved", "draft"])
+def test_skip_is_refused_unless_the_project_is_analyzing(
+    client: TestClient, env: Env, project: str
+) -> None:
+    env.pool.answers[0] = ("for update", [{"id": PROJECT_ID, "status": project}])
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 409
+    assert env.pool.ran("set status = 'ready'") == []
+
+
+def test_skip_without_an_analyze_job_is_a_409(client: TestClient, env: Env) -> None:
+    analyzing(env, none=1)
+
+    assert client.post(SKIP).status_code == 409
+
+
+def test_skip_on_a_foreign_project_is_a_404(client: TestClient, env: Env) -> None:
+    env.pool.answers.clear()
+
+    assert client.post(SKIP).status_code == 404 and env.pool.ran("set status = 'ready'") == []
+
+
+def test_skip_is_rate_limited(client: TestClient, env: Env) -> None:
+    analyzing(env)
+    tight = RateLimiter(1, 60)
+    app.dependency_overrides[submit_limiter] = lambda: tight
+
+    first, second = client.post(SKIP), client.post(SKIP)
+
+    assert (first.status_code, second.status_code) == (204, 429)

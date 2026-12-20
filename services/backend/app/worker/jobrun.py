@@ -59,11 +59,26 @@ FINISH = (
     "where id = %s and user_id = %s and status = 'running'"
 )
 
+INSERT_JOB = (
+    "insert into jobs (project_id, user_id, type) values (%s, %s, %s) "
+    "returning id, project_id, status, created_at"
+)
+FAIL_JOB = (
+    "update jobs set status = 'failed', error_code = 'enqueue_failed', finished_at = now() "
+    "where id = %s and user_id = %s and status = 'queued'"
+)
+
+# Only while analyzing: a late job must not overwrite preflight or approved.
+READY_FROM_ANALYZING = (
+    "update projects set status = 'ready' where id = %s and user_id = %s and status = 'analyzing'"
+)
+
 Job = dict[str, Any]
 Work = Callable[[Job, threading.Event], None]  # raises JobLost as soon as the job is not ours
 # What a job that ended does to its project, in the same transaction as FINISH. It only runs when
-# this worker really finished the job (a taken-over job is left be).
-AfterFinish = Callable[[psycopg.Connection[DictRow], Job, str], None]
+# this worker really finished the job (a taken-over job is left be). What it returns runs after
+# the commit (a message to the broker must not leave before the rows it names exist).
+AfterFinish = Callable[[psycopg.Connection[DictRow], Job, str], Callable[[], None] | None]
 
 
 def _is_transient(exc: Exception) -> bool:
@@ -75,10 +90,13 @@ def _is_transient(exc: Exception) -> bool:
 def finish(
     pool: Pool, job: Job, status: str, after_finish: AfterFinish, error: str | None = None
 ) -> None:
+    after_commit = None
     with connection(pool) as conn:
         finished = conn.execute(FINISH, (status, error, job["id"], job["user_id"]))
         if finished.rowcount:  # 0: the job was taken over; leave it be
-            after_finish(conn, job, status)
+            after_commit = after_finish(conn, job, status)
+    if after_commit:
+        after_commit()
 
 
 def _give_up(pool: Pool, job: Job | None, error: str, after_finish: AfterFinish) -> None:

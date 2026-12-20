@@ -137,6 +137,7 @@ def test_a_classifier_that_cannot_be_built_fails_the_job_instead_of_hanging(
 
     assert result.failed()  # not retried: it is a configuration bug
     assert env.pool.ran("update jobs set status = %s")[-1][:2] == ("failed", "internal_error")
+    assert env.pool.ran("update projects set status") == [(PROJECT, USER_ID)]  # back to ready
     assert env.storage.download_caps == [] and not hints(env)
 
 
@@ -197,6 +198,40 @@ def test_a_soft_time_limit_in_the_classifier_is_the_jobs_not_the_photos() -> Non
 
     with pytest.raises(SoftTimeLimitExceeded):
         job_module._classify(Slow(), b"x", FILES[0])
+
+
+@pytest.mark.parametrize("failure", ["bug", "outage"])
+def test_a_failed_analysis_gives_the_project_back_as_ready(env: Env, failure: str) -> None:
+    error: Exception = (
+        RuntimeError("bug") if failure == "bug" else ApiError(502, "storage_unavailable", "down")
+    )
+    if failure == "bug":
+        env.pool.errors["set room_hint = %s"] = error
+    else:
+        env.storage.download_errors = [error] * 10
+
+    run()
+
+    assert env.pool.ran("update jobs set status = %s")[-1][0] == "failed"
+    assert env.pool.ran("update projects set status") == [(PROJECT, USER_ID)]
+
+
+def test_an_exhausted_analyze_job_gives_the_project_back_as_ready(env: Env) -> None:
+    env.pool.answers.clear()
+    env.pool.on("worker_lost", CLAIMED)
+
+    run()
+
+    assert env.pool.ran("worker_lost")[0][1:] == ("analyze", 5)
+    assert env.pool.ran("update projects set status") == [(PROJECT, USER_ID)]
+
+
+def test_a_job_taken_over_does_not_touch_the_project(env: Env) -> None:
+    env.pool.rowcounts["update jobs set status = %s"] = 0
+
+    run()
+
+    assert not env.pool.ran("update projects set status")
 
 
 def test_a_job_that_is_not_queued_is_left_alone(env: Env) -> None:

@@ -19,6 +19,7 @@ import app.worker.jobrun as jobrun_module
 from app.errors import ApiError
 from app.ingest.sandbox import process_file
 from app.storage import create_storage
+from app.worker import celery_app
 from app.worker.heartbeat import BEAT
 from app.worker.ingest import ingest
 from app.worker.limits import MAX_ATTEMPTS
@@ -32,6 +33,12 @@ pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("local_stack_only
 
 def storage_down(*_: Any) -> None:
     raise ApiError(502, "storage_unavailable", "down")
+
+
+@pytest.fixture(autouse=True)
+def no_broker(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A finished ingest queues the analysis: nothing here listens to the broker."""
+    monkeypatch.setattr(celery_app, "send_task", lambda *args, **kwargs: None)
 
 
 @pytest.fixture

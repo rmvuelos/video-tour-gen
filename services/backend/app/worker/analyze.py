@@ -23,7 +23,7 @@ from app.scene.models import RoomType
 from app.storage import DERIVED, ObjectStorage, create_storage
 from app.worker import celery_app
 from app.worker.heartbeat import JobLost
-from app.worker.jobrun import STILL_RUNNING, Job, run_job
+from app.worker.jobrun import READY_FROM_ANALYZING, STILL_RUNNING, Job, run_job
 from app.worker.limits import ANALYZE_HARD_TIME_LIMIT, ANALYZE_SOFT_TIME_LIMIT, MAX_RETRIES
 
 logger = logging.getLogger(__name__)
@@ -39,10 +39,6 @@ PHOTOS = (
 SET_HINT = (
     "update project_files set room_hint = %s, room_hint_confidence = %s, room_hint_model = %s "
     f"where id = %s and user_id = %s and project_id = %s and kind = 'photo' and {STILL_RUNNING}"
-)
-# Only while analyzing: a late job must not overwrite preflight or approved.
-SET_PROJECT = (
-    "update projects set status = 'ready' where id = %s and user_id = %s and status = 'analyzing'"
 )
 
 
@@ -122,8 +118,9 @@ def _classify_photos(
 
 
 def _set_project(conn: psycopg.Connection[DictRow], job: Job, status: str) -> None:
-    if status == "done":
-        conn.execute(SET_PROJECT, (job["project_id"], job["user_id"]))
+    """Done, failed or exhausted: the project is never left in `analyzing`, and the editor works
+    without suggestions."""
+    conn.execute(READY_FROM_ANALYZING, (job["project_id"], job["user_id"]))
 
 
 @celery_app.task(

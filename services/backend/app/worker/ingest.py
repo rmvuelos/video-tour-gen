@@ -6,11 +6,14 @@ error, and files already done are skipped on a retry.
 """
 
 import functools
+import logging
 import threading
+from collections.abc import Callable
 from typing import Any
 
 import psycopg
 from celery import Task
+from celery.exceptions import SoftTimeLimitExceeded
 from psycopg.rows import DictRow
 
 from app.db import Pool, connection, create_pool
@@ -21,8 +24,18 @@ from app.ingest.sandbox import process_file
 from app.storage import DERIVED, ORIGINALS, ObjectStorage, create_storage
 from app.worker import celery_app
 from app.worker.heartbeat import JobLost
-from app.worker.jobrun import STILL_RUNNING, Job, run_job
+from app.worker.jobrun import (
+    FAIL_JOB,
+    INSERT_JOB,
+    READY_FROM_ANALYZING,
+    STILL_RUNNING,
+    TRANSIENT,
+    Job,
+    run_job,
+)
 from app.worker.limits import HARD_TIME_LIMIT, MAX_RETRIES, SOFT_TIME_LIMIT
+
+logger = logging.getLogger(__name__)
 
 FILES = (
     "select id, kind, page_index, original_path from project_files "
@@ -100,13 +113,43 @@ def _process_files(pool: Pool, storage: ObjectStorage, job: Job, lost: threading
                 raise JobLost
 
 
-def _set_project(conn: psycopg.Connection[DictRow], job: Job, status: str) -> None:
-    if status != "done":  # a failed ingest leaves the project `ingesting`: the user retries
+def _enqueue_analyze(pool: Pool, analyze_job: Job) -> None:
+    """After the commit. A refused message must not leave the project waiting for ever: the job
+    fails (`enqueue_failed`) and the project goes back to `ready`, usable without suggestions."""
+    try:
+        celery_app.send_task("analyze", args=[str(analyze_job["id"])])
         return
+    except SoftTimeLimitExceeded:  # an Exception in Celery: the task's, not the broker's
+        raise
+    except Exception as exc:  # any broker error: the user must not be left in `analyzing`
+        logger.error("enqueue failed for job %s: %s", analyze_job["id"], type(exc).__name__)
+    try:
+        with connection(pool) as conn:
+            conn.execute(FAIL_JOB, (analyze_job["id"], analyze_job["user_id"]))
+            conn.execute(READY_FROM_ANALYZING, (analyze_job["project_id"], analyze_job["user_id"]))
+    except TRANSIENT:  # the job stays queued: it goes stale and the user can skip it
+        logger.error("could not release project %s after enqueue_failed", analyze_job["project_id"])
+
+
+def _after_ingest(
+    pool: Pool, conn: psycopg.Connection[DictRow], job: Job, status: str
+) -> Callable[[], None] | None:
+    """A clean ingest moves the project to `analyzing` and creates its analyze job in this same
+    transaction; the message goes out after the commit."""
+    if status != "done":  # a failed ingest leaves the project `ingesting`: the user retries
+        return None
     args = (job["project_id"], job["user_id"])
     unfinished = conn.execute(UNFINISHED, args).fetchone()
-    project = "needs_fix" if unfinished and unfinished["bad"] else "ready"
-    conn.execute(SET_PROJECT, (project, *args))
+    if unfinished and unfinished["bad"]:
+        conn.execute(SET_PROJECT, ("needs_fix", *args))
+        return None
+    if not conn.execute(SET_PROJECT, ("analyzing", *args)).rowcount:  # a late job: it moved on
+        return None
+    created = conn.execute(INSERT_JOB, (*args, "analyze")).fetchone()
+    if created is None:
+        return None
+    analyze_job = {**created, "user_id": job["user_id"]}
+    return functools.partial(_enqueue_analyze, pool, analyze_job)
 
 
 @celery_app.task(
@@ -118,5 +161,5 @@ def ingest(self: Task, job_id: str) -> None:
     run_job(
         self, pool, job_id, "ingest",
         lambda job, lost: _process_files(pool, storage, job, lost),
-        _set_project,
+        functools.partial(_after_ingest, pool),
     )  # fmt: skip

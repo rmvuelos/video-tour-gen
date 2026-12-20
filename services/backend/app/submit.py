@@ -18,6 +18,7 @@ from app.settings import Settings, get_settings
 from app.storage import ObjectStorage, StorageDep
 from app.validation import not_found, parse_id, printable
 from app.worker import celery_app, configure_celery
+from app.worker.jobrun import FAIL_JOB, INSERT_JOB
 from app.worker.limits import STALE_RUNNING_SQL
 
 logger = logging.getLogger(__name__)
@@ -57,14 +58,6 @@ SAVE_PROJECT = (
     "area_kind = case when coalesce(%s, area_m2) is null then null "
     "else coalesce(%s, area_kind, 'useful') end, "
     "status = 'ingesting' where id = %s and user_id = %s"
-)
-INSERT_JOB = (
-    "insert into jobs (project_id, user_id, type) values (%s, %s, 'ingest') "
-    "returning id, project_id, status, created_at"
-)
-FAIL_JOB = (
-    "update jobs set status = 'failed', error_code = 'enqueue_failed', finished_at = now() "
-    "where id = %s and user_id = %s and status = 'queued'"
 )
 REOPEN = "update projects set status = %s where id = %s and user_id = %s and status = 'ingesting'"
 
@@ -244,7 +237,7 @@ def _create_job(
                 user_id,
             ),
         )
-        job = conn.execute(INSERT_JOB, (project_id, user_id)).fetchone()
+        job = conn.execute(INSERT_JOB, (project_id, user_id, "ingest")).fetchone()
         return Outcome(Job.model_validate(job), created=True, send=True, reopen_to=status)
 
 

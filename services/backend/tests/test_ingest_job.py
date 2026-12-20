@@ -6,7 +6,7 @@ from typing import Any
 
 import psycopg
 import pytest
-from celery.exceptions import Retry
+from celery.exceptions import Retry, SoftTimeLimitExceeded
 
 import app.worker.ingest as job_module
 import app.worker.jobrun as jobrun_module
@@ -15,6 +15,7 @@ from app.files import input_limits
 from app.ingest import IngestError, IngestErrorCode
 from app.ingest.sandbox import Derived, Limits
 from app.storage import TRANSFER_SECONDS
+from app.worker import celery_app
 from app.worker.ingest import ingest
 from tests.fakes import FakePool, FakeStorage
 
@@ -22,6 +23,7 @@ JOB, PROJECT, USER_ID = (str(uuid.uuid4()) for _ in range(3))
 FILE = str(uuid.uuid4())
 PATH = f"{USER_ID}/{PROJECT}/{FILE}"
 CLAIMED = [{"id": JOB, "project_id": PROJECT, "user_id": USER_ID}]
+ANALYZE_JOB = str(uuid.uuid4())
 ROW = {"id": FILE, "kind": "photo", "page_index": None, "original_path": PATH, "size_bytes": 4}
 DERIVED = Derived(b"main", b"thumb", 20, 10, "jpg")
 
@@ -31,10 +33,16 @@ class Env:
         self.pool = FakePool()
         self.storage = FakeStorage(self.pool)
         self.processed: list[tuple[str, int]] = []
+        self.sent: list[tuple[str, list[str], int]] = []  # open connections at send time
+        self.send_error: Exception | None = None
         self.outcome: Derived | Exception = DERIVED
         self.pool.on("set status = 'running'", CLAIMED)
         self.pool.on("status = 'uploaded'", [ROW])
         self.pool.on("count(*)", [{"bad": 0}])
+        self.pool.on(
+            "insert into jobs",
+            [{"id": ANALYZE_JOB, "project_id": PROJECT, "status": "queued", "created_at": None}],
+        )
         self.storage.objects[("originals", PATH)] = b"orig"
 
 
@@ -48,7 +56,13 @@ def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Env]:
             raise state.outcome
         return state.outcome
 
+    def fake_send_task(name: str, args: list[str]) -> None:
+        if state.send_error:
+            raise state.send_error
+        state.sent.append((name, args, state.pool.open_connections))
+
     monkeypatch.setattr(job_module, "process_file", fake_process)
+    monkeypatch.setattr(celery_app, "send_task", fake_send_task)
     monkeypatch.setattr(job_module, "_dependencies", lambda: (state.pool, state.storage))
     yield state
 
@@ -74,7 +88,7 @@ def test_valid_file_gets_derivatives_uploaded_and_recorded(env: Env) -> None:
     saved = env.pool.ran("set status = 'valid'")
     assert saved == [(20, 10, f"{PATH}/main.jpg", f"{PATH}/thumb.jpg", FILE, USER_ID, JOB, USER_ID)]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
-    assert env.pool.ran("update projects set status")[0][0] == "ready"
+    assert env.pool.ran("update projects set status")[0][0] == "analyzing"
 
 
 def test_a_plan_is_rendered_from_its_page(env: Env) -> None:
@@ -290,6 +304,99 @@ def test_a_refused_file_write_aborts_without_requeue_or_finish(env: Env, fragmen
         "update jobs set status = %s"
     )
     assert not env.pool.ran("update projects set status")
+
+
+def test_a_clean_ingest_starts_the_analysis_in_the_same_transaction(env: Env) -> None:
+    run()
+
+    assert env.pool.ran("update projects set status") == [("analyzing", PROJECT, USER_ID)]
+    assert env.pool.ran("insert into jobs") == [(PROJECT, USER_ID, "analyze")]
+    sqls = [sql for sql, _ in env.pool.calls]
+    order = [
+        next(i for i, q in enumerate(sqls) if fragment in q)
+        for fragment in (
+            "update jobs set status = %s",
+            "count(*)",
+            "update projects",
+            "insert into",
+        )
+    ]
+    assert order == sorted(order)  # job done, then the project, then the analyze job
+
+
+def test_the_analyze_message_goes_out_after_the_commit(env: Env) -> None:
+    run()
+
+    assert env.sent == [("analyze", [ANALYZE_JOB], 0)]  # no connection open: committed
+
+
+def test_files_that_need_fixing_start_no_analysis(env: Env) -> None:
+    env.pool.answers[2] = ("count(*)", [{"bad": 1}])
+
+    run()
+
+    assert env.pool.ran("update projects set status")[0][0] == "needs_fix"
+    assert env.pool.ran("insert into jobs") == [] and env.sent == []
+
+
+def test_a_project_that_moved_on_starts_no_analysis(env: Env) -> None:
+    env.pool.rowcounts["update projects set status"] = 0  # no longer `ingesting`
+
+    run()
+
+    assert env.pool.ran("insert into jobs") == [] and env.sent == []
+
+
+def test_a_failed_ingest_starts_no_analysis_and_leaves_the_project(env: Env) -> None:
+    env.outcome = RuntimeError("bug")
+
+    run()
+
+    assert env.pool.ran("insert into jobs") == [] and env.sent == []
+    assert not env.pool.ran("update projects")
+
+
+def test_a_refused_analyze_message_fails_its_job_and_frees_the_project(env: Env) -> None:
+    env.send_error = ConnectionError("redis down")
+
+    result = run()
+
+    assert result.successful()  # the ingest itself is done
+    assert env.pool.ran("enqueue_failed") == [(ANALYZE_JOB, USER_ID)]
+    assert env.pool.ran("set status = 'ready'") == [(PROJECT, USER_ID)]
+    assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
+
+
+def test_a_database_outage_while_releasing_after_a_refused_message_is_logged_not_raised(
+    env: Env,
+) -> None:
+    env.send_error = ConnectionError("redis down")
+    env.pool.errors["enqueue_failed"] = psycopg.OperationalError("gone")
+
+    result = run()
+
+    assert result.successful()
+
+
+def test_a_soft_time_limit_while_sending_is_not_swallowed_as_a_broker_error(env: Env) -> None:
+    env.send_error = SoftTimeLimitExceeded()
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        job_module._enqueue_analyze(
+            env.pool,  # type: ignore[arg-type]
+            {"id": ANALYZE_JOB, "project_id": PROJECT, "user_id": USER_ID},
+        )
+
+    assert not env.pool.ran("enqueue_failed") and not env.pool.ran("set status = 'ready'")
+
+
+def test_an_exhausted_ingest_job_leaves_the_project_alone(env: Env) -> None:
+    env.pool.answers.clear()
+    env.pool.on("worker_lost", CLAIMED)
+
+    run()
+
+    assert not env.pool.ran("update projects")
 
 
 def test_a_late_job_cannot_overwrite_a_project_that_moved_on() -> None:

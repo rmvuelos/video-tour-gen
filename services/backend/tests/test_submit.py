@@ -121,6 +121,14 @@ def test_submit_sends_the_raw_area_and_kind_to_the_update(
     assert (params[0], params[2], params[3]) == (area, area, kind)
 
 
+def test_submit_creates_an_ingest_job(client: TestClient, env: Env) -> None:
+    env.good_set()
+
+    client.post(URL, json={})
+
+    assert env.pool.ran("insert into jobs") == [(PROJECT_ID, USER.id, "ingest")]
+
+
 def test_submit_is_idempotent_while_a_job_is_active(client: TestClient, env: Env) -> None:
     env.pool.answers.clear()
     env.pool.on("for update", [{"id": PROJECT_ID, "status": "ingesting"}])

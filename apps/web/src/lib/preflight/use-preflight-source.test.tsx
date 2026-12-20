@@ -25,6 +25,7 @@ const file = (id: string, kind: 'plan' | 'photo', over: object = {}) => ({
   status: 'valid',
   thumb_url: `https://signed.test/${id}?t=1`,
   plan_url: null,
+  room_hint: null,
   ...over,
 })
 const job = {

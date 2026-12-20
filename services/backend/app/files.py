@@ -15,6 +15,7 @@ from app.errors import ERROR_RESPONSES, ApiError, ErrorDetail
 from app.limits import FileRule, InputLimits, load_input_limits
 from app.projects import SELECT_ONE
 from app.ratelimit import FilesLimit, ReadLimit
+from app.scene.models import RoomType
 from app.storage import DERIVED, ORIGINALS, ObjectStorage, StorageDep
 from app.validation import not_found, parse_id, printable
 
@@ -42,7 +43,8 @@ SELECT_FILE = (
 # Bounded by the per-project caps in input-limits (1 plan + 10 photos): no pagination.
 LIST_FILES = (
     "select id, kind, original_filename, size_bytes, declared_mime, status, error_code, "
-    "page_index, thumb_path, derived_path, original_path "
+    "page_index, thumb_path, derived_path, original_path, "
+    "room_hint, room_hint_confidence "
     "from project_files where project_id = %s and user_id = %s "
     "order by (kind = 'plan') desc, created_at, id"  # same order as jobs.FILES
 )
@@ -87,6 +89,13 @@ class UploadTargets(BaseModel):
     files: list[UploadTarget]
 
 
+class RoomHint(BaseModel):
+    """What the classifier thinks a photo shows. A suggestion: the editor decides (D-37)."""
+
+    type: RoomType
+    confidence: float  # 0 to 1
+
+
 class FileItem(BaseModel):
     id: UUID
     kind: Literal["plan", "photo"]
@@ -98,6 +107,7 @@ class FileItem(BaseModel):
     page_index: int | None
     thumb_url: str | None  # signed, expires after THUMB_TTL_SECONDS; only for valid files
     plan_url: str | None  # signed full derivative of a valid plan, same expiry; none otherwise
+    room_hint: RoomHint | None  # photos only, once analyzed; null without a model or on failure
 
 
 class FileList(BaseModel):
@@ -296,6 +306,12 @@ def _plan_url(urls: dict[str, str], row: DictRow, user_id: UUID, project_id: UUI
     return urls.get(own)
 
 
+def _room_hint(row: DictRow) -> RoomHint | None:
+    if row["kind"] != "photo" or row["room_hint"] is None:
+        return None
+    return RoomHint(type=row["room_hint"], confidence=row["room_hint_confidence"])
+
+
 @router.get("/{project_id}/files")
 def list_files(
     project_id: str, user: CurrentUserDep, pool: PoolDep, storage: StorageDep, _limit: ReadLimit
@@ -319,6 +335,7 @@ def list_files(
                 page_index=r["page_index"],
                 thumb_url=urls.get(r["thumb_path"] or ""),
                 plan_url=_plan_url(urls, r, user.id, project_uuid),
+                room_hint=_room_hint(r),
             )
             for r in rows
         ]

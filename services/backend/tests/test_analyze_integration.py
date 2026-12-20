@@ -11,6 +11,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 import app.worker.analyze as job_module
@@ -31,6 +32,7 @@ class Seeded:
     photos: list[str]
     images: list[bytes]
     plan: str
+    user: Account
 
 
 @pytest.fixture
@@ -44,7 +46,8 @@ def seed(db: Db, make_user: Callable[[], Account]) -> Callable[..., Seeded]:
     storage = create_storage()
 
     def make(project_status: str = "analyzing", job_type: str = "analyze") -> Seeded:
-        user = make_user().id
+        account = make_user()
+        user = account.id
         project = str(uuid.uuid4())
         db.execute(
             "insert into projects (id, user_id, name, status) values (%s, %s, 'Casa', %s)",
@@ -77,7 +80,7 @@ def seed(db: Db, make_user: Callable[[], Account]) -> Callable[..., Seeded]:
             "values (%s, %s, %s, %s, 'queued')",
             (job, project, user, job_type),
         )
-        return Seeded(job, project, photos, images, plan)
+        return Seeded(job, project, photos, images, plan, account)
 
     return make
 
@@ -225,3 +228,20 @@ def test_the_hint_columns_reject_what_the_scene_cannot_hold(
             "room_hint_model = 'm' where id = %s",
             (seeded.photos[0],),
         )
+
+
+def test_the_files_list_serves_the_hints_of_the_photos_only(
+    client: TestClient, seed: Callable[..., Seeded], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seeded = seed()
+    classifier = FakeClassifier()
+    classifier.answers[seeded.images[1]] = ("bedroom", 0.64)
+    use(monkeypatch, classifier)
+    analyze.apply(args=[seeded.job], throw=True)
+
+    response = client.get(f"/projects/{seeded.project}/files", headers=seeded.user.headers)
+
+    hints_by_id = {f["id"]: f["room_hint"] for f in response.json()["files"]}
+    assert hints_by_id[seeded.photos[0]] == {"type": "kitchen", "confidence": 0.8}
+    assert hints_by_id[seeded.photos[1]] == {"type": "bedroom", "confidence": 0.64}
+    assert hints_by_id[seeded.photos[3]] is None and hints_by_id[seeded.plan] is None
