@@ -13,6 +13,7 @@ from typing import Any
 
 import psycopg
 from celery import Task
+from celery.exceptions import SoftTimeLimitExceeded
 from psycopg.rows import DictRow
 
 from app.db import Pool, connection, create_pool
@@ -118,6 +119,8 @@ def _enqueue_analyze(pool: Pool, analyze_job: Job) -> None:
     try:
         celery_app.send_task("analyze", args=[str(analyze_job["id"])])
         return
+    except SoftTimeLimitExceeded:  # an Exception in Celery: the task's, not the broker's
+        raise
     except Exception as exc:  # any broker error: the user must not be left in `analyzing`
         logger.error("enqueue failed for job %s: %s", analyze_job["id"], type(exc).__name__)
     try:

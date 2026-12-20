@@ -19,12 +19,14 @@ router = APIRouter(prefix="/projects", tags=["jobs"], responses=ERROR_RESPONSES)
 
 # Every query is filtered by user_id: the DB role bypasses RLS (P-5). A foreign project has no
 # rows, so it answers like an unknown one (anti-IDOR).
-# An `analyze` job also goes stale when its message is lost (queued for too long): nothing else
-# would free the project from `analyzing`. An ingest one is retried by resubmitting instead.
+# An `analyze` job also goes stale when its message is lost (queued for too long, counted from its
+# last sign of life so a retry waiting out its backoff is not): nothing else would free the project
+# from `analyzing`. An ingest one is retried by resubmitting instead.
 LATEST = (
     "select id, project_id, status, error_code, attempts, created_at, started_at, finished_at, "
     f"duration_ms, {STALE_RUNNING_SQL} or (type = 'analyze' and status = 'queued' and "
-    f"created_at < now() - interval '{STALE_QUEUED_SECONDS} seconds') as stale "
+    "coalesce(heartbeat_at, claimed_at, created_at) < "
+    f"now() - interval '{STALE_QUEUED_SECONDS} seconds') as stale "
     "from jobs where project_id = %s and user_id = %s and type = %s "
     "order by created_at desc, id desc limit 1"
 )
