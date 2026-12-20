@@ -9,6 +9,7 @@ import pytest
 from celery.exceptions import Retry
 
 import app.worker.ingest as job_module
+import app.worker.jobrun as jobrun_module
 from app.errors import ApiError
 from app.files import input_limits
 from app.ingest import IngestError, IngestErrorCode
@@ -228,7 +229,7 @@ def test_the_heartbeat_wraps_the_file_processing_and_stops_on_any_outcome(
             raise env.outcome
         return env.outcome
 
-    monkeypatch.setattr(job_module, "heartbeat", fake_heartbeat)
+    monkeypatch.setattr(jobrun_module, "heartbeat", fake_heartbeat)
     monkeypatch.setattr(job_module, "process_file", process)
 
     run()
@@ -247,7 +248,7 @@ def lost_heartbeat(env: Env, monkeypatch: pytest.MonkeyPatch) -> None:
         event.set()  # the heartbeat saw the job leave `running`
         yield event
 
-    monkeypatch.setattr(job_module, "heartbeat", lost)
+    monkeypatch.setattr(jobrun_module, "heartbeat", lost)
 
 
 def test_a_lost_job_is_abandoned_before_touching_any_file(

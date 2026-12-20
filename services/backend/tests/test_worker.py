@@ -1,3 +1,5 @@
+import pytest
+
 from app.worker import celery_app, ping
 from app.worker.limits import BACKOFF_TOTAL_SECONDS, HARD_TIME_LIMIT
 
@@ -18,3 +20,30 @@ def test_a_lost_worker_gives_the_message_back_to_the_broker() -> None:
         conf.broker_transport_options["visibility_timeout"]
         > HARD_TIME_LIMIT + BACKOFF_TOTAL_SECONDS
     )
+
+
+def test_analyze_limits_fit_inside_the_ingest_ones() -> None:
+    from app.worker.limits import (
+        ANALYZE_HARD_TIME_LIMIT,
+        ANALYZE_SOFT_TIME_LIMIT,
+        STALE_RUNNING_SECONDS,
+        VISIBILITY_TIMEOUT,
+    )
+
+    assert 0 < ANALYZE_SOFT_TIME_LIMIT < ANALYZE_HARD_TIME_LIMIT <= HARD_TIME_LIMIT
+    assert ANALYZE_HARD_TIME_LIMIT < STALE_RUNNING_SECONDS < VISIBILITY_TIMEOUT
+    assert {"ingest", "analyze"} <= set(celery_app.tasks)
+
+
+def test_a_worker_asked_for_a_model_it_does_not_have_refuses_to_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.worker as worker
+
+    monkeypatch.setattr(worker, "validate_startup", lambda: None)
+    monkeypatch.setattr(worker, "configure_celery", lambda settings: None)
+    monkeypatch.setattr(worker, "get_settings", lambda: None)
+    monkeypatch.setenv("WITH_MODEL", "1")
+
+    with pytest.raises(RuntimeError, match="WITH_MODEL"):
+        worker._configure_on_start()

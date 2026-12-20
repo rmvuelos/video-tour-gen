@@ -36,3 +36,11 @@ STALE_RUNNING_SQL = (
 )
 # Redis redelivers unacked messages after this: it must outlast a whole run and its backoff.
 VISIBILITY_TIMEOUT = HARD_TIME_LIMIT + BACKOFF_TOTAL_SECONDS + HARD_MARGIN_SECONDS
+
+# The `analyze` task: per photo, one download of the derivative and one classification. Bounded
+# well under the ingest limits, so MAX_ATTEMPTS, STALE_RUNNING_SECONDS and the visibility timeout
+# above (all derived from ingest) cover it too.
+CLASSIFY_SECONDS = 30
+ANALYZE_PER_PHOTO_SECONDS = TRANSFER_SECONDS + CLASSIFY_SECONDS
+ANALYZE_SOFT_TIME_LIMIT = int(load_input_limits().photos.max_count * ANALYZE_PER_PHOTO_SECONDS)
+ANALYZE_HARD_TIME_LIMIT = ANALYZE_SOFT_TIME_LIMIT + HARD_MARGIN_SECONDS
