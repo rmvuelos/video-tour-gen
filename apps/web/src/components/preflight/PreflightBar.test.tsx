@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { PreflightBar } from './PreflightBar'
 
 const handlers = () => ({
@@ -12,10 +12,10 @@ const handlers = () => ({
 })
 const bar = (props: Partial<React.ComponentProps<typeof PreflightBar>> = {}) => {
   const on = handlers()
-  render(
+  const view = render(
     <PreflightBar mode="editing" help={[]} approving={false} version={null} {...on} {...props} />,
   )
-  return { on, user: userEvent.setup() }
+  return { on, user: userEvent.setup(), unmount: view.unmount }
 }
 const approve = () => screen.getByRole('button', { name: /^Approve & generate/ })
 
@@ -91,5 +91,50 @@ describe('PreflightBar, approved', () => {
     await user.click(screen.getByRole('button', { name: /Open 3D tour/ }))
     expect(on.onEdit).toHaveBeenCalledOnce()
     expect(on.onOpenTour).toHaveBeenCalledOnce()
+  })
+})
+
+describe('PreflightBar height', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.documentElement.style.removeProperty('--bar-h')
+  })
+
+  // a ResizeObserver the test drives: the page scrolls to a focused field under the bar by this
+  function observed() {
+    let report: (height: number) => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          report = (blockSize) =>
+            cb(
+              [{ borderBoxSize: [{ blockSize }] } as unknown as ResizeObserverEntry],
+              this as never,
+            )
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    return (height: number) => act(() => report(height))
+  }
+  const read = () => document.documentElement.style.getPropertyValue('--bar-h')
+
+  test('publishes its own height, which changes with a long help text', () => {
+    const resize = observed()
+    bar({ help: ['Set the scale'] })
+    resize(72)
+    expect(read()).toBe('72px')
+    resize(148) // the help wraps on a narrow tablet
+    expect(read()).toBe('148px')
+  })
+
+  test('takes it back when it goes away', () => {
+    const resize = observed()
+    const { unmount } = bar()
+    resize(72)
+    unmount()
+    expect(read()).toBe('')
   })
 })

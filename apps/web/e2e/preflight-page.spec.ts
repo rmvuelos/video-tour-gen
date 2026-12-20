@@ -204,3 +204,116 @@ test('goes back to the uploads read-only and explains why', async ({ page }) => 
   await page.getByRole('button', { name: 'Back to plan' }).click()
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
 })
+
+test('on a phone there are no tracing tools, a notice says why, and the plan can still be approved', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const seen = await mockStep02(page, { draft: cleanFlatJson() })
+  await page.goto('/projects/p1')
+  const bar = page.getByRole('toolbar', { name: 'Tools' })
+  await expect(bar).toBeVisible()
+  await expect(bar.getByRole('button')).toHaveCount(2)
+  for (const name of ['Wall', 'Door', 'Window', 'Room', 'Scale']) {
+    await expect(bar.getByRole('button', { name, exact: true })).toHaveCount(0)
+  }
+  await expect(page.getByText('Trace walls on a larger screen')).toBeVisible()
+
+  // the box follows the shape of the plan, not a fixed tall one
+  const canvas = page.getByRole('application', { name: 'Floor plan' })
+  const box = (await canvas.boundingBox())!
+  const plan = cleanFlatJson().plan
+  const shape = box.width * (plan.heightPx / plan.widthPx)
+  expect(box.height).toBeCloseTo(Math.min(560, Math.max(256, shape)), 0)
+  expect(box.height).toBeLessThan(560) // no longer the tall box of every plan
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+
+  await page.getByRole('button', { name: 'Approve & generate' }).click()
+  await expect(page.getByText('Approved · v1')).toBeVisible()
+  expect(seen.approves).toBe(1)
+  await shot(page, 'preflight-page-approved-phone')
+})
+
+test('the bottom bar stays in view from a tablet to the side-by-side editor, and not beyond', async ({
+  page,
+}) => {
+  await mockStep02(page, { draft: cleanFlatJson() })
+  for (const [width, sticky] of [
+    [768, true],
+    [1024, true],
+    [1279, true],
+    [1280, false],
+  ] as const) {
+    await page.setViewportSize({ width, height: 700 })
+    await page.goto('/projects/p1')
+    const approve = page.getByRole('button', { name: 'Approve & generate' })
+    await expect(approve).toBeVisible()
+    const bar = page.getByText('Ready to approve.').locator('..')
+    expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe(
+      sticky ? 'sticky' : 'static',
+    )
+    if (sticky) {
+      await page.evaluate(() => window.scrollTo(0, 0))
+      const rect = (await approve.boundingBox())!
+      expect(rect.y + rect.height).toBeLessThanOrEqual(700)
+    }
+  }
+})
+
+test('the scroll padding is the real height of the bar, also with a long help text', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 768, height: 700 })
+  await mockStep02(page) // a draft with things to fix: the help is long
+  await page.goto('/projects/p1')
+  const bar = page.getByText(/^Before you can approve/).locator('..')
+  await expect(bar).toBeVisible()
+  await expect
+    .poll(async () => {
+      const [height, padding] = await Promise.all([
+        bar.evaluate((el) => el.getBoundingClientRect().height),
+        page.evaluate(() =>
+          parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+        ),
+      ])
+      return Math.abs(height - padding) < 1 ? height : -1
+    })
+    .toBeGreaterThan(0)
+})
+
+test('the toolbar is one Tab stop and the arrows move along it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page)
+  await page.goto('/projects/p1')
+  const select = page
+    .getByRole('toolbar', { name: 'Tools' })
+    .getByRole('button', { name: 'Select' })
+  await select.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeFocused()
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate(() => !!document.activeElement?.closest('[role="toolbar"]'))).toBe(
+    false,
+  )
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeFocused()
+})
+
+test('on a phone the card says tracing needs a larger screen and sits inside the plan and covers neither the chips nor the zoom', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockStep02(page, { status: 'ready', draft: null })
+  await page.goto('/projects/p1')
+  const card = page.getByText('Review your plan here. Tracing needs a larger screen.').locator('..')
+  await expect(card).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start tracing' })).toHaveCount(0)
+  const [cardBox, canvasBox, chipBox] = await Promise.all([
+    card.boundingBox(),
+    page.getByRole('application', { name: 'Floor plan' }).boundingBox(),
+    page.getByText('Nothing to review').boundingBox(),
+  ])
+  expect(cardBox!.y).toBeGreaterThanOrEqual(canvasBox!.y)
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(canvasBox!.y + canvasBox!.height)
+  expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(chipBox!.y)
+})

@@ -17,7 +17,8 @@ type Props = {
   /** Called with the text to announce once the scale is set. */
   onApplied: (text: string) => void
   /** Asked to leave the form and trace the segment on the plan. */
-  onTrace: () => void
+  /** Absent where nothing is traced (a phone): the length is typed. */
+  onTrace?: (() => void) | undefined
 }
 
 /** The id of the heading that names the dialog (the drawer points `aria-labelledby` at it). */
@@ -151,7 +152,7 @@ function LengthPanel({
 }: {
   initial: Props['initial']
   onApply: Apply
-  onTrace: () => void
+  onTrace?: (() => void) | undefined
 }) {
   const { state } = usePreflight()
   const { scene, selection } = state
@@ -228,8 +229,8 @@ function LengthPanel({
     <form ref={form} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
       <div className={`${BODY} flex flex-col gap-4`}>
         <p className="text-body text-fg-muted">
-          Pick a wall of the plan and type how long it really is. Or trace a length you know on the
-          plan.
+          Pick a wall of the plan and type how long it really is.
+          {onTrace && ' Or trace a length you know on the plan.'}
         </p>
         {walls.length > 0 && (
           <SelectField
@@ -254,9 +255,11 @@ function LengthPanel({
           autoFocus={initial !== null} // the tool handed over a segment: only the length is left
           onChange={(v) => edit(LENGTH_INDEX, v)}
         />
-        <Button variant="secondary" className="self-start" onClick={onTrace}>
-          Trace it on the plan
-        </Button>
+        {onTrace && (
+          <Button variant="secondary" className="self-start" onClick={onTrace}>
+            Trace it on the plan
+          </Button>
+        )}
         <details
           open={advanced}
           onToggle={(e) => setAdvanced(e.currentTarget.open)}
