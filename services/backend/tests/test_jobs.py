@@ -223,3 +223,85 @@ def test_ordering_is_total_so_equal_timestamps_cannot_shuffle(client: TestClient
     sqls = " ".join(sql for sql, _ in env.pool.calls)
     assert "order by created_at desc, id desc limit 1" in sqls
     assert "order by (kind = 'plan') desc, created_at, id" in sqls
+
+
+SKIP = f"/projects/{PROJECT_ID}/jobs/analyze/skip"
+
+
+def analyzing(env: Env, **last: Any) -> None:
+    env.pool.answers[0] = ("for update", [{"id": PROJECT_ID, "status": "analyzing"}])
+    env.latest(**last)
+
+
+def test_skip_frees_a_project_whose_analysis_failed(client: TestClient, env: Env) -> None:
+    analyzing(env)  # FAILED: the job is already over
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 204
+    assert env.pool.ran("limit 1") == [(PROJECT_ID, USER.id, "analyze")]
+    assert env.pool.ran("worker_lost") == []
+    assert env.pool.ran("set status = 'ready'") == [(PROJECT_ID, USER.id)]
+    assert env.sent == []  # nothing is queued: the editor works without suggestions
+
+
+@pytest.mark.parametrize("status", ["running", "queued"])
+def test_skip_abandons_a_stuck_job_before_freeing_the_project(
+    client: TestClient, env: Env, status: str
+) -> None:
+    analyzing(env, status=status, stale=True)
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 204
+    assert env.pool.ran("worker_lost") == [(JOB_ID, USER.id)]
+    sqls = [sql for sql, _ in env.pool.calls]
+    assert sqls.index(next(q for q in sqls if "worker_lost" in q)) < sqls.index(
+        next(q for q in sqls if "set status = 'ready'" in q)
+    )
+
+
+@pytest.mark.parametrize("status", ["queued", "running", "done"])
+def test_skip_is_refused_while_the_job_is_alive_or_finished(
+    client: TestClient, env: Env, status: str
+) -> None:
+    analyzing(env, status=status, stale=False)
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 409 and response.json()["error"]["code"] == "job_not_stuck"
+    assert env.pool.ran("set status = 'ready'") == [] and env.pool.ran("worker_lost") == []
+
+
+@pytest.mark.parametrize("project", ["ingesting", "ready", "preflight", "approved", "draft"])
+def test_skip_is_refused_unless_the_project_is_analyzing(
+    client: TestClient, env: Env, project: str
+) -> None:
+    env.pool.answers[0] = ("for update", [{"id": PROJECT_ID, "status": project}])
+
+    response = client.post(SKIP)
+
+    assert response.status_code == 409
+    assert env.pool.ran("set status = 'ready'") == []
+
+
+def test_skip_without_an_analyze_job_is_a_409(client: TestClient, env: Env) -> None:
+    analyzing(env, none=1)
+
+    assert client.post(SKIP).status_code == 409
+
+
+def test_skip_on_a_foreign_project_is_a_404(client: TestClient, env: Env) -> None:
+    env.pool.answers.clear()
+
+    assert client.post(SKIP).status_code == 404 and env.pool.ran("set status = 'ready'") == []
+
+
+def test_skip_is_rate_limited(client: TestClient, env: Env) -> None:
+    analyzing(env)
+    tight = RateLimiter(1, 60)
+    app.dependency_overrides[submit_limiter] = lambda: tight
+
+    first, second = client.post(SKIP), client.post(SKIP)
+
+    assert (first.status_code, second.status_code) == (204, 429)
