@@ -278,7 +278,7 @@ export function PreflightStep({ project, onBack, onStale = () => {}, stuck = fal
     )
   } else {
     body = (
-      <PreflightProvider initialScene={source.scene}>
+      <PreflightProvider initialScene={source.scene} hints={source.photoHints}>
         <Workspace
           project={project}
           source={source}

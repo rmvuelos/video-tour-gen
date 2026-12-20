@@ -10,6 +10,7 @@ import { getLatestJob, listFiles, type ProjectFile } from '../uploads'
 import { useResign } from '../use-resign'
 import { initialScene } from './initial-scene'
 import { deepEqual } from './same'
+import type { PhotoHints } from './photo-hints'
 import { asThumbUrl, type ThumbUrl } from './thumb-url'
 
 type Loaded = {
@@ -23,6 +24,8 @@ type Loaded = {
 export type Source = Omit<Loaded, 'files'> & {
   planUrl: string | null
   photoThumbs: Record<string, ThumbUrl>
+  /** What the classifier saw in each photo (none without a model, or when it could not read one). */
+  photoHints: PhotoHints
 }
 
 const valid = (f: { status: string }) => f.status === 'valid'
@@ -64,11 +67,14 @@ async function load(projectId: string, signal: AbortSignal): Promise<Loaded> {
 
 function toSource({ files, ...rest }: Loaded): Source {
   const photoThumbs: Record<string, ThumbUrl> = {}
+  const photoHints: PhotoHints = {}
   for (const f of files) {
-    if (f.kind === 'photo' && valid(f) && f.thumb_url) photoThumbs[f.id] = asThumbUrl(f.thumb_url)
+    if (f.kind !== 'photo' || !valid(f)) continue
+    if (f.thumb_url) photoThumbs[f.id] = asThumbUrl(f.thumb_url)
+    if (f.room_hint) photoHints[f.id] = f.room_hint
   }
   const plan = files.find((f) => f.kind === 'plan' && valid(f))
-  return { ...rest, planUrl: plan?.plan_url ?? plan?.thumb_url ?? null, photoThumbs }
+  return { ...rest, planUrl: plan?.plan_url ?? plan?.thumb_url ?? null, photoThumbs, photoHints }
 }
 
 export function usePreflightSource(projectId: string) {
