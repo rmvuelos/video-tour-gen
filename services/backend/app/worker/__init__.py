@@ -6,7 +6,7 @@ from app.settings import Settings, get_settings
 from app.startup import validate_startup
 from app.worker.limits import VISIBILITY_TIMEOUT
 
-celery_app = Celery("worker", include=["app.worker.ingest"])
+celery_app = Celery("worker", include=["app.worker.ingest", "app.worker.analyze"])
 celery_app.conf.update(
     task_acks_late=True,  # the message leaves the broker only after the task ends...
     task_reject_on_worker_lost=True,  # ...and a killed worker process gives it back
