@@ -8,7 +8,7 @@ type Signal = AbortSignal | null
 
 type FileStatus = 'pending' | 'uploaded' | 'valid' | 'invalid'
 /** What the classifier thinks a photo shows (a suggestion; never `other`). */
-type RoomHint = { type: Exclude<Room['type'], 'other'>; confidence: number }
+export type RoomHint = { type: Exclude<Room['type'], 'other'>; confidence: number }
 export type ProjectFile = {
   id: string
   kind: Kind
