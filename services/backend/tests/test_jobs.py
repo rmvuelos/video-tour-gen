@@ -10,6 +10,7 @@ from app.api import app
 from app.auth import current_user
 from app.db import get_pool
 from app.ratelimit import RateLimiter, read_limiter, submit_limiter
+from app.submit import STALE_QUEUED_SECONDS
 from app.worker import celery_app
 from app.worker.limits import HEARTBEAT_STALE_SECONDS, STALE_RUNNING_SQL
 from tests.fakes import PROJECT_ID, USER, FakePool
@@ -76,8 +77,37 @@ def test_latest_job_comes_with_the_state_of_each_file(client: TestClient, env: E
     assert body["id"] == str(JOB_ID) and body["status"] == "failed"
     assert body["error_code"] == "storage_unavailable" and body["duration_ms"] == 1200
     assert body["files"] == [{**FILE, "id": str(FILE["id"])}]
-    assert env.pool.ran("created_at desc, id desc limit 1") == [(PROJECT_ID, USER.id)]
+    assert env.pool.ran("created_at desc, id desc limit 1") == [(PROJECT_ID, USER.id, "ingest")]
     assert env.pool.ran("from project_files") == [(PROJECT_ID, USER.id)]
+
+
+def test_the_type_of_the_latest_job_defaults_to_ingest_and_can_be_analyze(
+    client: TestClient, env: Env
+) -> None:
+    client.get(LATEST)
+    client.get(LATEST, params={"type": "analyze"})
+
+    assert env.pool.ran("limit 1") == [
+        (PROJECT_ID, USER.id, "ingest"),
+        (PROJECT_ID, USER.id, "analyze"),
+    ]
+
+
+@pytest.mark.parametrize("value", ["scene", "", "INGEST"])
+def test_an_unknown_job_type_is_a_422(client: TestClient, env: Env, value: str) -> None:
+    response = client.get(LATEST, params={"type": value})
+
+    assert response.status_code == 422 and env.pool.ran("limit 1") == []
+
+
+def test_a_queued_analyze_job_whose_message_was_lost_is_stale_but_an_ingest_one_is_not(
+    client: TestClient, env: Env
+) -> None:
+    client.get(LATEST)
+
+    sql = next(sql for sql, _ in env.pool.calls if "limit 1" in sql)
+    assert "type = 'analyze' and status = 'queued'" in sql
+    assert f"interval '{STALE_QUEUED_SECONDS} seconds'" in sql
 
 
 @pytest.mark.parametrize("stale", [False, True])
@@ -109,7 +139,7 @@ def test_retry_creates_and_enqueues_a_new_job_after_a_failure(client: TestClient
 
     assert response.status_code == 202 and response.json()["id"] == str(NEW_JOB["id"])
     assert env.sent == [("ingest", [str(NEW_JOB["id"])])]
-    assert env.pool.ran("insert into jobs") == [(PROJECT_ID, USER.id)]
+    assert env.pool.ran("insert into jobs") == [(PROJECT_ID, USER.id, "ingest")]
 
 
 @pytest.mark.parametrize("status", ["queued", "running", "done"])
