@@ -59,6 +59,15 @@ FINISH = (
     "where id = %s and user_id = %s and status = 'running'"
 )
 
+INSERT_JOB = (
+    "insert into jobs (project_id, user_id, type) values (%s, %s, %s) "
+    "returning id, project_id, status, created_at"
+)
+FAIL_JOB = (
+    "update jobs set status = 'failed', error_code = 'enqueue_failed', finished_at = now() "
+    "where id = %s and user_id = %s and status = 'queued'"
+)
+
 Job = dict[str, Any]
 Work = Callable[[Job, threading.Event], None]  # raises JobLost as soon as the job is not ours
 # What a job that ended does to its project, in the same transaction as FINISH. It only runs when
