@@ -2,10 +2,12 @@
 
     python export.py <download dir> <out dir>
 
-Copies the vision tower and the preprocessor config, and precomputes text_embeddings.npy: per type,
+Copies the vision tower and the preprocessor config, writes MANIFEST.json with the sha256 of each
+artifact, and precomputes text_embeddings.npy: per type,
 the mean of the L2-normalised embeddings of its 3 prompts, normalised again (float32, TYPES order).
 """
 
+import hashlib
 import json
 import shutil
 import sys
@@ -43,7 +45,10 @@ def main(src: Path, out: Path) -> None:
     np.save(out / "text_embeddings.npy", text_embeddings(src))
     shutil.copy(src / "preprocessor_config.json", out)
     shutil.copy(src / manifest["runtime"], out)
-    print("exported", sorted(p.name for p in out.iterdir()))
+    # The runtime checks every artifact against this copy, which the image keeps read-only.
+    artifacts = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(out.iterdir())}
+    (out / "MANIFEST.json").write_text(json.dumps({**manifest, "artifacts": artifacts}, indent=2))
+    print("exported", sorted(artifacts))
 
 
 if __name__ == "__main__":
