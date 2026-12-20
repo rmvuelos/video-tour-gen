@@ -2,7 +2,9 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, test, vi } from 'vitest'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
+import { actions } from '../../lib/preflight/editor'
 import { photosSummary } from '../../lib/preflight/inspector-data'
+import type { PhotoHints } from '../../lib/preflight/photo-hints'
 import { smallFlat } from '../../lib/preflight/test-scene'
 import type { Scene } from '../../lib/scene/schema'
 import { asThumbUrl, type ThumbUrl } from '../../lib/preflight/thumb-url'
@@ -23,6 +25,24 @@ function Probe() {
       <output data-testid="past">{state.past.length}</output>
       <output data-testid="photo3">{JSON.stringify([photo?.roomId, photo?.assignmentProv])}</output>
       <button onClick={() => dispatch({ type: 'undo' })}>probe undo</button>
+      <button
+        onClick={() => {
+          dispatch(
+            actions.addRoom(
+              [
+                [0, 0],
+                [2, 0],
+                [2, 2],
+              ],
+              { name: 'Kitchen', roomType: 'kitchen' },
+              'r_kitchen',
+            ),
+          )
+          dispatch({ type: 'select', selection: null }) // the inspector shows the new room otherwise
+        }}
+      >
+        probe add kitchen
+      </button>
       <button onClick={() => dispatch({ type: 'deleteRoom', id: 'r_bath' })}>
         probe delete bath
       </button>
@@ -177,5 +197,65 @@ describe('deleting a room', () => {
     await user.click(screen.getByRole('button', { name: 'probe undo' }))
     expect(roomOf(3)).toHaveDisplayValue('Baño')
     expect(summary()).toHaveTextContent('3 / 3 assigned')
+  })
+})
+
+describe('the hint of the classifier', () => {
+  const kitchen = { type: 'kitchen', confidence: 0.82 } as const
+  const waiting: Scene = {
+    ...smallFlat,
+    photos: smallFlat.photos.map((p, i) =>
+      i === 0 ? { ...p, roomId: null, assignmentProv: { source: 'default' } } : p,
+    ),
+  }
+  const hinted = (scene: Scene, hints: PhotoHints) => {
+    const user = userEvent.setup()
+    render(
+      <PreflightProvider initialScene={scene} hints={hints}>
+        <Inspector onAnnounce={vi.fn()} photoThumbs={THUMBS} />
+        <Probe />
+      </PreflightProvider>,
+    )
+    return user
+  }
+
+  test('says what the photo looks like when no room takes it, tied to the select', async () => {
+    const user = hinted(waiting, { [P1]: kitchen })
+    await openList(user)
+    const help = screen.getByText('Not assigned. Looks like a kitchen.')
+    expect(roomOf(1)).toHaveAccessibleDescription('Not assigned. Looks like a kitchen.')
+    expect(roomOf(1).getAttribute('aria-describedby')).toContain(help.id)
+    expect(roomOf(2)).not.toHaveAccessibleDescription(/Looks like/)
+  })
+
+  const silent: [string, Scene, PhotoHints][] = [
+    ['no hint', waiting, {}],
+    ['a hint under 0.35', waiting, { [P1]: { type: 'kitchen', confidence: 0.3 } }],
+    [
+      'a photo the person left without a room',
+      {
+        ...waiting,
+        photos: waiting.photos.map((p, i) =>
+          i === 0 ? { ...p, assignmentProv: { source: 'user' } } : p,
+        ),
+      } as Scene,
+      { [P1]: kitchen },
+    ],
+  ]
+  test.each(silent)('is silent with %s', async (_name, scene, hints) => {
+    const user = hinted(scene, hints)
+    await openList(user)
+    expect(screen.queryByText(/Looks like/)).toBeNull()
+  })
+
+  test('goes away when a room of the type is added and takes the photo, and Undo brings it back', async () => {
+    const user = hinted(waiting, { [P1]: kitchen })
+    await openList(user)
+    await user.click(screen.getByRole('button', { name: 'probe add kitchen' }))
+    expect(roomOf(1)).toHaveDisplayValue('Kitchen')
+    expect(screen.getByText('Estimated, 82 % sure')).toBeInTheDocument()
+    expect(screen.queryByText(/Looks like/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'probe undo' }))
+    expect(screen.getByText('Not assigned. Looks like a kitchen.')).toBeInTheDocument()
   })
 })
