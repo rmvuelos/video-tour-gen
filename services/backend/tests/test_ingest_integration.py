@@ -19,6 +19,7 @@ from PIL import Image
 from app.ingest.sandbox import process_file
 from app.storage import StorageClient, create_storage
 from app.worker import celery_app
+from app.worker.analyze import analyze
 from app.worker.ingest import ingest
 from tests.conftest import Account, reachable
 from tests.ingest_fixtures import encrypted_pdf_bytes, image_bytes, pdf_bytes
@@ -46,11 +47,22 @@ def gps_jpeg() -> bytes:
 
 
 def run_project(
-    client: TestClient, user: Account, plan: bytes, photos: list[bytes], mp: pytest.MonkeyPatch
+    client: TestClient,
+    user: Account,
+    plan: bytes,
+    photos: list[bytes],
+    mp: pytest.MonkeyPatch,
+    broker_refuses_analyze: bool = False,
 ) -> tuple[str, dict[str, Any], list[Any]]:
     """Register, upload and submit a project, then run its ingest. Returns the polling body."""
     sent: list[str] = []
-    mp.setattr(celery_app, "send_task", lambda name, args: sent.append(args[0]))
+
+    def send_task(name: str, args: list[str]) -> None:
+        if broker_refuses_analyze and name == "analyze":
+            raise ConnectionError("redis down")
+        sent.append(args[0])
+
+    mp.setattr(celery_app, "send_task", send_task)
     project = client.post("/projects", json={"name": "Casa"}, headers=user.headers).json()["id"]
     blobs = [("plan", "application/pdf", "plan.pdf", plan)] + [
         ("photo", "image/jpeg", f"f{i}.jpg", data) for i, data in enumerate(photos)
@@ -89,7 +101,7 @@ def test_a_pdf_and_three_photos_become_clean_derivatives(
 
     assert latest["status"] == "done" and latest["duration_ms"] >= 0 and latest["attempts"] == 1
     assert [f["status"] for f in latest["files"]] == ["valid"] * 4
-    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "ready"
+    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "analyzing"
     for item in latest["files"]:
         base = f"{ana.id}/{project}/{item['id']}"
         extension = "png" if item["kind"] == "plan" else "jpg"
@@ -102,6 +114,58 @@ def test_a_pdf_and_three_photos_become_clean_derivatives(
     gps_id = registered[1]["file_id"]  # the first photo, the one with GPS
     originals = storage.download("originals", f"{ana.id}/{project}/{gps_id}", CAP)
     assert originals and b"SecretCam" in originals  # the original is untouched
+
+
+def analyze_state(client: TestClient, user: Account, project: str) -> dict[str, Any]:
+    response = client.get(f"/projects/{project}/jobs/latest?type=analyze", headers=user.headers)
+    assert response.status_code == 200
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_a_clean_ingest_goes_through_analyzing_and_ends_ready(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    photos = [image_bytes("JPEG"), image_bytes("JPEG"), image_bytes("PNG")]
+    project, _, _ = run_project(client, ana, pdf_bytes(3), photos, monkeypatch)
+    pending = analyze_state(client, ana, project)
+    assert pending["status"] == "queued"  # created with the project move, in one transaction
+    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "analyzing"
+
+    analyze.apply(args=[pending["id"]], throw=True)  # no model: it ends at once
+
+    assert analyze_state(client, ana, project)["status"] == "done"
+    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "ready"
+    ingest_job = client.get(f"/projects/{project}/jobs/latest", headers=ana.headers).json()
+    assert ingest_job["status"] == "done"  # `type` defaults to ingest
+
+
+def test_files_that_need_fixing_start_no_analysis(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    project, _, _ = needs_fix_project(client, ana, monkeypatch)
+
+    response = client.get(f"/projects/{project}/jobs/latest?type=analyze", headers=ana.headers)
+
+    assert response.status_code == 404
+
+
+def test_a_broker_that_refuses_the_analysis_leaves_a_failed_job_and_a_ready_project(
+    client: TestClient, make_user: Callable[[], Account], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ana = make_user()
+    photos = [image_bytes("JPEG"), image_bytes("JPEG"), image_bytes("PNG")]
+
+    project, latest, _ = run_project(
+        client, ana, pdf_bytes(3), photos, monkeypatch, broker_refuses_analyze=True
+    )
+
+    assert latest["status"] == "done"
+    failed = analyze_state(client, ana, project)
+    assert (failed["status"], failed["error_code"]) == ("failed", "enqueue_failed")
+    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "ready"
 
 
 def test_hostile_files_are_invalid_with_a_code(
@@ -174,12 +238,12 @@ def test_replacing_the_invalid_file_reprocesses_only_the_new_one(
     submit = client.post(f"/projects/{project}/submit", json={}, headers=ana.headers)
     ingest.apply(args=[sent[0]], throw=True)
 
-    assert submit.status_code == 202 and len(sent) == 1
+    assert submit.status_code == 202 and len(sent) == 2  # the ingest job and, after it, analyze
     after = client.get(f"/projects/{project}/jobs/latest", headers=ana.headers).json()
     assert after["status"] == "done" and [f["status"] for f in after["files"]] == ["valid"] * 4
     assert calls == ["x"]  # only the new photo went through the sandbox
     assert [derived(storage, ana, project, f) for f in kept] == before
-    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "ready"
+    assert client.get(f"/projects/{project}", headers=ana.headers).json()["status"] == "analyzing"
 
 
 def test_submit_from_needs_fix_with_an_invalid_file_left_is_a_422(
