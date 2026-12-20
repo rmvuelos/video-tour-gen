@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from app.auth import CurrentUser
+from app.scene.models import RoomType
 
 USER = CurrentUser(id=uuid.uuid4(), email="ana@example.test")
 PROJECT_ID = uuid.uuid4()
@@ -76,6 +77,7 @@ class FakeStorage:
         self.objects: dict[tuple[str, str], bytes] = {}
         self.download_caps: list[int] = []
         self.upload_errors: list[Exception] = []  # raised one per upload call, then it works
+        self.download_errors: list[Exception] = []  # same, for downloads
 
     def _note(self, call: str) -> None:
         if self.pool and self.pool.open_connections:
@@ -114,6 +116,8 @@ class FakeStorage:
 
     def download(self, bucket: str, path: str, max_bytes: int) -> bytes | None:
         self.download_caps.append(max_bytes)
+        if self.download_errors:
+            raise self.download_errors.pop(0)
         data = self.objects.get((bucket, path))
         return None if data is None else data[: max_bytes + 1]  # like the real, capped stream
 
@@ -121,3 +125,21 @@ class FakeStorage:
         if self.upload_errors:
             raise self.upload_errors.pop(0)
         self.objects[(bucket, path)] = data
+
+
+MODEL = "fake-model@1"
+
+
+class FakeClassifier:
+    model_id = MODEL
+
+    def __init__(self) -> None:
+        self.answers: dict[bytes, tuple[RoomType, float] | None | Exception] = {}
+        self.seen: list[bytes] = []
+
+    def classify(self, image: bytes) -> tuple[RoomType, float] | None:
+        self.seen.append(image)
+        answer = self.answers.get(image, ("kitchen", 0.8))
+        if isinstance(answer, Exception):
+            raise answer
+        return answer

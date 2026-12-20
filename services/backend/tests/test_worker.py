@@ -18,3 +18,16 @@ def test_a_lost_worker_gives_the_message_back_to_the_broker() -> None:
         conf.broker_transport_options["visibility_timeout"]
         > HARD_TIME_LIMIT + BACKOFF_TOTAL_SECONDS
     )
+
+
+def test_analyze_limits_fit_inside_the_ingest_ones() -> None:
+    from app.worker.limits import (
+        ANALYZE_HARD_TIME_LIMIT,
+        ANALYZE_SOFT_TIME_LIMIT,
+        STALE_RUNNING_SECONDS,
+        VISIBILITY_TIMEOUT,
+    )
+
+    assert 0 < ANALYZE_SOFT_TIME_LIMIT < ANALYZE_HARD_TIME_LIMIT <= HARD_TIME_LIMIT
+    assert ANALYZE_HARD_TIME_LIMIT < STALE_RUNNING_SECONDS < VISIBILITY_TIMEOUT
+    assert {"ingest", "analyze"} <= set(celery_app.tasks)
