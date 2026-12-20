@@ -15,6 +15,7 @@ from celery.exceptions import Retry
 from psycopg.rows import dict_row
 
 import app.worker.ingest as job_module
+import app.worker.jobrun as jobrun_module
 from app.errors import ApiError
 from app.ingest.sandbox import process_file
 from app.storage import create_storage
@@ -154,7 +155,7 @@ def test_a_requeue_that_fails_does_not_leave_the_job_running(
     )
     # kills the connection that runs it: an OperationalError, like a database restart
     monkeypatch.setattr(
-        job_module,
+        jobrun_module,
         "REQUEUE",
         "select pg_terminate_backend(pg_backend_pid()) where %s::text <> %s::text",
     )
