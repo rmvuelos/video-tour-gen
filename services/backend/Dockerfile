@@ -40,5 +40,6 @@ ARG WITH_MODEL
 RUN uv sync --frozen --no-install-project $([ "$WITH_MODEL" = 1 ] && echo --group model)
 COPY --chown=app . .
 COPY --from=shared --chown=app . /shared/
-COPY --from=model --chown=app / /opt/model
+# root-owned and read-only: the app user cannot rewrite the weights or the manifest
+COPY --from=model --chmod=0555 / /opt/model
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
