@@ -211,9 +211,9 @@ def _is_owned(path: str, user_id: UUID, project_id: UUID) -> bool:
 
 
 def _owned_path(path: str, user_id: UUID, project_id: UUID) -> str:
-    """Storage deletes by path: refuse anything outside this user's and project's prefix."""
+    """Storage reads and deletes by path: refuse a path outside this user's project prefix."""
     if not _is_owned(path, user_id, project_id):
-        logger.error("refusing to delete a path outside the project prefix")
+        logger.error("refusing a storage path outside the project prefix")
         raise ApiError(500, "internal_error", "Something went wrong.")
     return path
 

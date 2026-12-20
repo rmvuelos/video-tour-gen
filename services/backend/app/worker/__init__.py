@@ -2,6 +2,7 @@ from typing import Any
 
 from celery import Celery, signals
 
+from app.analyze.classifier import check_model_config
 from app.settings import Settings, get_settings
 from app.startup import validate_startup
 from app.worker.limits import VISIBILITY_TIMEOUT
@@ -24,6 +25,7 @@ def configure_celery(settings: Settings) -> None:
 @signals.celeryd_init.connect
 def _configure_on_start(**_: Any) -> None:
     validate_startup()  # validates the environment and limits at worker start
+    check_model_config()  # a model that cannot be loaded stops the worker, not every job
     configure_celery(get_settings())
 
 

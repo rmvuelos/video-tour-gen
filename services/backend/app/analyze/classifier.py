@@ -13,7 +13,8 @@ from app.scene.models import RoomType
 
 logger = logging.getLogger(__name__)
 
-# `other` is never predicted: it is what the user picks when nothing fits.
+# `other` is never predicted: it is what the user picks when nothing fits. Keep it in step with the
+# check on `project_files.room_hint` (supabase/migrations/*_project_files_room_hint.sql).
 HINT_TYPES: tuple[RoomType, ...] = tuple(t for t in get_args(RoomType) if t != "other")
 CONFIDENCE_DECIMALS = 2
 
@@ -40,12 +41,26 @@ def pick(logits: Sequence[float], types: Sequence[RoomType]) -> tuple[RoomType, 
     return types[best], round(weights[best] / sum(weights), CONFIDENCE_DECIMALS)
 
 
+NO_RUNTIME = "WITH_MODEL is set but this build has no SigLIP-2 runtime"
+
+
+def _model_enabled() -> bool:
+    return os.environ.get("WITH_MODEL", "0") not in ("", "0")
+
+
+def check_model_config() -> None:
+    """Called when the worker starts: a model asked for and not available stops it there, instead
+    of failing every job. C3 replaces the body with a check of the runtime files."""
+    if _model_enabled():
+        raise RuntimeError(NO_RUNTIME)
+
+
 def create_classifier() -> RoomClassifier | None:
     """None without a model (`WITH_MODEL` unset or 0): the job then leaves every hint null."""
     global _warned
-    if os.environ.get("WITH_MODEL", "0") in ("", "0"):
+    if not _model_enabled():
         if not _warned:
             logger.warning("WITH_MODEL is not set: photos are not classified, no room hints")
             _warned = True
         return None
-    raise RuntimeError("WITH_MODEL is set but this build has no SigLIP-2 runtime")
+    raise RuntimeError(NO_RUNTIME)

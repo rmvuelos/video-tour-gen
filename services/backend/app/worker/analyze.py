@@ -8,6 +8,7 @@ retries and error policy are in `jobrun`.
 
 import functools
 import logging
+import math
 import threading
 
 import psycopg
@@ -15,9 +16,10 @@ from celery import Task
 from celery.exceptions import SoftTimeLimitExceeded
 from psycopg.rows import DictRow
 
-from app.analyze.classifier import RoomClassifier, create_classifier
+from app.analyze.classifier import HINT_TYPES, RoomClassifier, create_classifier
 from app.db import Pool, connection, create_pool
 from app.files import _owned_path, input_limits
+from app.scene.models import RoomType
 from app.storage import DERIVED, ObjectStorage, create_storage
 from app.worker import celery_app
 from app.worker.heartbeat import JobLost
@@ -25,6 +27,8 @@ from app.worker.jobrun import STILL_RUNNING, Job, run_job
 from app.worker.limits import ANALYZE_HARD_TIME_LIMIT, ANALYZE_SOFT_TIME_LIMIT, MAX_RETRIES
 
 logger = logging.getLogger(__name__)
+
+MODEL_ID_MAX_CHARS = 100  # the column check
 
 # Every query is filtered by user_id: the DB role bypasses RLS (P-5).
 PHOTOS = (
@@ -34,7 +38,7 @@ PHOTOS = (
 )
 SET_HINT = (
     "update project_files set room_hint = %s, room_hint_confidence = %s, room_hint_model = %s "
-    f"where id = %s and user_id = %s and {STILL_RUNNING}"
+    f"where id = %s and user_id = %s and project_id = %s and kind = 'photo' and {STILL_RUNNING}"
 )
 # Only while analyzing: a late job must not overwrite preflight or approved.
 SET_PROJECT = (
@@ -43,16 +47,40 @@ SET_PROJECT = (
 
 
 @functools.cache
-def _dependencies() -> tuple[Pool, ObjectStorage, RoomClassifier | None]:
+def _dependencies() -> tuple[Pool, ObjectStorage]:
     """Built on the first task, i.e. after the prefork: connections never cross a fork."""
-    return create_pool(), create_storage(), create_classifier()
+    return create_pool(), create_storage()
+
+
+@functools.cache
+def _classifier() -> RoomClassifier | None:
+    """Built inside the job, not with the pool: a model that cannot load ends the job as failed
+    (not queued for ever) and never costs a pool per task. A failure is not cached."""
+    return create_classifier()
+
+
+def _acceptable(hint: tuple[RoomType, float], model_id: str) -> bool:
+    """What the database would accept; anything else must not abort the job (a CheckViolation)."""
+    room, confidence = hint
+    return (
+        room in HINT_TYPES
+        and isinstance(confidence, int | float)
+        and not isinstance(confidence, bool)
+        and math.isfinite(confidence)
+        and 0 <= confidence <= 1
+        and 1 <= len(model_id) <= MODEL_ID_MAX_CHARS
+    )
 
 
 def _classify(
     classifier: RoomClassifier, image: bytes, file_id: object
-) -> tuple[str, float] | None:
+) -> tuple[RoomType, float] | None:
     try:
-        return classifier.classify(image)
+        hint = classifier.classify(image)
+        if hint is not None and not _acceptable(hint, classifier.model_id):
+            logger.warning("the classifier gave an unusable hint for file %s", file_id)
+            return None
+        return hint
     except SoftTimeLimitExceeded:  # an Exception in Celery: the job's, not the photo's
         raise
     except Exception as exc:  # the photo keeps a null hint; the others are still worth it
@@ -86,7 +114,8 @@ def _classify_photos(
             raise JobLost
         if hint is None:
             continue
-        params = (*hint, classifier.model_id, row["id"], job["user_id"], job["id"], job["user_id"])
+        owner = (row["id"], job["user_id"], job["project_id"])
+        params = (*hint, classifier.model_id, *owner, job["id"], job["user_id"])
         with connection(pool) as conn:
             if not conn.execute(SET_HINT, params).rowcount:
                 raise JobLost
@@ -102,9 +131,9 @@ def _set_project(conn: psycopg.Connection[DictRow], job: Job, status: str) -> No
     soft_time_limit=ANALYZE_SOFT_TIME_LIMIT, time_limit=ANALYZE_HARD_TIME_LIMIT,
 )  # fmt: skip
 def analyze(self: Task, job_id: str) -> None:
-    pool, storage, classifier = _dependencies()
+    pool, storage = _dependencies()
     run_job(
         self, pool, job_id, "analyze",
-        lambda job, lost: _classify_photos(pool, storage, classifier, job, lost),
+        lambda job, lost: _classify_photos(pool, storage, _classifier(), job, lost),
         _set_project,
     )  # fmt: skip

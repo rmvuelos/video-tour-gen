@@ -109,6 +109,8 @@ def _claim(pool: Pool, job_id: str, job_type: str, after_finish: AfterFinish) ->
         if job is None:  # a worker that keeps dying on this job: stop the loop
             exhausted = conn.execute(EXHAUST, (job_id, job_type, MAX_ATTEMPTS)).fetchone()
             if exhausted:
+                # The post-commit callback it may return is dropped: no after_finish queues
+                # anything for a failure (only a `done` ingest does).
                 after_finish(conn, exhausted, "failed")
     return job
 
