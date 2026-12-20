@@ -298,6 +298,8 @@ def _row(**over: Any) -> dict[str, Any]:
         "thumb_path": None,
         "derived_path": None,
         "original_path": None,
+        "room_hint": None,
+        "room_hint_confidence": None,
     } | over
     if row["original_path"] is None:
         row["original_path"] = f"{USER.id}/{PROJECT_ID}/{row['id']}"
@@ -334,6 +336,7 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "page_index": None,
         "thumb_url": None,
         "plan_url": None,
+        "room_hint": None,
     }
     assert (second["status"], second["error_code"]) == ("invalid", "corrupt_image")
     public = {
@@ -347,12 +350,31 @@ def test_lists_the_files_with_the_public_fields_and_no_paths(
         "page_index",
         "thumb_url",
         "plan_url",
+        "room_hint",
     }
     assert all(set(item) == public for item in (first, second))
     assert pool.ran("from project_files")[0] == (PROJECT_ID, USER.id)
     query = next(q for q, _ in pool.calls if "from project_files" in q)
     # guard only: the fake returns rows in input order, so this checks the SQL text
     assert "order by (kind = 'plan') desc, created_at, id" in query
+
+
+def test_a_photo_lists_its_room_hint(lister: TestClient, pool: FakePool) -> None:
+    pool.on("from project_files", [_row(room_hint="kitchen", room_hint_confidence=0.82), _row()])
+
+    first, second = lister.get(URL).json()["files"]
+
+    assert first["room_hint"] == {"type": "kitchen", "confidence": 0.82}
+    assert second["room_hint"] is None
+
+
+def test_only_photos_carry_a_room_hint(lister: TestClient, pool: FakePool) -> None:
+    plan = _row(kind="plan", room_hint="kitchen", room_hint_confidence=0.5)
+    pool.on("from project_files", [plan])
+
+    (item,) = lister.get(URL).json()["files"]
+
+    assert item["room_hint"] is None
 
 
 def test_a_project_without_files_is_an_empty_list(lister: TestClient) -> None:
