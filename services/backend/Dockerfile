@@ -14,7 +14,7 @@ WORKDIR /work
 RUN set -eu; \
     base="https://huggingface.co/$(jq -r .repo MANIFEST.json)/resolve/$(jq -r .revision MANIFEST.json)"; \
     for f in $(jq -r '.files[].path' MANIFEST.json); do \
-        mkdir -p "dl/$(dirname "$f")"; curl -fsSL --retry 3 -o "dl/$f" "$base/$f"; \
+        mkdir -p "dl/$(dirname "$f")"; curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "dl/$f" "$base/$f"; \
     done; \
     jq -r '.files[] | "\(.sha256)  \(.path)"' MANIFEST.json > dl/SHA256SUMS; \
     (cd dl && sha256sum -c SHA256SUMS); \
