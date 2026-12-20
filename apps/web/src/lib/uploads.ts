@@ -86,3 +86,10 @@ export const getLatestJob = (projectId: string, signal: Signal = null) =>
 
 export const retryIngest = (projectId: string, signal: Signal = null) =>
   apiFetch<Job>(`${base(projectId)}/jobs/ingest/retry`, { method: 'POST', signal })
+
+export const getLatestAnalyzeJob = (projectId: string, signal: Signal = null) =>
+  apiFetch<JobState>(`${base(projectId)}/jobs/latest?type=analyze`, { signal })
+
+/** Gives up the suggestions of a stuck or failed analysis: 204, or 409 `job_not_stuck`. */
+export const skipAnalyze = (projectId: string, signal: Signal = null) =>
+  apiFetch<void>(`${base(projectId)}/jobs/analyze/skip`, { method: 'POST', signal })

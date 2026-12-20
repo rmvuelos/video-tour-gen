@@ -5,10 +5,12 @@ vi.mock('./api', () => ({ apiFetch }))
 
 import {
   deleteFile,
+  getLatestAnalyzeJob,
   getLatestJob,
   listFiles,
   registerFiles,
   retryIngest,
+  skipAnalyze,
   submitProject,
 } from './uploads'
 
@@ -66,6 +68,19 @@ describe('uploads requests', () => {
   it('retries the ingest with a POST', async () => {
     await retryIngest('p1')
     expect(apiFetch).toHaveBeenCalledWith('/projects/p1/jobs/ingest/retry', {
+      method: 'POST',
+      signal: null,
+    })
+  })
+
+  it('gets the latest analyze job', async () => {
+    await getLatestAnalyzeJob('p1', signal)
+    expect(apiFetch).toHaveBeenCalledWith('/projects/p1/jobs/latest?type=analyze', { signal })
+  })
+
+  it('skips the analysis with a POST', async () => {
+    await skipAnalyze('p1')
+    expect(apiFetch).toHaveBeenCalledWith('/projects/p1/jobs/analyze/skip', {
       method: 'POST',
       signal: null,
     })
