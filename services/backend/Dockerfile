@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 COPY model/requirements-export.txt /work/
-RUN uv pip install --system --no-cache -r /work/requirements-export.txt
+RUN uv pip install --system --no-cache --require-hashes -r /work/requirements-export.txt
 COPY model/MANIFEST.json model/export.py app/analyze/prompts.py /work/
 WORKDIR /work
 RUN set -eu; \
