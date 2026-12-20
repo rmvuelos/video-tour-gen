@@ -5,24 +5,45 @@ import { makePdf } from './fixtures/make-pdf'
 // Real Supabase, api, worker and redis (`pnpm e2e:stack`): nothing is mocked.
 const PROJECT_NAME = 'Stack e2e flat'
 
-/** The file list, fetched inside the browser so the bearer token never reaches Playwright's call log. */
-async function listFiles(page: Page, projectId: string) {
+/** A GET to the api, fetched inside the browser so the bearer token never reaches Playwright's call log. */
+async function apiGet(page: Page, path: string) {
   // Checked here, not at load: the normal e2e loads this file too (and skips the test).
   const apiUrl = process.env['VITE_API_URL']
   if (!apiUrl) throw new Error('VITE_API_URL is missing: run this spec through `pnpm e2e:stack`')
   return page.evaluate(
-    async ([api, id]) => {
+    async ([api, route]) => {
       const key = Object.keys(localStorage).find((k) => k.endsWith('-auth-token'))
       const token = (
         JSON.parse(localStorage.getItem(key ?? '') ?? '{}') as { access_token?: string }
       ).access_token
-      const response = await fetch(`${api}/projects/${id}/files`, {
+      const response = await fetch(`${api}${route}`, {
         headers: { authorization: `Bearer ${token}` },
       })
       return { ok: response.ok, body: (await response.json()) as unknown }
     },
-    [apiUrl, projectId],
+    [apiUrl, path],
   )
+}
+
+const listFiles = (page: Page, projectId: string) => apiGet(page, `/projects/${projectId}/files`)
+
+/**
+ * A clean ingest passes through `analyzing` (the worker has no model here, so it ends at once) and
+ * the project settles in `ready`.
+ */
+async function expectAnalysisToFinish(page: Page, projectId: string) {
+  await expect
+    .poll(
+      async () => {
+        const response = await apiGet(page, `/projects/${projectId}`)
+        return (response.body as { status?: string }).status
+      },
+      { timeout: 60_000 },
+    )
+    .toBe('ready')
+  const job = await apiGet(page, `/projects/${projectId}/jobs/latest?type=analyze`)
+  expect(job.ok).toBe(true)
+  expect((job.body as { status: string }).status).toBe('done')
 }
 
 /** Signs up a fresh user and creates a project; returns its id. */
@@ -80,19 +101,21 @@ test('@stack signs up, uploads a plan page and photos, and the worker leaves the
     timeout: 120_000,
   })
 
+  await expectAnalysisToFinish(page, projectId)
   const listed = await listFiles(page, projectId)
   expect(listed.ok).toBe(true)
   const { files } = listed.body as {
-    files: { kind: string; status: string; page_index: number | null }[]
+    files: { kind: string; status: string; page_index: number | null; room_hint: unknown }[]
   }
   expect(files.map((f) => f.status)).toEqual(Array(4).fill('valid'))
+  expect(files.map((f) => f.room_hint)).toEqual(Array(4).fill(null)) // no model in the stack
   expect(files.find((f) => f.kind === 'plan')?.page_index).toBe(1)
   expect(files.filter((f) => f.kind === 'photo')).toHaveLength(3)
 })
 
 test('@stack replaces a photo the worker rejects and gets to ready', async ({ page }) => {
   test.setTimeout(240_000)
-  await startProject(page)
+  const projectId = await startProject(page)
 
   // Passes the client checks (type, size) but is not an image: the worker answers unsupported_type.
   const notAnImage = Buffer.from('this is not a jpeg, only a name and a type that say so')
@@ -140,4 +163,5 @@ test('@stack replaces a photo the worker rejects and gets to ready', async ({ pa
   await expect(page.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible({
     timeout: 120_000,
   })
+  await expectAnalysisToFinish(page, projectId)
 })
