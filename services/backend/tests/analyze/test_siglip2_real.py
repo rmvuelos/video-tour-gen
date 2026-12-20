@@ -14,7 +14,9 @@ from app.analyze.siglip2 import MODEL_DIR, SigLIP2Classifier
 pytestmark = pytest.mark.model
 
 
-@pytest.mark.skipif(not MODEL_DIR.exists(), reason="no model in this image (WITH_MODEL=0)")
+@pytest.mark.skipif(
+    not (MODEL_DIR / "MANIFEST.json").is_file(), reason="no model in this image (WITH_MODEL=0)"
+)
 def test_a_kitchen_photo_is_a_kitchen() -> None:
     result = SigLIP2Classifier().classify((Path(__file__).parent / "kitchen.jpg").read_bytes())
 
