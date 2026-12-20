@@ -2,8 +2,7 @@
 
     docker compose run --rm worker pytest -m model tests/analyze/test_siglip2_real.py
 
-kitchen.jpg: "Blue white kitchen interior" (Unsplash), CC0, from the Wikimedia Commons file
-Blue_white_kitchen_interior_(Unsplash).jpg, resized to 960 px.
+kitchen.jpg: CC0, see kitchen.jpg.LICENSE.
 """
 
 from pathlib import Path
