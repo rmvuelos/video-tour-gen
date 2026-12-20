@@ -4,7 +4,7 @@ from typing import get_args
 import pytest
 
 import app.analyze.classifier as classifier_module
-from app.analyze.classifier import HINT_TYPES, create_classifier, pick
+from app.analyze.classifier import HINT_TYPES, check_model_config, create_classifier, pick
 from app.scene.models import RoomType
 
 
@@ -80,3 +80,16 @@ def test_asking_for_a_model_that_is_not_installed_fails_loudly(
 
     with pytest.raises(RuntimeError, match="WITH_MODEL"):
         create_classifier()
+
+
+def test_the_worker_check_passes_without_a_model_and_refuses_one_without_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("WITH_MODEL", raising=False)
+    check_model_config()
+    monkeypatch.setenv("WITH_MODEL", "0")
+    check_model_config()
+
+    monkeypatch.setenv("WITH_MODEL", "1")
+    with pytest.raises(RuntimeError, match="WITH_MODEL"):
+        check_model_config()

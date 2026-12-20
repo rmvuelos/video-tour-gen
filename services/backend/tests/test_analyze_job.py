@@ -6,6 +6,7 @@ from typing import Any
 
 import psycopg
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 
 import app.worker.analyze as job_module
 import app.worker.jobrun as jobrun_module
@@ -41,9 +42,8 @@ class Env:
 @pytest.fixture
 def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Env]:
     state = Env()
-    monkeypatch.setattr(
-        job_module, "_dependencies", lambda: (state.pool, state.storage, state.classifier)
-    )
+    monkeypatch.setattr(job_module, "_dependencies", lambda: (state.pool, state.storage))
+    monkeypatch.setattr(job_module, "_classifier", lambda: state.classifier)
     yield state
 
 
@@ -63,9 +63,9 @@ def test_every_valid_photo_gets_its_hint_from_the_derivative(env: Env) -> None:
 
     assert env.classifier.seen == [f.encode() for f in FILES]  # the derivative, in photo order
     assert hints(env) == [
-        ("kitchen", 0.8, MODEL, FILES[0], USER_ID, JOB, USER_ID),
-        ("bedroom", 0.55, MODEL, FILES[1], USER_ID, JOB, USER_ID),
-        ("kitchen", 0.8, MODEL, FILES[2], USER_ID, JOB, USER_ID),
+        ("kitchen", 0.8, MODEL, FILES[0], USER_ID, PROJECT, JOB, USER_ID),
+        ("bedroom", 0.55, MODEL, FILES[1], USER_ID, PROJECT, JOB, USER_ID),
+        ("kitchen", 0.8, MODEL, FILES[2], USER_ID, PROJECT, JOB, USER_ID),
     ]
     assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
 
@@ -75,7 +75,7 @@ def test_only_valid_photos_of_this_project_and_owner_are_read(env: Env) -> None:
 
     sql = next(s for s, _ in env.pool.calls if "kind = 'photo'" in s)
     assert "status = 'valid'" in sql and "derived_path" in sql
-    assert env.pool.ran("kind = 'photo'") == [(PROJECT, USER_ID)]
+    assert env.pool.ran("kind = 'photo' and status = 'valid'") == [(PROJECT, USER_ID)]
 
 
 def test_the_original_is_never_downloaded(env: Env) -> None:
@@ -125,6 +125,80 @@ def test_the_project_leaves_analyzing_only_when_the_job_ends_done(env: Env) -> N
     assert env.pool.ran("update projects set status") == [(PROJECT, USER_ID)]
 
 
+def test_a_classifier_that_cannot_be_built_fails_the_job_instead_of_hanging(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken() -> None:
+        raise RuntimeError("WITH_MODEL is set but there is no runtime")
+
+    monkeypatch.setattr(job_module, "_classifier", broken)
+
+    result = run()
+
+    assert result.failed()  # not retried: it is a configuration bug
+    assert env.pool.ran("update jobs set status = %s")[-1][:2] == ("failed", "internal_error")
+    assert env.storage.download_caps == [] and not hints(env)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        ("garage", 0.5),
+        ("other", 0.5),
+        ("kitchen", 1.01),
+        ("kitchen", -0.01),
+        ("kitchen", float("nan")),
+        ("kitchen", float("inf")),
+        ("kitchen", "high"),
+        "kitchen",
+    ],
+)
+def test_an_answer_the_database_would_refuse_leaves_the_photo_null(env: Env, answer: Any) -> None:
+    assert env.classifier
+    env.classifier.answers[FILES[0].encode()] = answer
+
+    result = run()
+
+    assert result.successful()
+    assert [h[3] for h in hints(env)] == [FILES[1], FILES[2]]
+    assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
+
+
+@pytest.mark.parametrize("model_id", ["", "x" * 101])
+def test_a_model_id_the_database_would_refuse_leaves_every_photo_null(
+    env: Env, model_id: str
+) -> None:
+    assert env.classifier
+    env.classifier.model_id = model_id
+
+    result = run()
+
+    assert result.successful() and hints(env) == []
+    assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
+
+
+def test_the_hint_bounds_are_accepted(env: Env) -> None:
+    assert env.classifier
+    env.classifier.model_id = "x" * 100
+    env.classifier.answers[FILES[0].encode()] = ("terrace", 0.0)
+    env.classifier.answers[FILES[1].encode()] = ("terrace", 1.0)
+
+    run()
+
+    assert len(hints(env)) == 3
+
+
+def test_a_soft_time_limit_in_the_classifier_is_the_jobs_not_the_photos() -> None:
+    class Slow:
+        model_id = MODEL
+
+        def classify(self, image: bytes) -> None:
+            raise SoftTimeLimitExceeded
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        job_module._classify(Slow(), b"x", FILES[0])
+
+
 def test_a_job_that_is_not_queued_is_left_alone(env: Env) -> None:
     env.pool.answers.clear()
     env.pool.on("kind = 'photo'", ROWS)
@@ -150,7 +224,7 @@ def test_the_hint_write_only_applies_while_its_job_is_running(env: Env) -> None:
     assert (
         "exists (select 1 from jobs where id = %s and user_id = %s and status = 'running')" in sql
     )
-    assert "id = %s and user_id = %s" in sql
+    assert "id = %s and user_id = %s and project_id = %s and kind = 'photo'" in sql
 
 
 def test_a_refused_hint_write_aborts_without_requeue_or_finish(env: Env) -> None:

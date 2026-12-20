@@ -83,8 +83,7 @@ def seed(db: Db, make_user: Callable[[], Account]) -> Callable[..., Seeded]:
 
 
 def use(monkeypatch: pytest.MonkeyPatch, classifier: FakeClassifier | None) -> None:
-    pool, storage, _ = job_module._dependencies()
-    monkeypatch.setattr(job_module, "_dependencies", lambda: (pool, storage, classifier))
+    monkeypatch.setattr(job_module, "_classifier", lambda: classifier)
 
 
 def hints(db: Db, seeded: Seeded) -> dict[str, Any]:
