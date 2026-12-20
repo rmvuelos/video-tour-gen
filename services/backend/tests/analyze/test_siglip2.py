@@ -9,10 +9,12 @@ from typing import Any, get_args
 
 import numpy as np
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from PIL import Image
 
 from app.analyze import prompts
-from app.analyze.siglip2 import MAX_ATTEMPTS, RETRY_AFTER_S, SigLIP2Classifier, preprocess, scores
+from app.analyze.classifier import HINT_TYPES, check_model_config, create_classifier
+from app.analyze.siglip2 import MAX_ATTEMPTS, RETRY_AFTER_S, SigLIP2Classifier, logits, preprocess
 from app.scene.models import RoomType
 
 CFG = {
@@ -63,14 +65,26 @@ def test_preprocess_stretches_without_cropping_and_converts_to_rgb() -> None:
     assert preprocess(_png((10, 20, 30, 40), "RGBA"), CFG).shape == (1, 3, 224, 224)
 
 
-def test_scores_is_a_softmax_over_the_types_of_the_scaled_cosine() -> None:
+def test_logits_are_the_scaled_cosines_in_the_order_of_the_hint_types() -> None:
     text = np.eye(4, 8, dtype=np.float32)
     embed = np.array([0, 0, 3, 0, 0, 0, 0, 1], dtype=np.float32)
 
-    p = scores(embed, text, logit_scale=10.0)
+    out = logits(embed, text, logit_scale=10.0)
 
-    assert p.sum() == pytest.approx(1.0) and int(p.argmax()) == 2
-    assert np.allclose(p, scores(embed * 7, text, 10.0))  # cosine: the norm does not matter
+    assert out.index(max(out)) == 2 and out[2] == pytest.approx(10 * 3 / np.sqrt(10))
+    assert np.allclose(out, logits(embed * 7, text, 10.0))  # cosine: the norm does not matter
+
+
+def test_the_hint_types_are_the_rows_of_the_text_embeddings() -> None:
+    assert HINT_TYPES == prompts.TYPES
+
+
+def test_the_model_id_names_the_repo_and_revision_within_the_column() -> None:
+    m = json.loads(MANIFEST.read_text())
+
+    model_id = SigLIP2Classifier(MANIFEST.parent).model_id
+
+    assert model_id == f"{m['repo']}@{m['revision']}" and len(model_id) <= 100
 
 
 def _sha(path: Path) -> str:
@@ -176,3 +190,50 @@ def test_classify_returns_the_best_type_with_two_decimals(
 
     assert result is not None and result[0] == "kitchen"
     assert 0.1 < result[1] <= 1 and result[1] == round(result[1], 2)
+
+
+def test_the_jobs_time_limit_is_not_swallowed_by_the_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clf = SigLIP2Classifier(tmp_path)
+
+    def limit(hashes: bool) -> None:
+        raise SoftTimeLimitExceeded
+
+    monkeypatch.setattr(clf, "_verified", limit)
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        clf.classify(_png((1, 2, 3)))
+
+
+def test_the_factory_builds_the_classifier_from_the_model_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", _model_dir(tmp_path))
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort())
+    monkeypatch.setenv("WITH_MODEL", "1")
+
+    check_model_config()
+    clf = create_classifier()
+
+    assert isinstance(clf, SigLIP2Classifier)
+    result = clf.classify(_png((9, 9, 9)))
+    assert result is not None and result[0] == "kitchen"
+
+
+def test_the_worker_check_refuses_a_missing_or_tampered_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort())
+    monkeypatch.setenv("WITH_MODEL", "1")
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", tmp_path / "none")
+    with pytest.raises(RuntimeError, match="WITH_MODEL"):
+        check_model_config()
+    with pytest.raises(RuntimeError, match="WITH_MODEL"):
+        create_classifier()
+
+    model_dir = _model_dir(tmp_path)
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", model_dir)
+    (model_dir / "vision.onnx").write_bytes(b"tampered")
+    with pytest.raises(RuntimeError, match="does not match"):
+        check_model_config()

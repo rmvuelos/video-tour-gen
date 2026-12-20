@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from app.worker import celery_app, ping
@@ -36,10 +38,11 @@ def test_analyze_limits_fit_inside_the_ingest_ones() -> None:
 
 
 def test_a_worker_asked_for_a_model_it_does_not_have_refuses_to_start(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import app.worker as worker
 
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", tmp_path)
     monkeypatch.setattr(worker, "validate_startup", lambda: None)
     monkeypatch.setattr(worker, "configure_celery", lambda settings: None)
     monkeypatch.setattr(worker, "get_settings", lambda: None)

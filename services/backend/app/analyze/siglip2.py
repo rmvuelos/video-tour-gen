@@ -11,12 +11,13 @@ import logging
 import os
 import time
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
+from celery.exceptions import SoftTimeLimitExceeded
 from PIL import Image
 
-from app.analyze.prompts import TYPES
+from app.analyze.classifier import HINT_TYPES, pick
 from app.ingest.media import MAX_IMAGE_PIXELS
 from app.scene.models import RoomType
 
@@ -51,12 +52,18 @@ def preprocess(image: bytes, cfg: dict[str, Any]) -> np.ndarray:
     return np.ascontiguousarray(x.transpose(2, 0, 1)[None], dtype=np.float32)
 
 
-def scores(embed: np.ndarray, text: np.ndarray, logit_scale: float) -> np.ndarray:
-    """Softmax over the types of logit_scale * cos (the logit bias is constant: it cancels)."""
+def logits(embed: np.ndarray, text: np.ndarray, logit_scale: float) -> list[float]:
+    """logit_scale * cos per type, in HINT_TYPES order (the constant logit bias cancels in pick)."""
     emb = embed / np.linalg.norm(embed)
-    logits = logit_scale * (text @ emb)
-    e = np.exp(logits - logits.max())
-    return np.asarray(e / e.sum())
+    return [float(x) for x in logit_scale * (text @ emb)]
+
+
+def _model_id(manifest_path: Path) -> str:
+    try:
+        m = json.loads(manifest_path.read_text())
+        return f"{m['repo']}@{m['revision']}"  # 90 chars: the column allows 100
+    except Exception:  # no model: classify returns None and nobody reads the id
+        return "siglip2"
 
 
 class _HashMismatch(Exception):
@@ -65,31 +72,44 @@ class _HashMismatch(Exception):
 
 class SigLIP2Classifier:
     def __init__(
-        self, model_dir: Path = MODEL_DIR, manifest_path: Path | None = None, threads: int = 1
+        self, model_dir: Path | None = None, manifest_path: Path | None = None, threads: int = 1
     ) -> None:
-        self._dir, self._threads = model_dir, threads
-        self._manifest_path = manifest_path or model_dir / "MANIFEST.json"
+        self._dir, self._threads = model_dir or MODEL_DIR, threads
+        self._manifest_path = manifest_path or self._dir / "MANIFEST.json"
+        self.model_id = _model_id(self._manifest_path)  # stored with every hint
         self._state: tuple[Any, np.ndarray, dict[str, Any], float] | None = None
         self._attempts, self._retry_at, self._permanent = 0, 0.0, False
 
-    def _checked(self, name: str, artifacts: dict[str, str]) -> bytes:
+    def _checked(self, name: str, artifacts: dict[str, str], hashes: bool = True) -> bytes:
         data = (self._dir / name).read_bytes()
-        if hashlib.sha256(data).hexdigest() != artifacts[name]:
+        if hashes and hashlib.sha256(data).hexdigest() != artifacts[name]:
             raise _HashMismatch(f"sha256 of {name} does not match the manifest")
         return data
+
+    def _verified(self, hashes: bool) -> tuple[dict[str, Any], str, np.ndarray, dict[str, Any]]:
+        manifest = json.loads(self._manifest_path.read_text())
+        artifacts: dict[str, str] = manifest["artifacts"]
+        name = Path(manifest["runtime"]).name
+        if hashes and sha256_of(self._dir / name) != artifacts[name]:
+            raise _HashMismatch(f"sha256 of {name} does not match the manifest")
+        if not hashes and not (self._dir / name).is_file():
+            raise FileNotFoundError(name)
+        text = np.load(io.BytesIO(self._checked("text_embeddings.npy", artifacts, hashes)))
+        cfg = json.loads(self._checked("preprocessor_config.json", artifacts, hashes))
+        return manifest, name, text, cfg
+
+    def verify(self, hashes: bool = True) -> None:
+        """Raises when the model cannot be used (worker start: fail fast). hashes=False only checks
+        that the files are there; the load still checks them."""
+        self._verified(hashes)
+        import onnxruntime  # noqa: F401  # the runtime must import, too
 
     def _load(self) -> bool:
         if self._state or self._permanent or time.monotonic() < self._retry_at:
             return self._state is not None
         self._attempts += 1
         try:
-            manifest = json.loads(self._manifest_path.read_text())
-            artifacts: dict[str, str] = manifest["artifacts"]
-            name = Path(manifest["runtime"]).name
-            if sha256_of(self._dir / name) != artifacts[name]:
-                raise _HashMismatch(f"sha256 of {name} does not match the manifest")
-            text = np.load(io.BytesIO(self._checked("text_embeddings.npy", artifacts)))
-            cfg = json.loads(self._checked("preprocessor_config.json", artifacts))
+            manifest, name, text, cfg = self._verified(hashes=True)
             import onnxruntime as ort  # lazy: the API process never needs it
 
             opts = ort.SessionOptions()
@@ -99,6 +119,8 @@ class SigLIP2Classifier:
             )
             text = text / np.linalg.norm(text, axis=1, keepdims=True)
             self._state = (sess, text, cfg, float(np.exp(manifest["logit_scale_log"])))
+        except SoftTimeLimitExceeded:  # the job's time limit, not a model failure
+            raise
         except _HashMismatch:
             logger.exception("SigLIP2 model refused from %s", self._dir)
             self._permanent = True
@@ -113,7 +135,4 @@ class SigLIP2Classifier:
             return None
         sess, text, cfg, scale = self._state
         (pooled,) = sess.run(["pooler_output"], {"pixel_values": preprocess(image, cfg)})
-        p = scores(pooled[0], text, scale)
-        i = int(p.argmax())
-        # TODO(C1): usar pick (softmax, argmax y redondeo viven allí)
-        return cast(RoomType, TYPES[i]), round(float(p[i]), 2)
+        return pick(logits(pooled[0], text, scale), HINT_TYPES)

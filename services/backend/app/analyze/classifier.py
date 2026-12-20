@@ -1,4 +1,4 @@
-"""Photo -> room type. Only the contract lives here: the SigLIP-2 runtime arrives with C3.
+"""Photo -> room type: the contract, `pick`, and the factory of the SigLIP-2 runtime (siglip2.py).
 
 Everything runs inside our infrastructure: a photo never goes to an external service.
 """
@@ -7,9 +7,12 @@ import logging
 import math
 import os
 from collections.abc import Sequence
-from typing import Protocol, get_args
+from typing import TYPE_CHECKING, Protocol, get_args
 
 from app.scene.models import RoomType
+
+if TYPE_CHECKING:
+    from app.analyze.siglip2 import SigLIP2Classifier
 
 logger = logging.getLogger(__name__)
 
@@ -41,18 +44,27 @@ def pick(logits: Sequence[float], types: Sequence[RoomType]) -> tuple[RoomType, 
     return types[best], round(weights[best] / sum(weights), CONFIDENCE_DECIMALS)
 
 
-NO_RUNTIME = "WITH_MODEL is set but this build has no SigLIP-2 runtime"
+NO_MODEL = "WITH_MODEL is set but the SigLIP-2 model is not usable"
 
 
 def _model_enabled() -> bool:
     return os.environ.get("WITH_MODEL", "0") not in ("", "0")
 
 
+def _siglip2() -> "SigLIP2Classifier":
+    from app.analyze.siglip2 import SigLIP2Classifier  # numpy and PIL: only with a model
+
+    return SigLIP2Classifier()
+
+
 def check_model_config() -> None:
-    """Called when the worker starts: a model asked for and not available stops it there, instead
-    of failing every job. C3 replaces the body with a check of the runtime files."""
+    """Called when the worker starts: a model asked for and not usable (missing, wrong sha256, no
+    onnxruntime) stops it there, instead of failing every job."""
     if _model_enabled():
-        raise RuntimeError(NO_RUNTIME)
+        try:
+            _siglip2().verify()
+        except Exception as exc:
+            raise RuntimeError(f"{NO_MODEL}: {exc!r}") from exc
 
 
 def create_classifier() -> RoomClassifier | None:
@@ -63,4 +75,9 @@ def create_classifier() -> RoomClassifier | None:
             logger.warning("WITH_MODEL is not set: photos are not classified, no room hints")
             _warned = True
         return None
-    raise RuntimeError(NO_RUNTIME)
+    classifier = _siglip2()
+    try:
+        classifier.verify(hashes=False)  # the load checks the sha256
+    except Exception as exc:
+        raise RuntimeError(f"{NO_MODEL}: {exc!r}") from exc
+    return classifier

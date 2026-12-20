@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from typing import get_args
 
 import pytest
@@ -74,17 +75,19 @@ def test_without_a_model_there_is_no_classifier_and_one_warning(
 
 
 def test_asking_for_a_model_that_is_not_installed_fails_loudly(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", tmp_path)
     monkeypatch.setenv("WITH_MODEL", "1")
 
     with pytest.raises(RuntimeError, match="WITH_MODEL"):
         create_classifier()
 
 
-def test_the_worker_check_passes_without_a_model_and_refuses_one_without_runtime(
-    monkeypatch: pytest.MonkeyPatch,
+def test_the_worker_check_passes_without_a_model_and_refuses_one_that_is_missing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", tmp_path)
     monkeypatch.delenv("WITH_MODEL", raising=False)
     check_model_config()
     monkeypatch.setenv("WITH_MODEL", "0")
