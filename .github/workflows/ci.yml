@@ -155,11 +155,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-web
+      # Only HEAD's history: by default gitleaks scans every branch, so a false positive on another
+      # branch would fail every PR. Each branch is scanned in full by its own PR.
       - name: gitleaks (full history)
         run: >
           docker run --rm -v "$PWD:/repo:ro"
           -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
-          "$GITLEAKS_IMAGE" git /repo --redact --no-banner --ignore-gitleaks-allow
+          "$GITLEAKS_IMAGE" git /repo --log-opts=HEAD --redact --no-banner --ignore-gitleaks-allow
       - run: pnpm audit --audit-level high
       - run: docker compose build backend
       - name: pip-audit
