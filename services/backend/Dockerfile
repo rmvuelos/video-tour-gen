@@ -37,6 +37,7 @@ USER app
 WORKDIR /app
 COPY --chown=app pyproject.toml uv.lock ./
 ARG WITH_MODEL
+ENV WITH_MODEL=$WITH_MODEL
 RUN uv sync --frozen --no-install-project $([ "$WITH_MODEL" = 1 ] && echo --group model)
 COPY --chown=app . .
 COPY --from=shared --chown=app . /shared/
