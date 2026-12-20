@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel
 
 from app.auth import CurrentUserDep
@@ -12,7 +12,7 @@ from app.files import LOCK
 from app.ratelimit import ReadLimit, SubmitLimit
 from app.submit import STALE_QUEUED_SECONDS, Job, send_job
 from app.validation import not_found, parse_id
-from app.worker.jobrun import FAIL_JOB, INSERT_JOB
+from app.worker.jobrun import FAIL_JOB, INSERT_JOB, READY_FROM_ANALYZING
 from app.worker.limits import STALE_RUNNING_SQL
 
 router = APIRouter(prefix="/projects", tags=["jobs"], responses=ERROR_RESPONSES)
@@ -28,10 +28,11 @@ LATEST = (
     "from jobs where project_id = %s and user_id = %s and type = %s "
     "order by created_at desc, id desc limit 1"
 )
-# The worker lost this job (see worker.ingest.RECLAIMABLE): free the project's one active slot.
+# The worker lost this job (see worker.jobrun.RECLAIMABLE), or its message was: free the project's
+# one active slot.
 ABANDON = (
     "update jobs set status = 'failed', error_code = 'worker_lost', finished_at = now() "
-    "where id = %s and user_id = %s and status = 'running'"
+    "where id = %s and user_id = %s and status in ('queued', 'running')"
 )
 FILES = (
     "select id, kind, status, error_code, width, height from project_files "
@@ -107,3 +108,24 @@ def retry_ingest(project_id: str, user: CurrentUserDep, pool: PoolDep, _limit: S
             conn.execute(FAIL_JOB, (job.id, user.id))
         raise
     return job
+
+
+@router.post("/{project_id}/jobs/analyze/skip", status_code=204)
+def skip_analyze(
+    project_id: str, user: CurrentUserDep, pool: PoolDep, _limit: SubmitLimit
+) -> Response:
+    """Continue without suggestions when the analysis is stuck (D-37): the editor works without
+    them. Only for a project still `analyzing` whose job failed or went stale."""
+    project_uuid = parse_id(project_id)
+    with connection(pool) as conn:  # the lock serialises double clicks and a finishing worker
+        project = conn.execute(LOCK, (project_uuid, user.id)).fetchone()
+        if project is None:
+            raise not_found()
+        last = conn.execute(LATEST, (project_uuid, user.id, "analyze")).fetchone()
+        stuck = last is not None and (last["status"] == "failed" or last["stale"])
+        if project["status"] != "analyzing" or last is None or not stuck:
+            raise ApiError(409, "job_not_stuck", "The analysis is not stuck.")
+        if last["status"] != "failed":
+            conn.execute(ABANDON, (last["id"], user.id))
+        conn.execute(READY_FROM_ANALYZING, (project_uuid, user.id))
+    return Response(status_code=204)
