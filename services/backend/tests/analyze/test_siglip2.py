@@ -1,7 +1,9 @@
 import hashlib
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -138,6 +140,8 @@ def test_a_missing_model_is_retried_a_bounded_number_of_times(
         clock[0] += RETRY_AFTER_S
         clf.classify(img)
     assert caplog.text.count("not loaded") == MAX_ATTEMPTS
+    assert caplog.text.count("gave up after 3 attempts") == 1  # said once, at the end
+    assert clf._permanent and clf._attempts == MAX_ATTEMPTS  # and it stays so
 
 
 def test_a_transient_failure_recovers_when_the_model_appears(
@@ -163,21 +167,26 @@ def test_preprocess_refuses_more_pixels_than_the_ingest_allows(
         preprocess(_png((1, 2, 3), size=(11, 10)), CFG)
 
 
-def _fake_ort() -> Any:
+def _fake_ort(dim: int = len(prompts.TYPES)) -> Any:
+    """A stand-in for onnxruntime; `.built` lists the (path, options) of every session made."""
     kitchen = prompts.TYPES.index("kitchen")
+    built: list[tuple[str, Any]] = []
 
     class FakeSession:
         def __init__(self, path: str, opts: Any, providers: list[str]) -> None:
-            pass
+            built.append((path, opts))
+
+        def get_outputs(self) -> list[Any]:
+            return [types.SimpleNamespace(name="pooler_output", shape=["batch", dim])]
 
         def run(self, names: list[str], feed: dict[str, np.ndarray]) -> list[np.ndarray]:
             assert names == ["pooler_output"] and feed["pixel_values"].shape == (1, 3, 224, 224)
-            emb = np.zeros((1, len(prompts.TYPES)), dtype=np.float32)
+            emb = np.zeros((1, dim), dtype=np.float32)
             emb[0, kitchen] = 1.0
             return [emb]
 
     return types.SimpleNamespace(
-        SessionOptions=lambda: types.SimpleNamespace(), InferenceSession=FakeSession
+        SessionOptions=lambda: types.SimpleNamespace(), InferenceSession=FakeSession, built=built
     )
 
 
@@ -237,3 +246,63 @@ def test_the_worker_check_refuses_a_missing_or_tampered_model(
     (model_dir / "vision.onnx").write_bytes(b"tampered")
     with pytest.raises(RuntimeError, match="does not match"):
         check_model_config()
+
+
+def test_the_session_is_built_once_with_one_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _fake_ort()
+    monkeypatch.setitem(sys.modules, "onnxruntime", fake)
+    clf = SigLIP2Classifier(_model_dir(tmp_path))
+
+    results = [clf.classify(_png((9, 9, 9))) for _ in range(5)]
+
+    assert all(r is not None for r in results)
+    assert len(fake.built) == 1
+    assert fake.built[0][1].intra_op_num_threads == 1
+    assert fake.built[0][1].enable_cpu_mem_arena is False
+
+
+def test_a_tower_that_does_not_match_the_text_embeddings_is_refused_for_good(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort(dim=99))
+    clf = SigLIP2Classifier(_model_dir(tmp_path))
+
+    assert clf.classify(_png((9, 9, 9))) is None
+    assert "tower outputs 99 dims" in caplog.text
+    assert clf._permanent
+
+
+def test_text_embeddings_with_the_wrong_rows_fail_the_worker_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort())
+    model_dir = _model_dir(tmp_path)
+    np.save(model_dir / "text_embeddings.npy", np.eye(3, dtype=np.float32))
+    manifest = json.loads((model_dir / "MANIFEST.json").read_text())
+    manifest["artifacts"]["text_embeddings.npy"] = _sha(model_dir / "text_embeddings.npy")
+    (model_dir / "MANIFEST.json").write_text(json.dumps(manifest))
+
+    monkeypatch.setattr("app.analyze.siglip2.MODEL_DIR", model_dir)
+    monkeypatch.setenv("WITH_MODEL", "1")
+
+    with pytest.raises(RuntimeError, match="need \\(10, D\\)"):
+        check_model_config()
+
+
+def test_without_the_model_nothing_heavy_is_imported() -> None:
+    code = (
+        "import sys\n"
+        "from app.analyze.classifier import check_model_config, create_classifier\n"
+        "check_model_config()\n"
+        "assert create_classifier() is None\n"
+        "assert 'app.analyze.siglip2' not in sys.modules and 'onnxruntime' not in sys.modules\n"
+    )
+    env = {**os.environ, "WITH_MODEL": "0"}
+
+    done = subprocess.run(
+        [sys.executable, "-c", code], cwd=Path(__file__).parents[2], env=env, capture_output=True
+    )
+
+    assert done.returncode == 0, done.stderr.decode()

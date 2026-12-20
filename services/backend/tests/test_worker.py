@@ -50,3 +50,7 @@ def test_a_worker_asked_for_a_model_it_does_not_have_refuses_to_start(
 
     with pytest.raises(RuntimeError, match="WITH_MODEL"):
         worker._configure_on_start()
+
+
+def test_a_worker_process_is_recycled_after_a_hundred_tasks() -> None:
+    assert celery_app.conf.worker_max_tasks_per_child == 100
