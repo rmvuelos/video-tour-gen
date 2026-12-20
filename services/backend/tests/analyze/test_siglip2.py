@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 from app.analyze import prompts
-from app.analyze.siglip2 import SigLIP2Classifier, preprocess, scores
+from app.analyze.siglip2 import MAX_ATTEMPTS, RETRY_AFTER_S, SigLIP2Classifier, preprocess, scores
 from app.scene.models import RoomType
 
 CFG = {
@@ -73,45 +73,83 @@ def test_scores_is_a_softmax_over_the_types_of_the_scaled_cosine() -> None:
     assert np.allclose(p, scores(embed * 7, text, 10.0))  # cosine: the norm does not matter
 
 
-def _model_dir(tmp_path: Path, sha: str | None = None) -> tuple[Path, Path]:
-    onnx = tmp_path / "vision.onnx"
-    onnx.write_bytes(b"fake weights")
-    manifest = tmp_path / "MANIFEST.json"
-    manifest.write_text(
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _model_dir(tmp_path: Path) -> Path:
+    (tmp_path / "vision.onnx").write_bytes(b"fake weights")
+    np.save(tmp_path / "text_embeddings.npy", np.eye(len(prompts.TYPES), dtype=np.float32))
+    (tmp_path / "preprocessor_config.json").write_text(json.dumps(CFG))
+    names = ("vision.onnx", "text_embeddings.npy", "preprocessor_config.json")
+    (tmp_path / "MANIFEST.json").write_text(
         json.dumps(
             {
                 "runtime": "onnx/vision.onnx",
-                "files": {"onnx/vision.onnx": sha or hashlib.sha256(b"fake weights").hexdigest()},
+                "artifacts": {n: _sha(tmp_path / n) for n in names},
                 "logit_scale_log": 0.0,
             }
         )
     )
-    text = np.eye(len(prompts.TYPES), dtype=np.float32)
-    np.save(tmp_path / "text_embeddings.npy", text)
-    (tmp_path / "preprocessor_config.json").write_text(json.dumps(CFG))
-    return tmp_path, manifest
+    return tmp_path
 
 
-def test_a_wrong_sha256_does_not_load_and_is_logged(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture
+@pytest.mark.parametrize("name", ["vision.onnx", "text_embeddings.npy", "preprocessor_config.json"])
+def test_a_tampered_artifact_does_not_load_and_is_never_retried(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
-    model_dir, manifest = _model_dir(tmp_path, sha="0" * 64)
-
-    assert SigLIP2Classifier(model_dir, manifest).classify(_png((1, 2, 3))) is None
-    assert "does not match the manifest" in caplog.text
-
-
-def test_a_missing_model_degrades_to_none(tmp_path: Path) -> None:
-    clf = SigLIP2Classifier(tmp_path / "nope", MANIFEST)
+    model_dir = _model_dir(tmp_path)
+    (model_dir / name).write_bytes(b"tampered")
+    clf = SigLIP2Classifier(model_dir)
 
     assert clf.classify(_png((1, 2, 3))) is None
-    assert clf.classify(_png((1, 2, 3))) is None  # the failure is remembered, not retried
+    assert "does not match the manifest" in caplog.text
+    monkeypatch.setattr("app.analyze.siglip2.time.monotonic", lambda: 1e12)
+    caplog.clear()
+    assert clf.classify(_png((1, 2, 3))) is None
+    assert caplog.text == ""  # not even tried again
 
 
-def test_classify_returns_the_best_type_with_two_decimals(
+def test_a_missing_model_is_retried_a_bounded_number_of_times(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    clock = [0.0]
+    monkeypatch.setattr("app.analyze.siglip2.time.monotonic", lambda: clock[0])
+    clf = SigLIP2Classifier(tmp_path / "nope")
+    img = _png((1, 2, 3))
+
+    assert clf.classify(img) is None and clf.classify(img) is None  # second call: too soon
+    assert caplog.text.count("not loaded") == 1
+    for _ in range(5):
+        clock[0] += RETRY_AFTER_S
+        clf.classify(img)
+    assert caplog.text.count("not loaded") == MAX_ATTEMPTS
+
+
+def test_a_transient_failure_recovers_when_the_model_appears(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    model_dir, manifest = _model_dir(tmp_path)
+    clock = [0.0]
+    monkeypatch.setattr("app.analyze.siglip2.time.monotonic", lambda: clock[0])
+    clf = SigLIP2Classifier(tmp_path)
+    assert clf.classify(_png((1, 2, 3))) is None
+    _model_dir(tmp_path)
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort())
+    clock[0] += RETRY_AFTER_S
+
+    assert clf.classify(_png((1, 2, 3))) is not None
+
+
+def test_preprocess_refuses_more_pixels_than_the_ingest_allows(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.analyze.siglip2.MAX_IMAGE_PIXELS", 100)
+
+    with pytest.raises(ValueError, match="pixel limit"):
+        preprocess(_png((1, 2, 3), size=(11, 10)), CFG)
+
+
+def _fake_ort() -> Any:
     kitchen = prompts.TYPES.index("kitchen")
 
     class FakeSession:
@@ -124,12 +162,17 @@ def test_classify_returns_the_best_type_with_two_decimals(
             emb[0, kitchen] = 1.0
             return [emb]
 
-    fake = types.SimpleNamespace(
+    return types.SimpleNamespace(
         SessionOptions=lambda: types.SimpleNamespace(), InferenceSession=FakeSession
     )
-    monkeypatch.setitem(sys.modules, "onnxruntime", fake)
 
-    result = SigLIP2Classifier(model_dir, manifest).classify(_png((9, 9, 9)))
+
+def test_classify_returns_the_best_type_with_two_decimals(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(sys.modules, "onnxruntime", _fake_ort())
+
+    result = SigLIP2Classifier(_model_dir(tmp_path)).classify(_png((9, 9, 9)))
 
     assert result is not None and result[0] == "kitchen"
     assert 0.1 < result[1] <= 1 and result[1] == round(result[1], 2)
