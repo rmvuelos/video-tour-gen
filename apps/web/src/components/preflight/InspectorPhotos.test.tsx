@@ -109,7 +109,7 @@ describe('the Photos row', () => {
       .getAllByRole('option')
       .map((o) => o.textContent)
     expect(new Set(names).size).toBe(names.length)
-    expect(names).toContain('Room 3')
+    expect(names).toContain('Bathroom')
   })
 
   test('without a thumbnail it shows the file icon, never a broken image', async () => {

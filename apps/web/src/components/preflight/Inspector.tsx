@@ -15,6 +15,7 @@ import { validateLevelHeight } from '../../lib/preflight/limits'
 import { removal } from '../../lib/preflight/nudge'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
 import { polygonArea } from '../../lib/scene/geometry'
+import { roomTypeLabel } from '../../lib/scene/room-name'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
@@ -39,8 +40,7 @@ type Props = {
 }
 
 const LINK = 'cursor-pointer rounded-control px-2 py-1 text-label font-medium text-fg underline'
-const typeName = (type: string) =>
-  (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll('_', ' ')
+const typeName = roomTypeLabel
 
 const EDITABLE = new Set(['wall', 'opening', 'room', 'start'])
 // the rows that stay as text when the fields are inputs

@@ -147,9 +147,9 @@ describe('suggestionNotice', () => {
     expect(suggestionNotice(before, after)).toBe('Photo 2 assigned to Kitchen.')
   })
 
-  it('adds «to review» under 0.6, and names an unnamed room by its number', () => {
+  it('adds «to review» under 0.6, and names an unnamed room by its type', () => {
     const low = suggestPhotoRooms(before, { [A]: hint('bedroom', 0.5) })
-    expect(suggestionNotice(before, low)).toBe('Photo 1 assigned to Room 2, to review.')
+    expect(suggestionNotice(before, low)).toBe('Photo 1 assigned to Bedroom, to review.')
   })
 
   it('counts when there are several', () => {

@@ -17,10 +17,11 @@ import {
   type Room,
   type Wall,
 } from '../../lib/scene/schema'
+import { roomTypeLabel } from '../../lib/scene/room-name'
 import { Button } from '../ui/Button'
 import { EditField, NumberField, SelectField } from './InspectorFields'
 
-const label = (type: string) => (type.charAt(0).toUpperCase() + type.slice(1)).replaceAll('_', ' ')
+const label = roomTypeLabel
 const OPENING_TYPES = [
   ['door', 'Door'],
   ['window', 'Window'],

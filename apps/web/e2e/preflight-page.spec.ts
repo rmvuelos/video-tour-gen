@@ -454,7 +454,7 @@ test('a kitchen gets the photo the classifier saw in one, and the others say wha
   await page.goto('/projects/p1')
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
-  await expect(page.getByText('Photo 1 assigned to Room 1.')).toBeAttached()
+  await expect(page.getByText('Photo 1 assigned to Kitchen.')).toBeAttached()
 
   const photosRow = () => page.locator('summary', { hasText: 'Photos' })
   await photosRow().click()
@@ -498,7 +498,7 @@ test('a suggestion under 0.6 stays to review and blocks Approve until Confirm', 
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
   await addRoom(page, BEDROOM_ROOM, 'bedroom')
 
-  await expect(page.getByText('Photo 2 assigned to Room 2, to review.')).toBeAttached()
+  await expect(page.getByText('Photo 2 assigned to Bedroom, to review.')).toBeAttached()
   const approve = page.getByRole('button', { name: 'Approve & generate' })
   await expect(approve).toHaveAttribute('aria-disabled', 'true')
   await expect(approve).toHaveAccessibleDescription(/1 item to review/)
