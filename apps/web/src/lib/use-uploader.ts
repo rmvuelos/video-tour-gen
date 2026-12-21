@@ -65,13 +65,12 @@ type ReplaceHooks = { onRemoved?: () => void; onAdded?: (id: string) => void }
 type PutResult = { kind: 'done' | 'aborted' } | { kind: 'failed' | 'expired'; message: string }
 type Result = 'done' | 'failed' | 'aborted'
 
-/** One announcement for a batch: all uploaded, or how many failed (one failure names itself). */
+/** One announcement for a batch: the list's uploaded count, or how many failed (one names itself). */
 function announceUploads(kind: FileKind, count: number, results: Result[], send: Send) {
   const done = results.filter((r) => r === 'done').length
   const failed = results.filter((r) => r === 'failed').length
   if (count > 0 && done === count) {
-    const noun = kind === 'photo' ? `photo${done === 1 ? '' : 's'}` : 'plan'
-    send({ type: 'announce', text: `${done} ${noun} uploaded` })
+    send({ type: 'announceUploaded', kind })
   } else if (failed > 1) {
     send({ type: 'announce', text: `${failed} files failed to upload.` })
   }

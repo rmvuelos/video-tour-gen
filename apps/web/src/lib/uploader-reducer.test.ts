@@ -119,6 +119,27 @@ describe('uploaderReducer', () => {
     )
   })
 
+  it('announces how many files of the kind are in the list, not only the batch', () => {
+    const item = (
+      id: string,
+      status: UploaderItem['status'],
+      kind: UploaderItem['kind'] = 'photo',
+    ) => ({ id, kind, filename: id, size: 1, mime: 'image/jpeg', status }) as UploaderItem
+    const items = [
+      item('a', 'valid'),
+      item('b', 'pending'),
+      item('c', 'failed'),
+      item('p', 'pending', 'plan'),
+    ]
+    const s = { ...initialState, items }
+    expect(reduce(s, { type: 'announceUploaded', kind: 'photo' }).announcement).toBe(
+      '2 photos uploaded',
+    )
+    expect(reduce(s, { type: 'announceUploaded', kind: 'plan' }).announcement).toBe(
+      '1 plan uploaded',
+    )
+  })
+
   it('marks the files the server refused as invalid, with their message', () => {
     const before = withItems(item('a', { status: 'pending' }), item('b', { status: 'pending' }))
     const after = reduce(before, {

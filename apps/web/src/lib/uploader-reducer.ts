@@ -1,4 +1,4 @@
-import type { FileKind, UploadStatus } from './upload-rules'
+import { finishedCount, type FileKind, type UploadStatus } from './upload-rules'
 
 export type UploaderItem = {
   id: string
@@ -47,6 +47,8 @@ export type UploaderAction =
   | { type: 'error'; error: string | null }
   | { type: 'invalidated'; errors: { id: string; error: string }[] }
   | { type: 'announce'; text: string }
+  /** A batch of this kind finished: says how many of them the list has now, not just the batch. */
+  | { type: 'announceUploaded'; kind: FileKind }
 
 export const initialState: UploaderState = {
   phase: 'loading',
@@ -133,5 +135,10 @@ export function uploaderReducer(state: UploaderState, action: UploaderAction): U
     }
     case 'announce':
       return say(state, action.text)
+    case 'announceUploaded': {
+      const n = finishedCount(state.items, action.kind)
+      const noun = action.kind === 'photo' ? `photo${n === 1 ? '' : 's'}` : 'plan'
+      return say(state, `${n} ${noun} uploaded`)
+    }
   }
 }

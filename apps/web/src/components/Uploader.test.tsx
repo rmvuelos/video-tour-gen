@@ -787,6 +787,16 @@ describe('Uploader replace', () => {
     expect(picker(container).accept).toBe('image/jpeg,image/png,image/webp')
   })
 
+  it('counts every photo of the list, not just the last drop, in the upload status', async () => {
+    const { user, photoInput } = await setup()
+    const status = await screen.findByRole('status', { name: 'Upload status' })
+    await user.upload(photoInput, jpg('a.jpg'))
+    await waitFor(() => expect(status).toHaveTextContent('1 photo uploaded'))
+    await user.upload(photoInput, [jpg('b.jpg'), jpg('c.jpg')])
+    await waitFor(() => expect(status).toHaveTextContent('3 photos uploaded'))
+    expect(screen.getAllByRole('listitem', { name: /\.jpg$/ })).toHaveLength(3)
+  })
+
   it('removes the invalid file, adds the new one and focuses its card, not Remove', async () => {
     const { container, user } = await setupInvalid()
     await user.click(replaceButton())
@@ -800,7 +810,7 @@ describe('Uploader replace', () => {
     const added = await screen.findByRole('listitem', { name: 'good.jpg' })
     await waitFor(() => expect(added).toHaveFocus())
     expect(screen.queryByText('bad.jpg')).not.toBeInTheDocument()
-    expect(status()).toHaveTextContent('1 photo uploaded')
+    expect(status()).toHaveTextContent('3 photos uploaded')
   })
 
   it('does not count twice against the photo slots', async () => {
