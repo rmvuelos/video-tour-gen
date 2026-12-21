@@ -109,7 +109,8 @@ export const actions = {
 }
 
 export const initEditor = (scene: Scene, hints: PhotoHints = {}): EditorState => ({
-  scene,
+  // idempotent, and it never overrides the person: no history step for it
+  scene: suggestPhotoRooms(scene, hints),
   hints,
   past: [],
   future: [],
@@ -287,17 +288,26 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...('polygon' in patch ? { prov: USER } : {}),
         ...(label ? { labelProv: USER } : {}),
       }
+      const before = level(scene).rooms.find((r) => r.id === action.id)
+      const retyped = patch.type !== undefined && before?.type !== patch.type
       const next = mapRooms(scene, (r) =>
         r.id === action.id ? merge(r, { ...patch, ...stamp }) : r,
       )
       const moved = next !== scene && 'polygon' in patch ? startInsideARoom(next) : next
-      return 'type' in patch ? editRooms(state, moved) : edit(state, moved)
+      return retyped ? editRooms(state, moved) : edit(state, moved)
     }
     case 'deleteRoom': {
       const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
       if (rooms.length === level(scene).rooms.length) return state
+      // a photo the person put there is left as their decision, «No room»; any other can be suggested again
       const photos = scene.photos.map((p) =>
-        p.roomId === action.id ? { ...p, roomId: null, assignmentProv: DEFAULT } : p,
+        p.roomId !== action.id
+          ? p
+          : {
+              ...p,
+              roomId: null,
+              assignmentProv: p.assignmentProv.source === 'user' ? USER : DEFAULT,
+            },
       )
       return editRooms(state, startInsideARoom({ ...withLevel(scene, { rooms }), photos }))
     }

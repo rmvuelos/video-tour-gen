@@ -203,11 +203,11 @@ export function useAutosave(
   projectId: string,
   state: EditorState,
   revision: number,
+  /** The scene the draft holds on the server; what the editor opened with when it differs (a suggestion). */
+  stored: Scene = state.scene,
 ): AutosaveState & { saveNow: () => Promise<number | null> } {
   const [result, setResult] = useState(SAVED)
-  const [saver] = useState(() =>
-    createAutosaver(projectId, { revision, scene: state.scene }, setResult),
-  )
+  const [saver] = useState(() => createAutosaver(projectId, { revision, scene: stored }, setResult))
   useEffect(() => {
     saver.start()
     return () => saver.stop()

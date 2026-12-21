@@ -42,6 +42,13 @@ describe('useAutosave', () => {
     expect(result.current.status).toBe('saved')
   })
 
+  test('saves what the editor opened with when it is not what the server holds (a suggestion)', async () => {
+    api.saveSceneDraft.mockReturnValue(ok(5))
+    renderHook(() => useAutosave('p1', edit(1), 4, emptyScene))
+    await tick(800)
+    expect(api.saveSceneDraft).toHaveBeenCalledWith('p1', 4, edit(1).scene, expect.any(AbortSignal))
+  })
+
   test('waits 800 ms after the last change and saves the whole scene', async () => {
     api.saveSceneDraft.mockReturnValue(ok(1))
     const { result, rerender } = setup()

@@ -202,8 +202,15 @@ describe('deleting a room', () => {
 
 describe('the hint of the classifier', () => {
   const kitchen = { type: 'kitchen', confidence: 0.82 } as const
+  // no living_kitchen: the editor would give it the kitchen photo as soon as it opens
   const waiting: Scene = {
     ...smallFlat,
+    levels: [
+      {
+        ...smallFlat.levels[0]!,
+        rooms: smallFlat.levels[0]!.rooms.filter((r) => r.type !== 'living_kitchen'),
+      },
+    ],
     photos: smallFlat.photos.map((p, i) =>
       i === 0 ? { ...p, roomId: null, assignmentProv: { source: 'default' } } : p,
     ),

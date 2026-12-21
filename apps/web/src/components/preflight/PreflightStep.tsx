@@ -83,7 +83,7 @@ function Workspace({
   onStale: () => void
 }) {
   const { state, dispatch } = usePreflight()
-  const save = useAutosave(project.id, state, source.revision)
+  const save = useAutosave(project.id, state, source.revision, source.scene)
   const wrap = useRef<HTMLElement>(null)
   const [toTourButton, setToTourButton] = useState(0)
   useEffect(() => {
