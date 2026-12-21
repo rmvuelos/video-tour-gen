@@ -26,6 +26,7 @@ CLAIMED = [{"id": JOB, "project_id": PROJECT, "user_id": USER_ID}]
 ANALYZE_JOB = str(uuid.uuid4())
 ROW = {"id": FILE, "kind": "photo", "page_index": None, "original_path": PATH, "size_bytes": 4}
 DERIVED = Derived(b"main", b"thumb", 20, 10, "jpg")
+JOB_DICT = {"id": JOB, "project_id": PROJECT, "user_id": USER_ID}
 
 
 class Env:
@@ -50,7 +51,7 @@ class Env:
 def env(monkeypatch: pytest.MonkeyPatch) -> Iterator[Env]:
     state = Env()
 
-    def fake_process(data: bytes, kind: str, page_index: int) -> Derived:
+    def fake_process(data: bytes, kind: str, page_index: int, **_: Any) -> Derived:
         state.processed.append((kind, page_index))
         if isinstance(state.outcome, Exception):
             raise state.outcome
@@ -237,7 +238,7 @@ def test_the_heartbeat_wraps_the_file_processing_and_stops_on_any_outcome(
         finally:
             events.append("stop")
 
-    def process(data: bytes, kind: str, page_index: int) -> Derived:
+    def process(data: bytes, kind: str, page_index: int, **_: Any) -> Derived:
         events.append("process")
         if isinstance(env.outcome, Exception):
             raise env.outcome
@@ -403,3 +404,169 @@ def test_a_late_job_cannot_overwrite_a_project_that_moved_on() -> None:
     from app.worker.ingest import SET_PROJECT
 
     assert "status = 'ingesting'" in SET_PROJECT
+
+
+# --- INGEST_PARALLEL: several files in flight, results written one by one -----------------------
+
+
+def many_files(env: Env, count: int) -> list[str]:
+    rows: list[dict[str, Any]] = []
+    for i in range(count):
+        path = f"{USER_ID}/{PROJECT}/{uuid.uuid4()}"
+        rows.append({**ROW, "id": f"file-{i}", "original_path": path})
+        env.storage.objects[("originals", path)] = b"orig"
+    env.pool.answers[:] = [a for a in env.pool.answers if a[0] != "status = 'uploaded'"]
+    env.pool.on("status = 'uploaded'", rows)
+    return [str(r["id"]) for r in rows]
+
+
+def test_two_files_are_in_flight_at_once_and_all_are_recorded(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = many_files(env, 5)
+    gate = threading.Barrier(job_module.INGEST_PARALLEL, timeout=5)  # only passes with 2 inside
+    lock, running, peak = threading.Lock(), [0], [0]
+
+    def process(data: bytes, kind: str, page_index: int, **_: Any) -> Derived:
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        try:
+            if env.processed == []:
+                gate.wait()
+            env.processed.append((kind, page_index))
+            return DERIVED
+        finally:
+            with lock:
+                running[0] -= 1
+
+    monkeypatch.setattr(job_module, "process_file", process)
+
+    run()
+
+    assert job_module.INGEST_PARALLEL == 2 and peak[0] == 2
+    assert sorted(p[4] for p in env.pool.ran("set status = 'valid'")) == sorted(ids)
+    assert env.pool.ran("update jobs set status = %s")[0][:2] == ("done", None)
+
+
+def test_invalid_files_are_still_recorded_next_to_valid_ones(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ids = many_files(env, 4)
+    bad = {ids[1], ids[2]}
+    by_path = {sql_row["original_path"]: sql_row["id"] for sql_row in env.pool.answers[-1][1]}
+
+    def process(data: bytes, kind: str, page_index: int, **_: Any) -> Derived:
+        return DERIVED
+
+    monkeypatch.setattr(job_module, "process_file", process)
+    real_store = job_module._store
+
+    def store(storage: Any, row: Any, job: Any, cancel: Any) -> Any:
+        if by_path[row["original_path"]] in bad:
+            return IngestErrorCode.PDF_ENCRYPTED
+        return real_store(storage, row, job, cancel)
+
+    monkeypatch.setattr(job_module, "_store", store)
+    env.pool.answers[:] = [a for a in env.pool.answers if a[0] != "count(*)"]
+    env.pool.on("count(*)", [{"bad": 2}])
+
+    run()
+
+    assert {p[1] for p in env.pool.ran("set status = 'invalid'")} == bad
+    assert {p[4] for p in env.pool.ran("set status = 'valid'")} == set(ids) - bad
+    assert env.pool.ran("update projects set status")[0][0] == "needs_fix"
+
+
+def watch_cancel(env: Env, monkeypatch: pytest.MonkeyPatch, started: list[int]) -> list[bool]:
+    """Files that start wait until the job's cancel event; returns who saw it."""
+    saw: list[bool] = []
+
+    def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
+        started.append(1)
+        saw.append(cancel.wait(5))  # a real child is killed when this fires
+        raise job_module_cancelled()
+
+    monkeypatch.setattr(job_module, "process_file", process)
+    return saw
+
+
+def job_module_cancelled() -> Exception:
+    from app.ingest.sandbox import Cancelled
+
+    return Cancelled()
+
+
+def test_a_refused_write_stops_the_rest_and_cancels_what_is_running(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many_files(env, 6)
+    started: list[int] = []
+    saw: list[bool] = []
+    first = threading.Event()
+
+    def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
+        started.append(1)
+        if not first.is_set():
+            first.set()
+            return DERIVED  # the first file finishes and its write is refused (JobLost)
+        saw.append(cancel.wait(5))
+        raise job_module_cancelled()
+
+    monkeypatch.setattr(job_module, "process_file", process)
+    env.pool.rowcounts["set status = 'valid'"] = 0
+
+    result = run()
+
+    assert result.successful()  # JobLost: abandoned, no retry
+    assert len(started) <= job_module.INGEST_PARALLEL  # nothing new was submitted
+    assert all(saw)  # the file in flight was told to stop
+    assert not env.pool.ran("update jobs set status = %s")
+
+
+def test_an_error_in_one_file_stops_the_others_and_fails_the_job(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many_files(env, 6)
+    started: list[int] = []
+    saw: list[bool] = []
+
+    def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
+        started.append(1)
+        if len(started) == 1:
+            raise RuntimeError("bug")
+        saw.append(cancel.wait(5))
+        raise job_module_cancelled()
+
+    monkeypatch.setattr(job_module, "process_file", process)
+
+    run()
+
+    assert len(started) <= job_module.INGEST_PARALLEL
+    assert all(saw)
+    assert env.pool.ran("update jobs set status = %s")[-1][:2] == ("failed", "internal_error")
+
+
+def test_the_soft_time_limit_in_the_main_thread_cancels_the_running_children(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many_files(env, 6)
+    started: list[int] = []
+    saw = watch_cancel(env, monkeypatch, started)
+
+    def interrupted(*args: Any, **kwargs: Any) -> Any:  # Celery raises it in the main thread
+        while len(started) < job_module.INGEST_PARALLEL:
+            threading.Event().wait(0.01)
+        raise SoftTimeLimitExceeded
+
+    monkeypatch.setattr(job_module, "wait", interrupted)
+
+    with pytest.raises(SoftTimeLimitExceeded):
+        job_module._process_files(env.pool, env.storage, JOB_DICT, threading.Event())  # type: ignore[arg-type]
+
+    deadline = threading.Event()
+    for _ in range(100):  # the threads see the event within the poll
+        if len(saw) == len(started):
+            break
+        deadline.wait(0.05)
+    assert len(started) == job_module.INGEST_PARALLEL and saw == [True] * len(started)

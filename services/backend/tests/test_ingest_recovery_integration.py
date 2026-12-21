@@ -181,9 +181,11 @@ def test_a_worker_whose_job_was_failed_midway_cannot_write_project_files(
     job, file_id = seed("queued")
     real = process_file
 
-    def retried_meanwhile(*args: Any) -> Any:  # the user's retry failed this job under the worker
+    def retried_meanwhile(
+        *args: Any, **kwargs: Any
+    ) -> Any:  # the user's retry failed this job under the worker
         db.execute("update jobs set status = 'failed' where id = %s", (job,))
-        return real(*args)
+        return real(*args, **kwargs)
 
     monkeypatch.setattr(job_module, "process_file", retried_meanwhile)
 

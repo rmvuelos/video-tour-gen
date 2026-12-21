@@ -1,9 +1,15 @@
 import io
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
 from PIL import Image
 
-from app.ingest import IngestError
+from app.ingest import IngestError, sandbox
 from app.ingest.sandbox import Limits, _interpret, process_file
 from tests.ingest_fixtures import encrypted_pdf_bytes, image_bytes, pdf_bytes
 
@@ -86,3 +92,52 @@ def test_a_child_bug_is_a_runtime_error_with_the_stderr_logged(
 def test_an_unknown_kind_is_a_bug_not_a_bad_file() -> None:
     with pytest.raises(RuntimeError):
         process_file(image_bytes("JPEG"), "video", 0)  # type: ignore[arg-type]
+
+
+# --- cancel: the worker stops files that are in flight on other threads --------------------------
+
+
+def test_a_file_cancelled_before_it_starts_never_spawns_a_child(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    spawned: list[object] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: spawned.append(a))
+    cancel = threading.Event()
+    cancel.set()
+
+    with pytest.raises(sandbox.Cancelled):
+        process_file(image_bytes("JPEG"), "photo", 0, cancel=cancel)
+
+    assert spawned == []
+
+
+def test_cancelling_kills_the_running_child_within_the_poll(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_popen = subprocess.Popen
+    children: list[subprocess.Popen[bytes]] = []
+
+    def hanging(command: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
+        child = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(subprocess, "Popen", hanging)
+    event = threading.Event()
+    threading.Timer(0.3, event.set).start()
+    started = time.monotonic()
+
+    with pytest.raises(sandbox.Cancelled):
+        process_file(image_bytes("JPEG"), "photo", 0, cancel=event)
+
+    assert time.monotonic() - started < 5
+    assert children[0].poll() is not None  # reaped: nothing left running
+
+
+def test_two_files_can_be_processed_from_two_threads() -> None:
+    data = [image_bytes("JPEG", (3000, 2000)), image_bytes("PNG", (3000, 1000))]
+
+    with ThreadPoolExecutor(2) as pool:
+        results = list(pool.map(lambda d: process_file(d, "photo", 0), data))
+
+    assert [(r.width, r.extension) for r in results] == [(2048, "jpg"), (2048, "jpg")]
