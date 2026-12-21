@@ -343,12 +343,15 @@ for (const skip of ['ok', 'not_stuck'] as const) {
       skip,
     })
     await page.goto('/projects/p1')
-    await expect(page.getByText('Suggestions are taking too long.')).toBeVisible({ timeout: 8000 })
+    // the said region repeats the text for assistive tech: the alert is the visible one
+    await expect(page.locator('p', { hasText: 'Suggestions are taking too long.' })).toBeVisible({
+      timeout: 8000,
+    })
     await shot(page, 'fase-c-analyze-stuck')
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.getByRole('button', { name: 'Continue without suggestions' }).click()
     await expect(page.getByRole('button', { name: 'Start tracing' })).toBeVisible()
-    await expect(page.getByText('Suggestions are taking too long.')).toBeHidden()
+    await expect(page.getByRole('button', { name: 'Continue without suggestions' })).toBeHidden()
     expect(seen.skips).toBe(1)
   })
 }
