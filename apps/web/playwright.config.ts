@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
-const PORT = 4173
+// E2E_PORT lets a second run coexist with another preview on 4173.
+const PORT = Number(process.env['E2E_PORT'] ?? 4173)
 // `pnpm e2e:visual` (scripts/e2e-visual.mjs) runs only the @visual specs, in a Linux Chromium that
 // is a Playwright server in a pinned container: the same pixels on every machine and in CI.
 const VISUAL_WS = process.env['E2E_VISUAL_WS']
