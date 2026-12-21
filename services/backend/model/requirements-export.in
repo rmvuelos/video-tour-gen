@@ -1,0 +1,5 @@
+# Top-level pins; requirements-export.txt is compiled from it (uv pip compile --generate-hashes,
+# --python-version 3.12 --python-platform linux) and installed with --require-hashes.
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3

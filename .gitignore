@@ -37,3 +37,9 @@ htmlcov/
 Thumbs.db
 .idea/
 .vscode/
+
+# SigLIP2 artifacts are built into the image (WITH_MODEL=1), never committed
+/services/backend/model/**/*.onnx
+/services/backend/model/**/*.npy
+/services/backend/model/dl/
+/services/backend/model/out/

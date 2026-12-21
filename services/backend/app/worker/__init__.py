@@ -12,6 +12,7 @@ celery_app.conf.update(
     task_acks_late=True,  # the message leaves the broker only after the task ends...
     task_reject_on_worker_lost=True,  # ...and a killed worker process gives it back
     worker_prefetch_multiplier=1,  # one long task per process; do not hoard messages
+    worker_max_tasks_per_child=100,  # recycles a process (and its SigLIP2 state, reloaded in ~2 s)
     task_ignore_result=True,  # nobody reads results: the state lives in the database
     broker_transport_options={"visibility_timeout": VISIBILITY_TIMEOUT},
 )

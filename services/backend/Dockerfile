@@ -1,15 +1,46 @@
+# WITH_MODEL=1 adds the SigLIP2 vision tower and text embeddings at /opt/model (worker only, see
+# infra/docker-compose.yml); 0 (default, CI and dev) downloads nothing and adds nothing.
+ARG WITH_MODEL=0
+
+# Build only: download pinned by revision, `sha256sum -c` against MANIFEST.json, export artifacts.
+FROM python:3.12-slim AS model-export
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+COPY model/requirements-export.txt /work/
+RUN uv pip install --system --no-cache --require-hashes -r /work/requirements-export.txt
+COPY model/MANIFEST.json model/export.py app/analyze/prompts.py /work/
+WORKDIR /work
+RUN set -eu; \
+    base="https://huggingface.co/$(jq -r .repo MANIFEST.json)/resolve/$(jq -r .revision MANIFEST.json)"; \
+    for f in $(jq -r '.files[].path' MANIFEST.json); do \
+        mkdir -p "dl/$(dirname "$f")"; curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 -o "dl/$f" "$base/$f"; \
+    done; \
+    jq -r '.files[] | "\(.sha256)  \(.path)"' MANIFEST.json > dl/SHA256SUMS; \
+    (cd dl && sha256sum -c SHA256SUMS); \
+    python export.py dl /out
+
+FROM scratch AS model-1
+COPY --from=model-export /out /
+FROM scratch AS model-0
+FROM model-${WITH_MODEL} AS model
+
 # Dev image (includes the dev group); the production multi-stage image without dev deps goes in the deploy phase.
 FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 INPUT_LIMITS_PATH=/shared/input-limits.json \
     RUFF_CACHE_DIR=/tmp/.ruff_cache MYPY_CACHE_DIR=/tmp/.mypy_cache COVERAGE_FILE=/tmp/.coverage \
-    PYTEST_ADDOPTS="-o cache_dir=/tmp/.pytest_cache"
+    HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model PYTEST_ADDOPTS="-o cache_dir=/tmp/.pytest_cache"
 RUN useradd --create-home app && mkdir /opt/venv /app /shared && chown app /opt/venv /app /shared
 USER app
 WORKDIR /app
 COPY --chown=app pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-install-project
+ARG WITH_MODEL
+ENV WITH_MODEL=$WITH_MODEL
+RUN uv sync --frozen --no-install-project $([ "$WITH_MODEL" = 1 ] && echo --group model)
 COPY --chown=app . .
 COPY --from=shared --chown=app . /shared/
+# root-owned and read-only: the app user cannot rewrite the weights or the manifest
+COPY --from=model --chmod=0555 / /opt/model
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]

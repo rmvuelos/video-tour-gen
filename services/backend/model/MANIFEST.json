@@ -1,0 +1,47 @@
+{
+  "repo": "onnx-community/siglip2-base-patch16-224-ONNX",
+  "revision": "dedd1e35000301332db9d8d769b3c0f9d5af72ad",
+  "base_model": {
+    "repo": "google/siglip2-base-patch16-224",
+    "revision": "75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2"
+  },
+  "license": "Apache-2.0",
+  "license_sources": [
+    "https://huggingface.co/google/siglip2-base-patch16-224/blob/75de2d55ec2d0b4efc50b3e9ad70dba96a7b2fa2/README.md",
+    "https://huggingface.co/onnx-community/siglip2-base-patch16-224-ONNX/blob/dedd1e35000301332db9d8d769b3c0f9d5af72ad/README.md"
+  ],
+  "fetched": "2026-12-20",
+  "logit_scale_log": 4.724453449249268,
+  "logit_bias": -16.771724700927734,
+  "logit_note": "read from google/siglip2-base-patch16-224 model.safetensors at the base revision (4-byte range reads); the softmax uses exp(logit_scale_log) and the constant bias cancels",
+  "runtime": "onnx/vision_model.onnx",
+  "files": [
+    {
+      "path": "onnx/vision_model.onnx",
+      "sha256": "c0573e3f4140c3a7c4e9cc5912bd6b26a033b46a6a8e8af26cbea262b163bcad"
+    },
+    {
+      "path": "onnx/text_model.onnx",
+      "sha256": "baf12d941beabafafb14f7b4adb38dc15be18681b964a84410ec53d9d65e6293"
+    },
+    {
+      "path": "tokenizer.json",
+      "sha256": "cb9140fae3ac5122c972d37adf83e1248471a38147ad76f8215c8872c6fd8322"
+    },
+    {
+      "path": "preprocessor_config.json",
+      "sha256": "9b36b57ebaf20f09bf4c22100ccc21877ea6bfe5aead0c00c59f8af8ccefacfc"
+    }
+  ],
+  "reference": [
+    {
+      "path": "onnx/vision_model_int8.onnx",
+      "sha256": "0dd31785a2713f1113ef2272472165c69d580473dae38d7b47568ac587795e70"
+    },
+    {
+      "path": "onnx/vision_model_uint8.onnx",
+      "sha256": "5f2b401c1a4fc095702a5d45348e17ad46c4f87064085365b43c6e8eaa5c0070"
+    }
+  ],
+  "reference_note": "quantized towers, not downloaded by the build: on 26 public photos fp32 got 16 right, int8 and uint8 9 (D-37 allows int8 only if it loses at most 2 points), so fp32 ships"
+}
