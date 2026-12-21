@@ -15,11 +15,13 @@ vi.mock('../components/preflight/PreflightStep', () => ({
     project,
     onBack,
     onStale,
+    onTour,
     stuck,
   }: {
     project: { status: string }
     onBack: () => void
     onStale: () => void
+    onTour: (open: boolean) => void
     stuck?: boolean
   }) => (
     <>
@@ -27,6 +29,8 @@ vi.mock('../components/preflight/PreflightStep', () => ({
       {stuck && <p>mock stuck</p>}
       <button onClick={onBack}>mock back</button>
       <button onClick={onStale}>mock stale</button>
+      <button onClick={() => onTour(true)}>mock open tour</button>
+      <button onClick={() => onTour(false)}>mock close tour</button>
     </>
   ),
 }))
@@ -120,6 +124,18 @@ describe('ProjectPage', () => {
     expect(screen.getByText('editor for a ready project')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Progress' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Photos' })).not.toBeInTheDocument()
+  })
+
+  it('moves the header to phase 03 while the tour is open, and back when it closes', async () => {
+    answer('approved')
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('heading', { name: 'Check your floor plan.' })
+    await user.click(screen.getByRole('button', { name: 'mock open tour' }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Walk through your tour.' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: 'Check your floor plan.' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'mock close tour' }))
+    expect(screen.getByRole('heading', { name: 'Check your floor plan.' })).toBeVisible()
   })
 
   it('follows the ingest of an ingesting project and shows the result when it is done', async () => {

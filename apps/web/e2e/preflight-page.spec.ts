@@ -192,9 +192,14 @@ test('opens the approved 3D tour of an approved project and goes back to the upl
   await page.getByRole('button', { name: 'Open 3D tour' }).click()
   await expect(page.getByRole('heading', { name: 'Your 3D tour' })).toBeFocused()
   await expect(page.getByRole('img', { name: /3D view of the floor plan/ })).toBeVisible()
-  await expect().toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Walk through your tour.' }),
+  ).toBeVisible()
+  await expect(page.getByText('Phase 03 / 03')).toBeVisible()
   await page.getByRole('button', { name: 'Back to plan' }).click()
-  await expect().toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Check your floor plan.' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open 3D tour' })).toBeFocused()
 })
 

@@ -26,6 +26,7 @@ function ProjectBody({
   onSettled,
   onNotEditable,
   onStale,
+  onTour,
   stuck,
 }: {
   project: Project
@@ -33,6 +34,7 @@ function ProjectBody({
   onSettled: () => void
   onNotEditable: () => void
   onStale: () => void
+  onTour: (open: boolean) => void
   stuck: boolean
 }) {
   // Back to uploads from step 02: the same files, only to look at (D-31).
@@ -60,6 +62,7 @@ function ProjectBody({
           project={project}
           onBack={() => setUploads(true)}
           onStale={onStale}
+          onTour={onTour}
           stuck={stuck}
         />
       )
@@ -92,6 +95,7 @@ function ProjectView({ id }: { id: string }) {
   // Bumped to read the project again (after a job settles).
   const [reads, setReads] = useState(0)
   const [retrying, setRetrying] = useState(false)
+  const [touring, setTouring] = useState(false) // step 02 shows the tour: the header is phase 03
   useDocumentTitle(state && 'project' in state ? state.project.name : 'Project')
   useProjectCrumb(state && 'project' in state ? state.project.name : undefined)
 
@@ -181,7 +185,7 @@ function ProjectView({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-section">
       {checking ? (
-        <PreflightHeader />
+        <PreflightHeader phase={touring ? 'tour' : 'check'} />
       ) : (
         // In the upload view the name is shown in the overview card: the h1 is for assistive tech.
         <PageTitle className={`break-words ${editing ? 'sr-only' : 'text-title-lg font-semibold'}`}>
@@ -198,6 +202,7 @@ function ProjectView({ id }: { id: string }) {
         }}
         onNotEditable={reread}
         onStale={reread}
+        onTour={setTouring}
         stuck={stuck}
       />
     </div>
