@@ -349,7 +349,7 @@ describe('useUploader replace', () => {
     expect(api.deleteFile).toHaveBeenCalledWith('p1', 'bad', expect.any(AbortSignal))
     expect(result.current.items.map((i) => i.id)).toEqual(['b', 'n1'])
     expect(onAdded).toHaveBeenCalledWith('n1')
-    expect(result.current.announcement).toBe('1 photo uploaded')
+    expect(result.current.announcement).toBe('2 photos uploaded') // b and the new one
   })
 
   it('does not register before a slow delete ends, even with ten photos', async () => {

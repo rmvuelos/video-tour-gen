@@ -4,6 +4,7 @@ import { sourceText } from '../../lib/preflight/inspector-data'
 import { hintText, pendingHint, type PhotoHints } from '../../lib/preflight/photo-hints'
 import type { ThumbUrl } from '../../lib/preflight/thumb-url'
 import type { Photo, Room } from '../../lib/scene/schema'
+import { roomDisplayName } from '../../lib/scene/room-name'
 import { Thumb } from '../ui/Thumb'
 import { SelectField } from './InspectorFields'
 
@@ -19,7 +20,7 @@ const NO_ROOM = ''
 function roomOptions(rooms: Room[]): [string, string][] {
   const seen = new Map<string, number>()
   return rooms.map((room, i) => {
-    const name = room.name || `Room ${i + 1}`
+    const name = roomDisplayName(rooms, i)
     const n = (seen.get(name) ?? 0) + 1
     seen.set(name, n)
     return [room.id, n === 1 ? name : `${name} (${n})`]

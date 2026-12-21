@@ -2,6 +2,7 @@ import { Canvas } from '@react-three/fiber'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Color, LinearSRGBColorSpace, MeshStandardMaterial } from 'three'
 import { buildSceneGeometry } from '../../lib/scene3d/build-scene-geometry'
+import { CAMERA_FOV_DEG, overviewCamera } from '../../lib/scene3d/camera'
 import type { LinearRgb } from '../../lib/scene3d/color'
 import type { Scene } from '../../lib/scene/schema'
 import { buildColliders } from '../../lib/scene3d/walk'
@@ -43,7 +44,8 @@ function build(scene: Scene) {
 
 export function SceneView({ scene }: { scene: Scene }) {
   const built = useMemo(() => build(scene), [scene])
-  const { walls, rooms, camera, materialOf, nodes } = built
+  const { walls, rooms, materialOf, nodes } = built
+  const overview = useMemo(() => overviewCamera(scene), [scene])
   // Free GPU buffers of the previous scene. Safe under StrictMode: three re-uploads a disposed
   // geometry or material the next time it is drawn.
   useEffect(
@@ -99,14 +101,14 @@ export function SceneView({ scene }: { scene: Scene }) {
         >
           <Canvas
             frameloop="demand"
-            camera={{ position: [...camera.position], fov: 60, near: 0.05, far: 200 }}
+            camera={{ position: [...overview.position], fov: CAMERA_FOV_DEG, near: 0.05, far: 200 }}
           >
             <ambientLight intensity={1.2} />
             <directionalLight position={[6, 10, 4]} intensity={1.5} />
             {walking ? (
               <Walk scene={scene} blockers={colliders} input={input} onRoom={setRoom} />
             ) : (
-              <Orbit target={camera.target} />
+              <Orbit view={overview} />
             )}
             {[...walls, ...rooms].map((n) => (
               <mesh

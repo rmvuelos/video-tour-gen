@@ -1,6 +1,7 @@
 // What the photo classifier thinks each photo shows, turned into room assignments (phase C, D-35).
 // A suggestion only ever fills a gap: it never touches a photo the person already decided on.
 import type { Photo, Room, Scene } from '../scene/schema'
+import { roomDisplayName } from '../scene/room-name'
 import type { RoomHint } from '../uploads'
 import { REVIEW_BELOW } from './approval'
 
@@ -88,6 +89,6 @@ export function suggestionNotice(before: Scene, after: Scene): string | null {
   }
   const { photo, index } = found[0]!
   const at = rooms.findIndex((r) => r.id === photo.roomId)
-  const name = rooms[at]?.name || `Room ${at + 1}`
+  const name = roomDisplayName(rooms, at)
   return `Photo ${index + 1} assigned to ${name}${review.length > 0 ? ', to review' : ''}.`
 }

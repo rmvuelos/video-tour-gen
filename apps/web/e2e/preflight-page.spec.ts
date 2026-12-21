@@ -192,7 +192,14 @@ test('opens the approved 3D tour of an approved project and goes back to the upl
   await page.getByRole('button', { name: 'Open 3D tour' }).click()
   await expect(page.getByRole('heading', { name: 'Your 3D tour' })).toBeFocused()
   await expect(page.getByRole('img', { name: /3D view of the floor plan/ })).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Walk through your tour.' }),
+  ).toBeVisible()
+  await expect(page.getByText('Phase 03 / 03')).toBeVisible()
   await page.getByRole('button', { name: 'Back to plan' }).click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Check your floor plan.' }),
+  ).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open 3D tour' })).toBeFocused()
 })
 
@@ -289,6 +296,30 @@ test('the bottom bar stays in view from a tablet to the side-by-side editor, and
       expect(rect.y + rect.height).toBeLessThanOrEqual(700)
     }
   }
+})
+
+test('the scale drawer is above the bottom bar: Use this scale takes a real click at 1024 x 768', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await mockStep02(page) // a draft with things to fix: the bar is up and tall
+  await page.goto('/projects/p1')
+  await expect(page.getByText(/^Before you can approve/)).toBeVisible()
+  await page.getByRole('button', { name: 'Details' }).click()
+  await page.getByRole('button', { name: /^Scale, 1 m = / }).click()
+  const dialog = page.getByRole('dialog', { name: 'Set the scale' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByLabel('Wall of the plan').selectOption({ index: 1 })
+  await dialog.getByLabel(/^Length/).fill('10')
+  const use = dialog.getByRole('button', { name: 'Use this scale' })
+  const onTop = await use.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+  })
+  expect(onTop).toBe(true)
+  await use.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Scale set:' })).toBeVisible()
 })
 
 test('the scroll padding is the real height of the bar, also with a long help text', async ({
@@ -428,7 +459,7 @@ test('a kitchen gets the photo the classifier saw in one, and the others say wha
   await page.goto('/projects/p1')
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
-  await expect(page.getByText('Photo 1 assigned to Room 1.')).toBeAttached()
+  await expect(page.getByText('Photo 1 assigned to Kitchen.')).toBeAttached()
 
   const photosRow = () => page.locator('summary', { hasText: 'Photos' })
   await photosRow().click()
@@ -472,7 +503,7 @@ test('a suggestion under 0.6 stays to review and blocks Approve until Confirm', 
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
   await addRoom(page, BEDROOM_ROOM, 'bedroom')
 
-  await expect(page.getByText('Photo 2 assigned to Room 2, to review.')).toBeAttached()
+  await expect(page.getByText('Photo 2 assigned to Bedroom, to review.')).toBeAttached()
   const approve = page.getByRole('button', { name: 'Approve & generate' })
   await expect(approve).toHaveAttribute('aria-disabled', 'true')
   await expect(approve).toHaveAccessibleDescription(/1 item to review/)

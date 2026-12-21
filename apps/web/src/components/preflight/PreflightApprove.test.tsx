@@ -38,6 +38,7 @@ const project = (status: Project['status'] = 'preflight'): Project => ({
 const draft = (scene: Scene, revision = 4) => ({ revision, schema_version: '0.1.0', scene })
 const onBack = vi.fn()
 const onStale = vi.fn()
+const onTour = vi.fn()
 
 function setup(status: Project['status'] = 'preflight') {
   document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
@@ -49,7 +50,7 @@ function setup(status: Project['status'] = 'preflight') {
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
   const ui = (next: Project['status']) => (
-    <PreflightStep project={project(next)} onBack={onBack} onStale={onStale} />
+    <PreflightStep project={project(next)} onBack={onBack} onStale={onStale} onTour={onTour} />
   )
   const view = render(ui(status))
   return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
@@ -63,6 +64,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset()
   onBack.mockReset()
   onStale.mockReset()
+  onTour.mockReset()
   api.getSceneDraft.mockResolvedValue(draft(cleanFlat))
   api.listFiles.mockResolvedValue({ files: [] })
   api.saveSceneDraft.mockImplementation((_id, revision) =>
@@ -269,8 +271,10 @@ describe('an approved plan', () => {
     expect(await screen.findByTestId('scene-3d')).toHaveTextContent('6 walls')
     expect(api.getSceneVersion).toHaveBeenLastCalledWith('p1', 3, expect.any(AbortSignal))
     expect(screen.getByRole('heading', { name: 'Your 3D tour' })).toHaveFocus()
+    expect(onTour).toHaveBeenLastCalledWith(true)
     expect(screen.queryByRole('application', { name: 'Floor plan' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Back to plan' }))
+    expect(onTour).toHaveBeenLastCalledWith(false)
     expect(await screen.findByRole('application', { name: 'Floor plan' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Open 3D tour/ })).toHaveFocus()
   })

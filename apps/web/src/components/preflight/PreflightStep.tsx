@@ -26,6 +26,8 @@ type Props = {
   onBack: () => void
   /** The server knows something the page does not: read the project again. */
   onStale?: () => void
+  /** The 3D tour opened or closed in place of the editor: the page header follows it. */
+  onTour?: (open: boolean) => void
   /** The analysis took too long or failed: offer to go on without its suggestions. */
   stuck?: boolean
 }
@@ -72,6 +74,7 @@ function Workspace({
   onThumbError,
   onBack,
   onStale,
+  onTour,
 }: {
   project: Project
   source: Source
@@ -82,6 +85,7 @@ function Workspace({
   onThumbError: () => void
   onBack: () => void
   onStale: () => void
+  onTour: (open: boolean) => void
 }) {
   const { state, dispatch } = usePreflight()
   const save = useAutosave(project.id, state, source.revision, source.scene)
@@ -127,6 +131,11 @@ function Workspace({
   const problems = useMemo(() => issueKeys(state.scene, save.issues), [state.scene, save.issues])
   const planFailed = source.planUrl !== null && failedPlan === source.planUrl
   const { version } = approval
+  const touring = tour && version !== null
+  useEffect(() => {
+    onTour(touring)
+    return () => onTour(false)
+  }, [touring, onTour])
   let pill = 'Draft'
   if (version !== null) {
     pill = approval.unchanged ? `Approved · v${version.number}` : `Edited since v${version.number}`
@@ -177,7 +186,7 @@ function Workspace({
           We could not load your plan.
         </Alert>
       )}
-      {tour && version !== null ? (
+      {touring ? (
         <TourView
           projectId={project.id}
           version={version.number}
@@ -238,7 +247,13 @@ function Workspace({
 }
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
-export function PreflightStep({ project, onBack, onStale = () => {}, stuck = false }: Props) {
+export function PreflightStep({
+  project,
+  onBack,
+  onStale = () => {},
+  onTour = () => {},
+  stuck = false,
+}: Props) {
   const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
   // one polite region for the whole step, which outlives the reload of the draft below
   const [said, setSaid] = useState({ text: '', nonce: 0 })
@@ -299,6 +314,7 @@ export function PreflightStep({ project, onBack, onStale = () => {}, stuck = fal
           onThumbError={onThumbError}
           onBack={onBack}
           onStale={onStale}
+          onTour={onTour}
         />
       </PreflightProvider>
     )

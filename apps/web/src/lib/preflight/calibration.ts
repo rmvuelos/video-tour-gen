@@ -1,6 +1,7 @@
 // Mirror of _calibration() and CALIBRATION_SOURCES in services/backend/app/scene/validation.py,
 // plus the zod rules, so the UI can say why a calibration is refused instead of getting a 422.
 import { polygonArea, rescale } from '../scene/geometry'
+import { roomDisplayName } from '../scene/room-name'
 import { Scene as SceneSchema, type Calibration, type Point, type Scene } from '../scene/schema'
 import { MIN_ROOM_M2, MIN_WALL_M } from './limits'
 import { deepEqual } from './same'
@@ -80,7 +81,7 @@ function shrunk(before: Scene, after: Scene): Extract<RecalibrateResult, { ok: f
   )
   if (room === -1) return null
   const area = polygonArea(is.rooms[room]!.polygon).toFixed(2)
-  const name = is.rooms[room]!.name || `Room ${room + 1}`
+  const name = roomDisplayName(is.rooms, room)
   return {
     ok: false,
     reason: 'room_too_small',
