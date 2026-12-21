@@ -7,8 +7,10 @@ from urllib.parse import urlparse
 import httpx2 as httpx
 import pytest
 from fastapi.testclient import TestClient
+from limits.storage import MemoryStorage
 
 import app.auth as auth
+import app.ratelimit as ratelimit
 from app.api import app
 from app.settings import get_settings
 
@@ -29,6 +31,28 @@ def fake_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+LIMITER_PROVIDERS = (
+    ratelimit.files_limiter,
+    ratelimit.submit_limiter,
+    ratelimit.scene_write_limiter,
+    ratelimit.read_limiter,
+    ratelimit.ip_limiter,
+    ratelimit.shared_storage,
+)
+
+
+@pytest.fixture(autouse=True)
+def rate_limits_in_memory(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Counters in the library's own MemoryStorage, fresh per test: no test needs a Redis, and
+    none inherits another's budget."""
+    monkeypatch.setattr(ratelimit, "redis_storage", lambda url: MemoryStorage())
+    for provider in LIMITER_PROVIDERS:
+        provider.cache_clear()
+    yield
+    for provider in LIMITER_PROVIDERS:
+        provider.cache_clear()
 
 
 # Integration fixtures: local Supabase only (see scripts/run-integration.mjs).

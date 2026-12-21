@@ -110,3 +110,21 @@ def test_validation_errors_do_not_echo_the_value(monkeypatch: pytest.MonkeyPatch
         Settings(_env_file=None)
 
     assert "marker-not-a-url" not in str(error.value)
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_rate_limits_have_defaults_and_do_not_trust_forwarded_for() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.rate_limit_files_per_minute < settings.rate_limit_reads_per_minute
+    assert settings.rate_limit_submits_per_minute < settings.rate_limit_scene_writes_per_minute
+    assert settings.rate_limit_ip_per_minute > settings.rate_limit_reads_per_minute
+    assert settings.trust_forwarded_for is False
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_a_rate_limit_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("RATE_LIMIT_READS_PER_MINUTE", "0")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
