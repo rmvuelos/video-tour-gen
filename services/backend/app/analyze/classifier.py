@@ -27,6 +27,10 @@ _warned = False
 class RoomClassifier(Protocol):
     model_id: str  # stored with every hint (`room_hint_model`): which model said it
 
+    def warm_up(self) -> None:
+        """Loads the model now, if it has anything to load. Never raises for a model that fails."""
+        ...
+
     def classify(self, image: bytes) -> tuple[RoomType, float] | None:
         """The most likely type and its confidence in [0, 1], or None when it cannot tell."""
         ...

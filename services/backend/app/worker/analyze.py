@@ -10,6 +10,7 @@ import functools
 import logging
 import math
 import threading
+import time
 
 import psycopg
 from celery import Task, signals
@@ -62,9 +63,10 @@ def _warm_up_classifier(**_: object) -> None:
     first job then tries again and fails or degrades exactly as it does without a warm-up."""
     try:
         classifier = _classifier()
-        warm_up = getattr(classifier, "warm_up", None)
-        if callable(warm_up):
-            warm_up()
+        if classifier is not None:
+            started = time.monotonic()
+            classifier.warm_up()
+            logger.info("classifier warmed up in %.1f s", time.monotonic() - started)
     except Exception as exc:  # no model, a bad MANIFEST, a load error: never stop the worker
         logger.warning("could not warm up the classifier: %r", exc)
 

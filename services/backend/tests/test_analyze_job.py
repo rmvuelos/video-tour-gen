@@ -193,6 +193,9 @@ def test_a_soft_time_limit_in_the_classifier_is_the_jobs_not_the_photos() -> Non
     class Slow:
         model_id = MODEL
 
+        def warm_up(self) -> None:
+            pass
+
         def classify(self, image: bytes) -> None:
             raise SoftTimeLimitExceeded
 
