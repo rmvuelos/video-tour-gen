@@ -16,6 +16,16 @@ PREFLIGHT = {
     "Access-Control-Request-Method": "POST",
     "Access-Control-Request-Headers": "authorization,content-type",
 }
+HTTP_VERBS = {"get", "put", "post", "delete", "patch"}
+# Every verb the API really serves (from the OpenAPI schema), so a new one cannot be left out.
+SERVED_METHODS = sorted(
+    {
+        verb.upper()
+        for operations in app.openapi()["paths"].values()
+        for verb in operations
+        if verb in HTTP_VERBS
+    }
+)
 
 
 @pytest.fixture
@@ -50,7 +60,7 @@ def test_preflight_from_allowed_origin_is_answered(client: TestClient) -> None:
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == ALLOWED
-    assert response.headers["access-control-allow-methods"] == "GET, POST, DELETE"
+    assert response.headers["access-control-allow-methods"] == "GET, POST, PUT, DELETE"
     allowed_headers = response.headers["access-control-allow-headers"]
     assert "Authorization" in allowed_headers
     assert "Content-Type" in allowed_headers
@@ -66,9 +76,30 @@ def test_preflight_from_other_origin_is_rejected(client: TestClient) -> None:
     assert "access-control-allow-origin" not in response.headers
 
 
+def test_preflight_for_scene_save_put_is_answered(client: TestClient) -> None:
+    response = client.options(
+        "/projects/p1/scene",
+        headers={**PREFLIGHT, "Access-Control-Request-Method": "PUT"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == ALLOWED
+    assert "PUT" in response.headers["access-control-allow-methods"].split(", ")
+
+
+@pytest.mark.parametrize("method", SERVED_METHODS)
+def test_preflight_allows_every_method_the_api_serves(client: TestClient, method: str) -> None:
+    response = client.options(
+        "/projects", headers={**PREFLIGHT, "Access-Control-Request-Method": method}
+    )
+
+    assert response.status_code == 200
+    assert method in response.headers["access-control-allow-methods"].split(", ")
+
+
 @pytest.mark.parametrize(
     "extra",
-    [{"Access-Control-Request-Method": "PUT"}, {"Access-Control-Request-Headers": "x-evil"}],
+    [{"Access-Control-Request-Method": "PATCH"}, {"Access-Control-Request-Headers": "x-evil"}],
 )
 def test_preflight_with_disallowed_method_or_header_is_rejected(
     client: TestClient, extra: dict[str, str]
