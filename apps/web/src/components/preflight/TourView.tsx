@@ -3,6 +3,7 @@ import { getSceneVersion } from '../../lib/scene'
 import type { Scene } from '../../lib/scene/schema'
 import { Alert } from '../ui/Alert'
 import { Button } from '../ui/Button'
+import { TourExport } from './TourExport'
 
 // three and R3F load with the 3D view only, never with the editor itself.
 const SceneView = lazy(() => import('../scene/SceneView').then((m) => ({ default: m.SceneView })))
@@ -42,6 +43,7 @@ export function TourView({
         <Button variant="secondary" onClick={onBack}>
           Back to plan
         </Button>
+        {scene !== null && scene !== 'failed' && <TourExport scene={scene} version={version} />}
       </div>
       {scene === 'failed' && (
         <Alert

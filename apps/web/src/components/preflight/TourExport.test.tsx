@@ -133,7 +133,7 @@ describe('when the export fails', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     await waitFor(() => expect(downloads).toHaveLength(1))
     expect(exporters.exportSceneZip).toHaveBeenCalledTimes(2)
-    expect(document.body).not.toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Download ZIP' })).toHaveFocus()
   })
 
   it('names the GLB when the GLB fails', async () => {
