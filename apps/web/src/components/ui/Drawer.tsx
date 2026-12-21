@@ -78,7 +78,7 @@ export function Drawer({
 
   return (
     <>
-      <div data-drawer-scrim="" onClick={onClose} className="fixed inset-0 z-20 bg-scrim" />
+      <div data-drawer-scrim="" onClick={onClose} className="fixed inset-0 z-40 bg-scrim" />
       <div
         ref={panel}
         id={id}
@@ -87,7 +87,7 @@ export function Drawer({
         {...(labelledBy ? { 'aria-labelledby': labelledBy } : { 'aria-label': label })}
         data-side={side}
         onKeyDown={onKeyDown}
-        className={`fixed z-30 flex flex-col border-field-border bg-surface shadow-card ${SIDES[side]}`}
+        className={`fixed z-50 flex flex-col border-field-border bg-surface shadow-card ${SIDES[side]}`}
       >
         <div className="flex shrink-0 justify-end p-2">
           <button
