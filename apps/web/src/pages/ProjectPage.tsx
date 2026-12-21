@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { Alert } from '../components/ui/Alert'
 import { PageTitle } from '../components/PageTitle'
@@ -11,6 +11,7 @@ import { Uploader } from '../components/Uploader'
 import { ApiRequestError } from '../lib/api'
 import { getProject, type Project } from '../lib/projects'
 import { useDocumentTitle } from '../lib/use-document-title'
+import { useAnalyzePoll } from '../lib/use-analyze-poll'
 import { useProjectCrumb } from '../lib/use-project-crumb'
 
 // After a job finishes the project may take a moment to show its new status.
@@ -25,12 +26,14 @@ function ProjectBody({
   onSettled,
   onNotEditable,
   onStale,
+  stuck,
 }: {
   project: Project
   onSubmitted: () => void
   onSettled: () => void
   onNotEditable: () => void
   onStale: () => void
+  stuck: boolean
 }) {
   // Back to uploads from step 02: the same files, only to look at (D-31).
   const [uploads, setUploads] = useState(false)
@@ -57,6 +60,7 @@ function ProjectBody({
           project={project}
           onBack={() => setUploads(true)}
           onStale={onStale}
+          stuck={stuck}
         />
       )
     case 'draft':
@@ -95,6 +99,14 @@ function ProjectView({ id }: { id: string }) {
   // "ingesting" keep the current view and read again instead of replacing it.
   const expecting = useRef(false)
   const attempts = useRef(0)
+  // The project on screen is being analyzed: the poll reads it again by itself, so a failed
+  // read keeps the view and the next tick tries again. A read of the poll is in flight.
+  const analyzing = useRef(false)
+  const reading = useRef(false)
+  const isAnalyzing = !!state && 'project' in state && state.project.status === 'analyzing'
+  useEffect(() => {
+    analyzing.current = isAnalyzing
+  }, [isAnalyzing])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -108,9 +120,11 @@ function ProjectView({ id }: { id: string }) {
         setState({ error: giveUp })
       }
     }
+    reading.current = true
     getProject(id, controller.signal).then(
       (project) => {
         if (controller.signal.aborted) return
+        reading.current = false
         setRetrying(false)
         if (expecting.current && project.status === 'ingesting') {
           return later('We could not confirm the result yet.')
@@ -121,7 +135,9 @@ function ProjectView({ id }: { id: string }) {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
+        reading.current = false
         setRetrying(false)
+        if (analyzing.current) return // the poll asks again
         const message = error instanceof ApiRequestError ? error.message : 'Something went wrong.'
         if (expecting.current) return later(message)
         setState({ error: message })
@@ -129,11 +145,13 @@ function ProjectView({ id }: { id: string }) {
     )
     return () => {
       controller.abort()
+      reading.current = false
       clearTimeout(timer)
     }
   }, [id, reads])
 
-  const reread = () => setReads((n) => n + 1)
+  const reread = useCallback(() => setReads((n) => n + 1), [])
+  const stuck = useAnalyzePoll(id, isAnalyzing, reread, () => reading.current)
   const tryAgain = () => {
     if (retrying) return
     expecting.current = false
@@ -180,6 +198,7 @@ function ProjectView({ id }: { id: string }) {
         }}
         onNotEditable={reread}
         onStale={reread}
+        stuck={stuck}
       />
     </div>
   )

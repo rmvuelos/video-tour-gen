@@ -11,6 +11,7 @@ import { Card } from '../ui/Card'
 import { Eyebrow } from '../ui/Eyebrow'
 import { ProgressBar } from '../ui/ProgressBar'
 import { SaveStatus } from '../ui/SaveStatus'
+import { AnalyzeStuck } from './AnalyzeStuck'
 import { PreflightEditor } from './PreflightEditor'
 import { ConflictAlerts } from './ConflictAlerts'
 import { PreflightBar } from './PreflightBar'
@@ -24,6 +25,8 @@ type Props = {
   onBack: () => void
   /** The server knows something the page does not: read the project again. */
   onStale?: () => void
+  /** The analysis took too long or failed: offer to go on without its suggestions. */
+  stuck?: boolean
 }
 
 const PILL = 'rounded-pill bg-control px-3 py-1 text-label font-medium text-fg'
@@ -225,12 +228,18 @@ function Workspace({
 }
 
 /** Step 02 (frame 02): the editor over the draft of the project and the signed derivatives. */
-export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
+export function PreflightStep({ project, onBack, onStale = () => {}, stuck = false }: Props) {
   const { source, reading, reload, refresh, onThumbError } = usePreflightSource(project.id)
   // one polite region for the whole step, which outlives the reload of the draft below
   const [said, setSaid] = useState({ text: '', nonce: 0 })
   const say = useCallback((text: string) => setSaid((p) => ({ text, nonce: p.nonce + 1 })), [])
   const status = useRef<Project['status'] | null>(null) // null: first render
+  const top = useRef<HTMLDivElement>(null)
+  const stuckNow = stuck && project.status === 'analyzing'
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- announcing a change of the page
+    if (stuckNow) say('Suggestions are taking too long.')
+  }, [stuckNow, say])
   useEffect(() => {
     const before = status.current
     status.current = project.status
@@ -238,6 +247,8 @@ export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
     if (before !== null && before !== project.status) {
       // an analysis wrote a new draft, or the server approved the plan: read it again
       reload()
+      // the stuck alert had the focus and went away with the analysis: keep it on the step
+      if (before === 'analyzing' && document.activeElement === document.body) top.current?.focus()
       if (before === 'analyzing') say('Your plan is ready')
       // eslint-disable-next-line react-hooks/set-state-in-effect -- announcing a change of the page
       else if (project.status === 'approved') say('This plan is approved.')
@@ -287,7 +298,10 @@ export function PreflightStep({ project, onBack, onStale = () => {} }: Props) {
       <div role="status" className="sr-only">
         {said.text && <span key={said.nonce}>{said.text}</span>}
       </div>
-      {body}
+      <div ref={top} tabIndex={-1} className="flex flex-col gap-section outline-none">
+        {stuckNow && <AnalyzeStuck projectId={project.id} say={say} onDone={onStale} />}
+        {body}
+      </div>
     </>
   )
 }

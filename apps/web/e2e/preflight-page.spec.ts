@@ -317,3 +317,41 @@ test('on a phone the card says tracing needs a larger screen and sits inside the
   expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(canvasBox!.y + canvasBox!.height)
   expect(cardBox!.y + cardBox!.height).toBeLessThanOrEqual(chipBox!.y)
 })
+
+test('analyzing: reads the plan, then the editor opens when the project is ready', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page, { status: 'analyzing', draft: null, analyzingReads: 1 })
+  await page.goto('/projects/p1')
+  await expect(page.getByText('We are reading your plan')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Wall', exact: true })).toBeDisabled()
+  await expect(page.getByText('Your plan is ready')).toBeAttached({ timeout: 8000 })
+  await expect(page.getByText('We are reading your plan')).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Start tracing' })).toBeVisible()
+})
+
+for (const skip of ['ok', 'not_stuck'] as const) {
+  test(`analyzing: a stuck analysis offers Continue without suggestions (skip ${skip})`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    const seen = await mockStep02(page, {
+      status: 'analyzing',
+      draft: null,
+      analyzeJob: 'stale',
+      skip,
+    })
+    await page.goto('/projects/p1')
+    // the said region repeats the text for assistive tech: the alert is the visible one
+    await expect(page.locator('p', { hasText: 'Suggestions are taking too long.' })).toBeVisible({
+      timeout: 8000,
+    })
+    await shot(page, 'fase-c-analyze-stuck')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.getByRole('button', { name: 'Continue without suggestions' }).click()
+    await expect(page.getByRole('button', { name: 'Start tracing' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Continue without suggestions' })).toBeHidden()
+    expect(seen.skips).toBe(1)
+  })
+}

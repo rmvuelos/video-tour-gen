@@ -51,11 +51,18 @@ export type Step02Options = {
   save?: 'store' | 'conflict' | 'not_editable'
   /** The answer to approve: stored, or what blocks it. */
   approve?: 'store' | 'blocked'
+  /** `analyzing` only: the reads of the project that still say so before it turns `ready`. */
+  analyzingReads?: number
+  /** `analyzing` only: what the analyze job says; `stale` is a stuck one. */
+  analyzeJob?: 'running' | 'stale'
+  /** The answer to skip: 204, or 409 `job_not_stuck` (the project turns `ready` either way). */
+  skip?: 'ok' | 'not_stuck'
 }
 
 type Step02Seen = {
   puts: { revision: number; scene: Record<string, unknown> }[]
   approves: number
+  skips: number
 }
 
 const ID = {
@@ -64,12 +71,13 @@ const ID = {
 }
 
 export async function mockStep02(page: Page, options: Step02Options = {}) {
-  const { save = 'store', approve = 'store' } = options
+  const { save = 'store', approve = 'store', analyzeJob = 'running', skip = 'ok' } = options
+  let analyzingReads = options.analyzingReads ?? Infinity
   let status = options.status ?? 'preflight'
   let draft = options.draft === undefined ? smallFlatJson() : options.draft
   let revision = draft ? 1 : 0
   let version = status === 'approved' ? 1 : 0
-  const seen: Step02Seen = { puts: [], approves: 0 }
+  const seen: Step02Seen = { puts: [], approves: 0, skips: 0 }
   await page.addInitScript(
     ([key, session]) => localStorage.setItem(key as string, JSON.stringify(session)),
     [SESSION_KEY, SESSION],
@@ -83,7 +91,8 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
   )
   await page.route(`${API}/**`, async (route) => {
     const request = route.request()
-    const { pathname } = new URL(request.url())
+    const url = new URL(request.url())
+    const { pathname } = url
     const method = request.method()
     const json = (code: number, body?: object) =>
       route.fulfill({
@@ -95,6 +104,7 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
       json(code, { error: { code: key, message: key, ...(details && { details }) } })
     if (method === 'OPTIONS') return json(204)
     if (pathname === '/projects/p1' && method === 'GET') {
+      if (status === 'analyzing' && analyzingReads-- <= 0) status = 'ready'
       return json(200, {
         id: 'p1',
         name: 'Arles bedroom',
@@ -128,6 +138,22 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
           ...ID.photos.map((id, i) => file(id, 'photo', `photo-${i + 1}.png`)),
         ],
       })
+    }
+    if (pathname === '/projects/p1/jobs/latest' && url.searchParams.get('type') === 'analyze') {
+      return json(200, {
+        id: 'j2',
+        project_id: 'p1',
+        status: 'running',
+        error_code: null,
+        attempts: 1,
+        stale: analyzeJob === 'stale',
+        files: [],
+      })
+    }
+    if (pathname === '/projects/p1/jobs/analyze/skip' && method === 'POST') {
+      seen.skips += 1
+      status = 'ready'
+      return skip === 'ok' ? json(204) : error(409, 'job_not_stuck')
     }
     if (pathname === '/projects/p1/jobs/latest') {
       const files = [

@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   getSceneVersion: vi.fn(),
   listFiles: vi.fn(),
   getLatestJob: vi.fn(),
+  skipAnalyze: vi.fn(),
 }))
 vi.mock('../../lib/scene', async (importActual) => ({
   ...(await importActual<typeof import('../../lib/scene')>()),
@@ -21,6 +22,7 @@ vi.mock('../../lib/scene', async (importActual) => ({
 vi.mock('../../lib/uploads', () => ({
   listFiles: api.listFiles,
   getLatestJob: api.getLatestJob,
+  skipAnalyze: api.skipAnalyze,
 }))
 
 import { SceneConflictError, SceneInvalidError } from '../../lib/scene'
@@ -37,7 +39,7 @@ const listing = {
   files: [{ id: PLAN, kind: 'plan', status: 'valid', thumb_url: 'https://signed.test/plan?t=1' }],
 }
 
-function setup(status: Project['status'] = 'preflight', phone = false) {
+function setup(status: Project['status'] = 'preflight', phone = false, stuck = false) {
   // jsdom has no CSS or viewport: a wide screen, so the inspector sits beside the canvas
   document.documentElement.style.setProperty('--breakpoint-editor', '80rem')
   document.documentElement.style.setProperty('--breakpoint-sheet', '48rem')
@@ -47,11 +49,15 @@ function setup(status: Project['status'] = 'preflight', phone = false) {
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  const ui = (next: Project['status']) => (
-    <PreflightStep project={project(next)} onBack={() => {}} />
+  const ui = (next: Project['status'], late = stuck) => (
+    <PreflightStep project={project(next)} onBack={() => {}} stuck={late} />
   )
   const view = render(ui(status))
-  return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
+  return {
+    user,
+    status: (next: Project['status']) => view.rerender(ui(next)),
+    late: () => view.rerender(ui(status, true)),
+  }
 }
 
 beforeEach(() => {
@@ -238,5 +244,39 @@ describe('what the server answers to a save', () => {
     expect(screen.getByText('Changes not saved: fix the marked items')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Show Door on wall/ }))
     expect(screen.getByRole('heading', { name: /Door/ })).toBeInTheDocument()
+  })
+
+  it('offers to continue without suggestions only while a stuck analysis blocks the editor', async () => {
+    api.skipAnalyze.mockResolvedValue(undefined)
+    const { user, status } = setup('analyzing', false, true)
+    await user.click(await screen.findByRole('button', { name: 'Continue without suggestions' }))
+    expect(api.skipAnalyze).toHaveBeenCalledWith('p1')
+    status('ready')
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Continue without suggestions' })).toBeNull(),
+    )
+  })
+
+  it('announces a stuck analysis in its own region, and keeps the focus on the step when it ends', async () => {
+    api.skipAnalyze.mockResolvedValue(undefined)
+    const { user, status, late } = setup('analyzing')
+    await canvas()
+    late()
+    const region = () => document.querySelector('.sr-only[role="status"]')
+    await waitFor(() => expect(region()).toHaveTextContent('Suggestions are taking too long.'))
+    const button = await screen.findByRole('button', { name: 'Continue without suggestions' })
+    await user.click(button)
+    expect(button).toHaveFocus()
+    status('ready') // the alert goes away with the button that had the focus
+    await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'))
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  it('does not offer it when the analysis is not stuck, nor once the project is ready', async () => {
+    const first = setup('analyzing')
+    await canvas()
+    expect(screen.queryByText('Suggestions are taking too long.')).toBeNull()
+    first.status('ready')
+    expect(screen.queryByText('Suggestions are taking too long.')).toBeNull()
   })
 })
