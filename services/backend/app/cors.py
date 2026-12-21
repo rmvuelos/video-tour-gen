@@ -4,7 +4,7 @@ from starlette.types import ASGIApp
 from app.settings import get_settings
 
 # Only what the API serves and what the web sends (Bearer token, JSON bodies); no cookies.
-METHODS = ["GET", "POST", "DELETE"]
+METHODS = ["GET", "POST", "PUT", "DELETE"]
 HEADERS = ["Authorization", "Content-Type"]
 MAX_AGE_SECONDS = 600
 
