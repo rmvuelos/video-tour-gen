@@ -1,5 +1,6 @@
 // What the inspector shows, as plain text computed from the scene: no React.
 import { polygonArea } from '../scene/geometry'
+import { roomDisplayName } from '../scene/room-name'
 import type { Point, Prov, Scene } from '../scene/schema'
 import type { EditorState } from './editor'
 import { centroid } from './tour-start'
@@ -64,7 +65,10 @@ const PATHS: [RegExp, (scene: Scene, n: number[]) => string | undefined][] = [
 
 function roomName(scene: Scene, index: number, prefix: string): string | undefined {
   const room = scene.levels[0]!.rooms[index]
-  return room && `${prefix}${room.name === '' ? '(no name)' : room.name}`
+  if (!room) return undefined
+  const name = roomDisplayName(scene.levels[0]!.rooms, index)
+  // "Room Room 3" reads badly: an unnamed `other` room is already "Room N"
+  return room.name === '' && name.startsWith(prefix.trim()) ? name : `${prefix}${name}`
 }
 
 /** A person's name for a provenance path (the ones `reviewItems` reports). */
@@ -171,7 +175,7 @@ export function describeSelection(scene: Scene, selection: Selection): Details |
     return {
       title: 'Room',
       rows: [
-        ['Name', room.name === '' ? '(no name)' : room.name],
+        ['Name', roomDisplayName(level.rooms, level.rooms.indexOf(room))],
         ['Type', unsnake(room.type)],
         ['Area', `${polygonArea(room.polygon).toFixed(1)} m²`],
         ['Floor', floor?.name ?? 'None'],

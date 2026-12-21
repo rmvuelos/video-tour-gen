@@ -15,7 +15,7 @@ import { validateLevelHeight } from '../../lib/preflight/limits'
 import { removal } from '../../lib/preflight/nudge'
 import { itemKey, planItems } from '../../lib/preflight/plan-items'
 import { polygonArea } from '../../lib/scene/geometry'
-import { roomTypeLabel } from '../../lib/scene/room-name'
+import { roomDisplayName, roomTypeLabel } from '../../lib/scene/room-name'
 import type { Point } from '../../lib/scene/schema'
 import { Button } from '../ui/Button'
 import { Eyebrow } from '../ui/Eyebrow'
@@ -226,10 +226,17 @@ function SceneRows({
       </div>
       <ExpandableRow label="Rooms" value={rooms.length}>
         <ul className="flex flex-col gap-2 text-body text-fg">
-          {rooms.map((r) => (
-            <li
-              key={r.id}
-            >{`${r.name || '(no name)'} · ${typeName(r.type)} · ${polygonArea(r.polygon).toFixed(1)} m²`}</li>
+          {rooms.map((r, i) => (
+            <li key={r.id}>
+              {[
+                roomDisplayName(rooms, i),
+                // an unnamed room is already called by its type
+                r.name === '' && r.type !== 'other' ? null : typeName(r.type),
+                `${polygonArea(r.polygon).toFixed(1)} m²`,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </li>
           ))}
         </ul>
       </ExpandableRow>

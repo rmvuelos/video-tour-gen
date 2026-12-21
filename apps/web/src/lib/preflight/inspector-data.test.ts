@@ -180,9 +180,24 @@ describe('describeSelection', () => {
     room.name = ''
     delete room.floorMaterialId
     const r = Object.fromEntries(describeSelection(scene, { kind: 'room', id: 'r_living' })!.rows)
-    expect(r.Name).toBe('(no name)')
+    expect(r.Name).toBe('Living kitchen')
     expect(r.Floor).toBe('None')
     expect(r.Type).toBe('Living kitchen')
+  })
+  test('unnamed rooms read as their type, numbered when it repeats, Room N when other', () => {
+    const scene = structuredClone(smallFlat)
+    const rooms = scene.levels[0]!.rooms
+    rooms[1]!.name = ''
+    rooms[2]!.name = ''
+    rooms[2]!.type = 'bedroom'
+    const name = (id: string) =>
+      Object.fromEntries(describeSelection(scene, { kind: 'room', id })!.rows).Name
+    expect(name('r_bed')).toBe('Bedroom 1')
+    expect(name('r_bath')).toBe('Bedroom 2')
+    rooms[2]!.type = 'other'
+    expect(name('r_bath')).toBe('Room 3')
+    expect(describePath(scene, '/levels/0/rooms/2/prov')).toBe('Room 3')
+    expect(describePath(scene, '/levels/0/rooms/1/labelProv')).toBe('Name of room Bedroom')
   })
   test('a photo and the tour start', () => {
     const photo = describeSelection(smallFlat, { kind: 'photo', id: smallFlat.photos[0]!.fileId })!
