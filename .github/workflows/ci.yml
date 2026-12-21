@@ -123,6 +123,9 @@ jobs:
     timeout-minutes: 25
     runs-on: ubuntu-latest
     steps:
+      # supabase/config.toml uses 55420-55429, inside Linux's ephemeral range (32768-60999): an outgoing
+      # connection can take one of them and `supabase start` then fails with "address already in use".
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55420-55429
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -152,11 +155,13 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - uses: ./.github/actions/setup-web
+      # Only HEAD's history: by default gitleaks scans every branch, so a false positive on another
+      # branch would fail every PR. Each branch is scanned in full by its own PR.
       - name: gitleaks (full history)
         run: >
           docker run --rm -v "$PWD:/repo:ro"
           -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
-          "$GITLEAKS_IMAGE" git /repo --redact --no-banner --ignore-gitleaks-allow
+          "$GITLEAKS_IMAGE" git /repo --log-opts=HEAD --redact --no-banner --ignore-gitleaks-allow
       - run: pnpm audit --audit-level high
       - run: docker compose build backend
       - name: pip-audit
@@ -186,6 +191,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # supabase/config.toml uses 55420-55429, inside Linux's ephemeral range (32768-60999): an outgoing
+      # connection can take one of them and `supabase start` then fails with "address already in use".
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=55420-55429
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
