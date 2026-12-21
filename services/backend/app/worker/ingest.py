@@ -23,7 +23,7 @@ from app.db import Pool, connection, create_pool
 from app.files import _owned_path, input_limits
 from app.ingest import IngestError, IngestErrorCode
 from app.ingest.media import FileKind
-from app.ingest.sandbox import process_file
+from app.ingest.sandbox import Cancelled, process_file
 from app.storage import DERIVED, ORIGINALS, ObjectStorage, create_storage
 from app.worker import celery_app
 from app.worker.heartbeat import JobLost
@@ -57,6 +57,7 @@ UNFINISHED = (
     "select count(*) filter (where status <> 'valid') as bad from project_files "
     "where project_id = %s and user_id = %s"
 )
+LOST_POLL_SECONDS = 0.2  # how soon a lost job is seen while every file is still in flight
 INGEST_PARALLEL = 2  # files in flight at once (the worker image has 2 CPUs): measured ~2x faster
 
 # Only while ingesting: a late job must not overwrite preflight or approved.
@@ -79,6 +80,11 @@ def _max_bytes(kind: FileKind) -> int:
 Stored = tuple[Any, ...] | IngestErrorCode
 
 
+def _check(cancel: threading.Event) -> None:
+    if cancel.is_set():
+        raise Cancelled
+
+
 def _store(
     storage: ObjectStorage, row: dict[str, Any], job: Job, cancel: threading.Event
 ) -> Stored:
@@ -89,6 +95,7 @@ def _store(
     Raises Cancelled once `cancel` is set."""
     kind: FileKind = row["kind"]
     path = _owned_path(row["original_path"], job["user_id"], job["project_id"])
+    _check(cancel)
     original = storage.download(ORIGINALS, path, _max_bytes(kind))  # capped stream
     if original is None:
         return IngestErrorCode.ORIGINAL_MISSING
@@ -100,7 +107,9 @@ def _store(
         return exc.code
     main = f"{row['original_path']}/main.{derived.extension}"
     thumb = f"{row['original_path']}/thumb.jpg"
+    _check(cancel)  # a thread that outlives its task must not upload late
     storage.upload(DERIVED, main, derived.main, f"image/{'png' if kind == 'plan' else 'jpeg'}")
+    _check(cancel)
     storage.upload(DERIVED, thumb, derived.thumb, "image/jpeg")
     return derived.width, derived.height, main, thumb
 
@@ -127,7 +136,9 @@ def _process_files(pool: Pool, storage: ObjectStorage, job: Job, lost: threading
                 pending[executor.submit(_store, storage, row, job, cancel)] = row
             if not pending:
                 break
-            done, _ = wait(pending, return_when=FIRST_COMPLETED)
+            done, _ = wait(pending, LOST_POLL_SECONDS, return_when=FIRST_COMPLETED)
+            if lost.is_set():
+                raise JobLost
             for future in done:
                 _record(pool, job, pending.pop(future), future.result(), lost)
     except BaseException:

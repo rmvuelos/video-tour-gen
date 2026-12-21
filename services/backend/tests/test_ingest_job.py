@@ -1,6 +1,7 @@
 import threading
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -13,9 +14,10 @@ import app.worker.jobrun as jobrun_module
 from app.errors import ApiError
 from app.files import input_limits
 from app.ingest import IngestError, IngestErrorCode
-from app.ingest.sandbox import Derived, Limits
+from app.ingest.sandbox import Cancelled, Derived, Limits
 from app.storage import TRANSFER_SECONDS
 from app.worker import celery_app
+from app.worker.heartbeat import JobLost
 from app.worker.ingest import ingest
 from tests.fakes import FakePool, FakeStorage
 
@@ -478,6 +480,12 @@ def test_invalid_files_are_still_recorded_next_to_valid_ones(
     assert env.pool.ran("update projects set status")[0][0] == "needs_fix"
 
 
+def wait_until(condition: Callable[[], bool], seconds: float = 5) -> None:
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.01)
+
+
 def watch_cancel(env: Env, monkeypatch: pytest.MonkeyPatch, started: list[int]) -> list[bool]:
     """Files that start wait until the job's cancel event; returns who saw it."""
     saw: list[bool] = []
@@ -503,12 +511,15 @@ def test_a_refused_write_stops_the_rest_and_cancels_what_is_running(
     many_files(env, 6)
     started: list[int] = []
     saw: list[bool] = []
-    first = threading.Event()
+    claimed = threading.Lock()
+    first = [True]
 
     def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
         started.append(1)
-        if not first.is_set():
-            first.set()
+        with claimed:  # exactly one thread is first
+            is_first, first[0] = first[0], False
+        if is_first:
+            wait_until(lambda: len(started) >= job_module.INGEST_PARALLEL)  # both in flight
             return DERIVED  # the first file finishes and its write is refused (JobLost)
         saw.append(cancel.wait(5))
         raise job_module_cancelled()
@@ -520,7 +531,8 @@ def test_a_refused_write_stops_the_rest_and_cancels_what_is_running(
 
     assert result.successful()  # JobLost: abandoned, no retry
     assert len(started) <= job_module.INGEST_PARALLEL  # nothing new was submitted
-    assert all(saw)  # the file in flight was told to stop
+    wait_until(lambda: len(saw) >= 1)  # the thread reports after run() has returned
+    assert saw and all(saw)  # the file in flight was told to stop
     assert not env.pool.ran("update jobs set status = %s")
 
 
@@ -534,6 +546,7 @@ def test_an_error_in_one_file_stops_the_others_and_fails_the_job(
     def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
         started.append(1)
         if len(started) == 1:
+            wait_until(lambda: len(started) >= job_module.INGEST_PARALLEL)
             raise RuntimeError("bug")
         saw.append(cancel.wait(5))
         raise job_module_cancelled()
@@ -543,7 +556,8 @@ def test_an_error_in_one_file_stops_the_others_and_fails_the_job(
     run()
 
     assert len(started) <= job_module.INGEST_PARALLEL
-    assert all(saw)
+    wait_until(lambda: len(saw) >= 1)
+    assert saw and all(saw)
     assert env.pool.ran("update jobs set status = %s")[-1][:2] == ("failed", "internal_error")
 
 
@@ -570,3 +584,49 @@ def test_the_soft_time_limit_in_the_main_thread_cancels_the_running_children(
             break
         deadline.wait(0.05)
     assert len(started) == job_module.INGEST_PARALLEL and saw == [True] * len(started)
+
+
+def test_a_cancelled_thread_neither_downloads_nor_uploads_late(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cancel = threading.Event()
+    cancel.set()
+
+    with pytest.raises(Cancelled):
+        job_module._store(env.storage, ROW, JOB_DICT, cancel)
+    assert env.storage.download_caps == []
+
+    cancel.clear()
+
+    def cancel_after_deriving(*args: Any, **kwargs: Any) -> Derived:
+        cancel.set()  # the job is lost while the child works
+        return DERIVED
+
+    monkeypatch.setattr(job_module, "process_file", cancel_after_deriving)
+    with pytest.raises(Cancelled):
+        job_module._store(env.storage, ROW, JOB_DICT, cancel)
+    assert not any(key[0] == "derived" for key in env.storage.objects)
+
+
+def test_a_lost_job_is_seen_while_every_file_is_still_in_flight(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    many_files(env, 4)
+    lost = threading.Event()
+    saw: list[bool] = []
+
+    def process(data: bytes, kind: str, page_index: int, cancel: Any = None, **_: Any) -> Derived:
+        saw.append(cancel.wait(10))  # never finishes by itself
+        raise job_module_cancelled()
+
+    monkeypatch.setattr(job_module, "process_file", process)
+    monkeypatch.setattr(job_module, "LOST_POLL_SECONDS", 0.05)
+    threading.Timer(0.3, lost.set).start()
+    started = time.monotonic()
+
+    with pytest.raises(JobLost):
+        job_module._process_files(env.pool, env.storage, JOB_DICT, lost)  # type: ignore[arg-type]
+
+    assert time.monotonic() - started < 5
+    wait_until(lambda: len(saw) == job_module.INGEST_PARALLEL)
+    assert saw == [True] * job_module.INGEST_PARALLEL
