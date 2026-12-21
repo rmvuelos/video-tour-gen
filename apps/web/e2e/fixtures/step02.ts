@@ -57,6 +57,8 @@ export type Step02Options = {
   analyzeJob?: 'running' | 'stale'
   /** The answer to skip: 204, or 409 `job_not_stuck` (the project turns `ready` either way). */
   skip?: 'ok' | 'not_stuck'
+  /** What the classifier saw in each photo, in order (null: nothing); none by default. */
+  hints?: ({ type: string; confidence: number } | null)[]
 }
 
 type Step02Seen = {
@@ -130,7 +132,7 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
           kind === 'plan'
             ? `${SUPABASE_URL}/storage/v1/object/sign/derived/${id}/main.png?t=1`
             : null,
-        room_hint: null,
+        room_hint: kind === 'photo' ? (options.hints?.[ID.photos.indexOf(id)] ?? null) : null,
       })
       return json(200, {
         files: [
@@ -208,4 +210,19 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
     return error(404, 'not_found')
   })
   return seen
+}
+
+/** The clean small flat with no rooms (or its rooms, with `keepRooms`) and no photo in a room: the draft the classifier fills in. */
+export const bareFlatJson = (keepRooms = false) => {
+  const scene = cleanFlatJson() as ReturnType<typeof cleanFlatJson> & {
+    levels: { rooms: unknown[] }[]
+    photos: Record<string, unknown>[]
+  }
+  if (!keepRooms) scene.levels[0]!.rooms = []
+  scene.photos = scene.photos.map(({ fileId }) => ({
+    fileId,
+    roomId: null,
+    assignmentProv: { source: 'default' },
+  }))
+  return scene
 }

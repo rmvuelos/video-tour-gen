@@ -58,6 +58,26 @@ describe('usePreflightSource', () => {
     expect(api.getLatestJob).not.toHaveBeenCalled()
   })
 
+  it('reads the hints of the valid photos, and none for a photo the classifier could not read', async () => {
+    const OTHER = '9b2d4e71-0c3a-4f8b-b6d5-2a7e9c1f3b02'
+    api.getSceneDraft.mockResolvedValue(null)
+    api.getLatestJob.mockResolvedValue(job)
+    const hint = { type: 'kitchen', confidence: 0.82 }
+    api.listFiles.mockResolvedValue({
+      files: [
+        file(PLAN, 'plan', { room_hint: hint }), // only photos have hints
+        file(PHOTO, 'photo', { room_hint: hint }),
+        file(OTHER, 'photo'),
+      ],
+    })
+    const { result } = renderHook(() => usePreflightSource('p1'))
+    await waitFor(() => expect(result.current.source).not.toBeNull())
+    expect(result.current.source).toMatchObject({ photoHints: { [PHOTO]: hint } })
+    expect(Object.keys((result.current.source as { photoHints: object }).photoHints)).toEqual([
+      PHOTO,
+    ])
+  })
+
   it('makes the first draft from the plan and photos of the ingest when there is none', async () => {
     api.getSceneDraft.mockResolvedValue(null)
     const { result } = renderHook(() => usePreflightSource('p1'))

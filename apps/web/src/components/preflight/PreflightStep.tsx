@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { PreflightProvider, usePreflight } from '../../lib/preflight/context'
 import { issueKeys, issuePlace } from '../../lib/preflight/issues'
+import { suggestionNotice } from '../../lib/preflight/photo-hints'
 import { usePreflightSource, type Source } from '../../lib/preflight/use-preflight-source'
 import { useAutosave } from '../../lib/preflight/autosave'
 import type { Project } from '../../lib/projects'
@@ -83,7 +84,7 @@ function Workspace({
   onStale: () => void
 }) {
   const { state, dispatch } = usePreflight()
-  const save = useAutosave(project.id, state, source.revision)
+  const save = useAutosave(project.id, state, source.revision, source.scene)
   const wrap = useRef<HTMLElement>(null)
   const [toTourButton, setToTourButton] = useState(0)
   useEffect(() => {
@@ -98,6 +99,15 @@ function Workspace({
     onStale,
     onApproved: () => setToTourButton((n) => n + 1),
   })
+  // a new edit of the rooms that gave photos a suggested room says so (an undo does not announce)
+  const seen = useRef({ scene: state.scene, edits: state.past.length })
+  useEffect(() => {
+    const before = seen.current
+    seen.current = { scene: state.scene, edits: state.past.length }
+    if (state.past.length <= before.edits) return
+    const notice = suggestionNotice(before.scene, state.scene)
+    if (notice) say(notice)
+  }, [state.scene, state.past.length, say])
   const analyzing = project.status === 'analyzing'
   const conflict = save.status === 'conflict' ? save.code : approval.remote
   const [started, setStarted] = useState(!source.fresh)
@@ -278,7 +288,7 @@ export function PreflightStep({ project, onBack, onStale = () => {}, stuck = fal
     )
   } else {
     body = (
-      <PreflightProvider initialScene={source.scene}>
+      <PreflightProvider initialScene={source.scene} hints={source.photoHints}>
         <Workspace
           project={project}
           source={source}

@@ -8,6 +8,7 @@ import {
 } from 'react'
 import type { Scene } from '../scene/schema'
 import { editorReducer, initEditor, type EditorAction, type EditorState } from './editor'
+import type { PhotoHints } from './photo-hints'
 
 type Dispatch = ActionDispatch<[EditorAction]>
 
@@ -17,12 +18,17 @@ const DispatchContext = createContext<Dispatch | null>(null)
 /** Shares one editor state between the canvas and the inspector. */
 export function PreflightProvider({
   initialScene,
+  hints,
   children,
 }: {
   initialScene: Scene
+  /** What the classifier saw in each photo; read once, like the scene. */
+  hints?: PhotoHints
   children: ReactNode
 }) {
-  const [state, dispatch] = useReducer(editorReducer, initialScene, initEditor)
+  const [state, dispatch] = useReducer(editorReducer, { initialScene, hints }, (init) =>
+    initEditor(init.initialScene, init.hints),
+  )
   return (
     <DispatchContext value={dispatch}>
       <StateContext value={state}>{children}</StateContext>

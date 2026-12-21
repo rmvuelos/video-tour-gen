@@ -1,8 +1,9 @@
 import { USER } from '../../lib/preflight/confirm'
 import { usePreflight } from '../../lib/preflight/context'
 import { sourceText } from '../../lib/preflight/inspector-data'
+import { hintText, pendingHint, type PhotoHints } from '../../lib/preflight/photo-hints'
 import type { ThumbUrl } from '../../lib/preflight/thumb-url'
-import type { Room } from '../../lib/scene/schema'
+import type { Photo, Room } from '../../lib/scene/schema'
 import { Thumb } from '../ui/Thumb'
 import { SelectField } from './InspectorFields'
 
@@ -23,6 +24,11 @@ function roomOptions(rooms: Room[]): [string, string][] {
     seen.set(name, n)
     return [room.id, n === 1 ? name : `${name} (${n})`]
   })
+}
+
+function unassignedHelp(photo: Photo, hints: PhotoHints) {
+  const hint = pendingHint(photo, hints)
+  return hint ? `Not assigned. ${hintText(hint)}.` : 'Not assigned'
 }
 
 /** Each photo with its thumbnail and the room it is in: the manual assignment of phase B. */
@@ -56,11 +62,12 @@ export function PhotosList({ thumbs, onAnnounce }: Props) {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <SelectField
               label={`Room of photo ${i + 1}`}
-              // without a room there is nothing to be sure of, whoever left it so
+              // without a room there is nothing to be sure of, whoever left it so; a hint with no
+              // single room to take it says what the photo looks like
               help={
                 rooms.some(([id]) => id === photo.roomId)
                   ? sourceText(photo.assignmentProv)
-                  : 'Not assigned'
+                  : unassignedHelp(photo, state.hints)
               }
               value={rooms.some(([id]) => id === photo.roomId) ? photo.roomId! : NO_ROOM}
               options={options}

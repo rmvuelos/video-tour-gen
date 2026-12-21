@@ -14,6 +14,7 @@ import {
 } from '../scene/schema'
 import { canRecalibrate } from './calibration'
 import { USER, confirmAt } from './confirm'
+import { suggestPhotoRooms, type PhotoHints } from './photo-hints'
 import { deepEqual, merge } from './same'
 import { defaultTourStart, pointInPolygon } from './tour-start'
 
@@ -31,6 +32,8 @@ export type EditorState = {
   /** The scene when a drag began; edits meanwhile are not undo steps (see endGesture). */
   gesture: Scene | null
   selection: Selection
+  /** What the classifier saw in each photo, by file id; rooms that appear get the photos they match. */
+  hints: PhotoHints
   /** Read-only (a conflict, an analysis running): only `select` and `setLocked` get through. */
   locked: boolean
 }
@@ -105,8 +108,10 @@ export const actions = {
     }) as const,
 }
 
-export const initEditor = (scene: Scene): EditorState => ({
-  scene,
+export const initEditor = (scene: Scene, hints: PhotoHints = {}): EditorState => ({
+  // idempotent, and it never overrides the person: no history step for it
+  scene: suggestPhotoRooms(scene, hints),
+  hints,
   past: [],
   future: [],
   gesture: null,
@@ -157,6 +162,10 @@ function closeGesture(state: EditorState): EditorState {
 
 const edit = (state: EditorState, scene: Scene, selection = state.selection) =>
   commit(state, scene, selection)
+
+/** An edit of the rooms: the photos that now have exactly one room of their type get it, in the same undo step. */
+const editRooms = (state: EditorState, scene: Scene, selection = state.selection) =>
+  edit(state, suggestPhotoRooms(scene, state.hints), selection)
 
 /** The tour must start inside a room (the backend rejects it otherwise): put it in the largest. */
 function startInsideARoom(scene: Scene): Scene {
@@ -270,7 +279,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         labelProv: USER,
       }
       const next = withLevel(scene, { rooms: [...level(scene).rooms, room] })
-      return edit(state, startInsideARoom(next), { kind: 'room', id: room.id })
+      return editRooms(state, startInsideARoom(next), { kind: 'room', id: room.id })
     }
     case 'updateRoom': {
       const { patch } = action
@@ -279,18 +288,28 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         ...('polygon' in patch ? { prov: USER } : {}),
         ...(label ? { labelProv: USER } : {}),
       }
+      const before = level(scene).rooms.find((r) => r.id === action.id)
+      const retyped = patch.type !== undefined && before?.type !== patch.type
       const next = mapRooms(scene, (r) =>
         r.id === action.id ? merge(r, { ...patch, ...stamp }) : r,
       )
-      return edit(state, next !== scene && 'polygon' in patch ? startInsideARoom(next) : next)
+      const moved = next !== scene && 'polygon' in patch ? startInsideARoom(next) : next
+      return retyped ? editRooms(state, moved) : edit(state, moved)
     }
     case 'deleteRoom': {
       const rooms = level(scene).rooms.filter((r) => r.id !== action.id)
       if (rooms.length === level(scene).rooms.length) return state
+      // a photo the person put there is left as their decision, «No room»; any other can be suggested again
       const photos = scene.photos.map((p) =>
-        p.roomId === action.id ? { ...p, roomId: null, assignmentProv: DEFAULT } : p,
+        p.roomId !== action.id
+          ? p
+          : {
+              ...p,
+              roomId: null,
+              assignmentProv: p.assignmentProv.source === 'user' ? USER : DEFAULT,
+            },
       )
-      return edit(state, startInsideARoom({ ...withLevel(scene, { rooms }), photos }))
+      return editRooms(state, startInsideARoom({ ...withLevel(scene, { rooms }), photos }))
     }
     case 'setCalibration':
       return edit(state, recalibrated(scene, action.calibration))
