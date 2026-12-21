@@ -397,6 +397,7 @@ test('a kitchen gets the photo the classifier saw in one, and the others say wha
   await page.goto('/projects/p1')
   await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
+  await expect(page.getByText('Photo 1 assigned to Room 1.')).toBeAttached()
 
   const photosRow = () => page.locator('summary', { hasText: 'Photos' })
   await photosRow().click()
@@ -440,6 +441,7 @@ test('a suggestion under 0.6 stays to review and blocks Approve until Confirm', 
   await addRoom(page, KITCHEN_ROOM, 'kitchen')
   await addRoom(page, BEDROOM_ROOM, 'bedroom')
 
+  await expect(page.getByText('Photo 2 assigned to Room 2, to review.')).toBeAttached()
   const approve = page.getByRole('button', { name: 'Approve & generate' })
   await expect(approve).toHaveAttribute('aria-disabled', 'true')
   await expect(approve).toHaveAccessibleDescription(/1 item to review/)
@@ -451,6 +453,26 @@ test('a suggestion under 0.6 stays to review and blocks Approve until Confirm', 
   await page.getByRole('button', { name: /^Confirm / }).click()
   await expect(page.getByText('Ready to approve.')).toBeVisible()
   await approve.click()
+  await expect(page.getByText('Approved · v1')).toBeVisible()
+  expect(seen.approves).toBe(1)
+})
+
+test('a draft with rooms and waiting photos gets the suggestions on opening, saved before Approve', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  const hints = [
+    { type: 'kitchen', confidence: 0.9 }, // the only open-plan room takes it
+    { type: 'bedroom', confidence: 0.9 },
+    { type: 'bathroom', confidence: 0.9 },
+  ]
+  const seen = await mockStep02(page, { draft: bareFlatJson(true), hints })
+  await page.goto('/projects/p1')
+  await expect(page.getByText('Ready to approve.')).toBeVisible()
+  await expect.poll(() => seen.puts.length, { timeout: 5000 }).toBe(1)
+  const photos = seen.puts[0]!.scene['photos'] as { roomId: string | null }[]
+  expect(photos.every((p) => p.roomId !== null)).toBe(true)
+  await page.getByRole('button', { name: 'Approve & generate' }).click()
   await expect(page.getByText('Approved · v1')).toBeVisible()
   expect(seen.approves).toBe(1)
 })

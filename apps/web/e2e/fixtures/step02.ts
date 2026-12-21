@@ -212,13 +212,13 @@ export async function mockStep02(page: Page, options: Step02Options = {}) {
   return seen
 }
 
-/** The clean small flat with no rooms and no photo in a room: the draft the classifier fills in. */
-export const bareFlatJson = () => {
+/** The clean small flat with no rooms (or its rooms, with `keepRooms`) and no photo in a room: the draft the classifier fills in. */
+export const bareFlatJson = (keepRooms = false) => {
   const scene = cleanFlatJson() as ReturnType<typeof cleanFlatJson> & {
     levels: { rooms: unknown[] }[]
     photos: Record<string, unknown>[]
   }
-  scene.levels[0]!.rooms = []
+  if (!keepRooms) scene.levels[0]!.rooms = []
   scene.photos = scene.photos.map(({ fileId }) => ({
     fileId,
     roomId: null,
