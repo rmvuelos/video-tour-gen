@@ -58,8 +58,9 @@ def _harden_parent() -> None:
 
 
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    if proc.returncode is None:  # already reaped: its pid (and group) may belong to someone else
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
 
 
@@ -81,9 +82,10 @@ def _killed_on_cancel(
     def watch() -> None:
         while not finished.wait(CANCEL_POLL_SECONDS):
             if cancel.is_set():
-                if proc.returncode is None:  # not reaped yet: the pid is still ours
-                    with contextlib.suppress(ProcessLookupError):
-                        os.killpg(proc.pid, signal.SIGKILL)
+                # NPROC=0: the child's group is only the child. send_signal polls first, so a
+                # reaped child is never signalled (residual window: it exits between poll and kill).
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
                 return
 
     watcher = threading.Thread(target=watch, name="ingest-cancel", daemon=True)
