@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cleanFlatJson, mockStep02 } from './fixtures/step02'
+import { bareFlatJson, cleanFlatJson, mockStep02 } from './fixtures/step02'
 
 // Step 02 on the project page, against the production build with Supabase and the API mocked.
 test.skip(!!process.env['E2E_SUPABASE'], 'these specs mock Supabase and the API')
@@ -355,3 +355,102 @@ for (const skip of ['ok', 'not_stuck'] as const) {
     expect(seen.skips).toBe(1)
   })
 }
+
+/** A room traced by its corners (metres), and its type chosen in the inspector. */
+async function addRoom(page: Page, corners: [number, number][], type: string) {
+  const row = page.locator('details[data-row]', { hasText: 'Add room' }).first()
+  if (!(await row.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await row.locator('summary').click()
+  }
+  for (const [i, [x, y]] of corners.entries()) {
+    if (i >= 3) await page.getByRole('button', { name: 'Add corner' }).click()
+    await page.getByLabel(`Corner ${i + 1} x (m)`).fill(String(x))
+    await page.getByLabel(`Corner ${i + 1} y (m)`).fill(String(y))
+  }
+  await page.getByRole('button', { name: 'Add room from corners' }).click()
+  await page.getByLabel('Type', { exact: true }).selectOption(type)
+  await page.getByRole('button', { name: 'Back to scene' }).click()
+}
+const KITCHEN_ROOM: [number, number][] = [
+  [0.5, 0.5],
+  [3, 0.5],
+  [3, 3],
+  [0.5, 3],
+]
+const BEDROOM_ROOM: [number, number][] = [
+  [4, 0.5],
+  [7, 0.5],
+  [7, 3],
+  [4, 3],
+]
+
+test('a kitchen gets the photo the classifier saw in one, and the others say what they look like', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  const hints = [
+    { type: 'kitchen', confidence: 0.82 },
+    { type: 'bedroom', confidence: 0.5 },
+    { type: 'bathroom', confidence: 0.7 },
+  ]
+  await mockStep02(page, { status: 'ready', draft: bareFlatJson(), hints })
+  await page.goto('/projects/p1')
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
+  await addRoom(page, KITCHEN_ROOM, 'kitchen')
+
+  const photosRow = () => page.locator('summary', { hasText: 'Photos' })
+  await photosRow().click()
+  const photos = page.getByRole('list', { name: 'Photos' }).getByRole('listitem')
+  await expect(photos.nth(0)).toContainText('Estimated, 82 % sure')
+  await expect(photos.nth(1)).toContainText('Not assigned. Looks like a bedroom.')
+  await expect(page.getByLabel('Room of photo 3')).toHaveAccessibleDescription(
+    'Not assigned. Looks like a bathroom.',
+  )
+  if (shotsDir) {
+    // the inspector sits in the Details drawer below the wide editor: open it for the capture
+    await expect(page.getByText('All changes saved')).toBeVisible({ timeout: 5000 })
+    for (const size of SIZES) {
+      await page.setViewportSize(size)
+      await page.reload() // the draft was saved: the same photos, from a closed drawer
+      await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
+      const details = page.getByRole('button', { name: 'Details', exact: true })
+      if (await details.isVisible()) await details.click()
+      await page.locator('summary:visible', { hasText: 'Photos' }).click()
+      await expect(page.getByLabel('Room of photo 3')).toBeVisible()
+      await page.getByRole('list', { name: 'Photos' }).evaluate((el) => el.scrollIntoView())
+      await page.evaluate(() => document.fonts.ready)
+      await page.waitForTimeout(500) // the drawer settles
+      await page.screenshot({ path: `${shotsDir}/fase-c-photo-suggestions-${size.width}.png` })
+    }
+  }
+})
+
+test('a suggestion under 0.6 stays to review and blocks Approve until Confirm', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  const hints = [
+    { type: 'kitchen', confidence: 0.82 },
+    { type: 'bedroom', confidence: 0.5 },
+    { type: 'kitchen', confidence: 0.9 },
+  ]
+  const seen = await mockStep02(page, { status: 'ready', draft: bareFlatJson(), hints })
+  await page.goto('/projects/p1')
+  await expect(page.getByRole('application', { name: 'Floor plan' })).toBeVisible()
+  await addRoom(page, KITCHEN_ROOM, 'kitchen')
+  await addRoom(page, BEDROOM_ROOM, 'bedroom')
+
+  const approve = page.getByRole('button', { name: 'Approve & generate' })
+  await expect(approve).toHaveAttribute('aria-disabled', 'true')
+  await expect(approve).toHaveAccessibleDescription(/1 item to review/)
+  await approve.click({ force: true })
+  expect(seen.approves).toBe(0)
+
+  await page.locator('summary', { hasText: 'To review' }).click()
+  await expect(page.getByRole('list', { name: 'To review' })).toContainText('photo 2')
+  await page.getByRole('button', { name: /^Confirm / }).click()
+  await expect(page.getByText('Ready to approve.')).toBeVisible()
+  await approve.click()
+  await expect(page.getByText('Approved · v1')).toBeVisible()
+  expect(seen.approves).toBe(1)
+})
