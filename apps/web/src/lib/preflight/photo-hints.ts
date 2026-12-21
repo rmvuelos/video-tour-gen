@@ -2,6 +2,7 @@
 // A suggestion only ever fills a gap: it never touches a photo the person already decided on.
 import type { Photo, Room, Scene } from '../scene/schema'
 import type { RoomHint } from '../uploads'
+import { REVIEW_BELOW } from './approval'
 
 /** Hints by photo file id. */
 export type PhotoHints = Record<string, RoomHint>
@@ -63,4 +64,30 @@ const NAMES: Partial<Record<RoomHint['type'], string>> = {
 export function hintText({ type }: RoomHint): string {
   const name = NAMES[type] ?? type
   return `Looks like ${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
+}
+
+const isSuggested = (before: Photo | undefined, now: Photo) =>
+  before !== undefined &&
+  before.roomId === null &&
+  now.roomId !== null &&
+  now.assignmentProv.method === METHOD &&
+  now.assignmentProv.source === 'estimated'
+
+/** What to say when an edit of the rooms gave photos a suggested room; null when it gave none. */
+export function suggestionNotice(before: Scene, after: Scene): string | null {
+  const rooms = after.levels[0]!.rooms
+  const found = after.photos.flatMap((photo, index) => {
+    const was = before.photos.find((p) => p.fileId === photo.fileId)
+    return isSuggested(was, photo) ? [{ photo, index }] : []
+  })
+  const review = found.filter((f) => (f.photo.assignmentProv.confidence ?? 0) < REVIEW_BELOW)
+  if (found.length === 0) return null
+  if (found.length > 1) {
+    const left = review.length > 0 ? `, ${review.length} to review` : ''
+    return `${found.length} photos assigned from what they look like${left}.`
+  }
+  const { photo, index } = found[0]!
+  const at = rooms.findIndex((r) => r.id === photo.roomId)
+  const name = rooms[at]?.name || `Room ${at + 1}`
+  return `Photo ${index + 1} assigned to ${name}${review.length > 0 ? ', to review' : ''}.`
 }

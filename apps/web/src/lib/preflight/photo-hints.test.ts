@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Room, Scene } from '../scene/schema'
 import type { RoomHint } from '../uploads'
-import { hintText, pendingHint, suggestPhotoRooms } from './photo-hints'
+import { hintText, pendingHint, suggestionNotice, suggestPhotoRooms } from './photo-hints'
 import { smallFlat } from './test-scene'
 
 const [A, B, C] = smallFlat.photos.map((p) => p.fileId) as [string, string, string]
@@ -131,5 +131,46 @@ describe('hintText', () => {
     ['bedroom', 'Looks like a bedroom'],
   ] as const)('%s', (type, text) => {
     expect(hintText(hint(type))).toBe(text)
+  })
+})
+
+describe('suggestionNotice', () => {
+  const named = (id: string, type: Room['type'], name: string): Room => ({
+    ...room(id, type),
+    name,
+  })
+  const rooms = [named('r_k', 'kitchen', 'Kitchen'), named('r_n', 'bedroom', '')]
+  const before = sceneWith(rooms)
+
+  it('says which photo went to which room', () => {
+    const after = suggestPhotoRooms(before, { [B]: hint('kitchen', 0.82) })
+    expect(suggestionNotice(before, after)).toBe('Photo 2 assigned to Kitchen.')
+  })
+
+  it('adds «to review» under 0.6, and names an unnamed room by its number', () => {
+    const low = suggestPhotoRooms(before, { [A]: hint('bedroom', 0.5) })
+    expect(suggestionNotice(before, low)).toBe('Photo 1 assigned to Room 2, to review.')
+  })
+
+  it('counts when there are several', () => {
+    const after = suggestPhotoRooms(before, {
+      [A]: hint('kitchen', 0.9),
+      [B]: hint('kitchen', 0.5),
+      [C]: hint('bedroom', 0.8),
+    })
+    expect(suggestionNotice(before, after)).toBe(
+      '3 photos assigned from what they look like, 1 to review.',
+    )
+  })
+
+  it('is silent when nothing was suggested, or the person assigned it', () => {
+    expect(suggestionNotice(before, before)).toBeNull()
+    const by = {
+      ...before,
+      photos: before.photos.map((p, i) =>
+        i ? p : { ...p, roomId: 'r_k', assignmentProv: { source: 'user' } as const },
+      ),
+    }
+    expect(suggestionNotice(before, by)).toBeNull()
   })
 })
