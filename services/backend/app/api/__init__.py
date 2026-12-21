@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.auth import CurrentUserDep
+from app.bodylimit import BodyLimitMiddleware
 from app.cors import ConfiguredCORS
 from app.db import create_pool
 from app.errors import install_error_handlers
@@ -32,7 +33,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="video-tour-gen api", lifespan=lifespan)
 install_error_handlers(app)
-app.add_middleware(ConfiguredCORS)
+app.add_middleware(BodyLimitMiddleware)
+app.add_middleware(ConfiguredCORS)  # outermost: every answer, 413 and 429 too, carries CORS
 app.include_router(projects_router)
 app.include_router(files_router)
 app.include_router(jobs_router)
