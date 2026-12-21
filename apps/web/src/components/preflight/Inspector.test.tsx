@@ -76,6 +76,14 @@ describe('Inspector without a selection', () => {
     expect(screen.getByText('Baño · Bathroom · 4.8 m²')).toBeVisible()
   })
 
+  test('an unnamed room is listed by its type, without repeating it', async () => {
+    const scene = structuredClone(smallFlat)
+    scene.levels[0]!.rooms[1]!.name = ''
+    const { user } = setup(scene)
+    await open(user, 'Rooms')
+    expect(screen.getByText(/^Bedroom · \d+\.\d m²$/)).toBeVisible()
+  })
+
   test('lists what needs review, and Show selects it and centres on it', async () => {
     const onCenter = vi.fn()
     const { user } = setup(smallFlat, { onCenter })

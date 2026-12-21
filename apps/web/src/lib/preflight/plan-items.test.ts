@@ -49,10 +49,23 @@ describe('planItems', () => {
     scene.levels[0]!.rooms[0]!.name = ''
     scene.levels[0]!.walls[0]!.openings[0]!.type = 'opening'
     const [room] = planItems(scene)
-    expect(room!.label).toBe('Room (no name), 20.0 m²')
+    expect(room!.label).toBe('Living kitchen, 20.0 m²')
     expect(planItems(scene).find((i) => i.id === 'o_entry')!.label).toBe(
       'Opening on wall 1, 0.90 m wide',
     )
+  })
+
+  test('unnamed rooms: their type, numbered when repeated, Room N when other', () => {
+    const scene = structuredClone(smallFlat)
+    const rooms = scene.levels[0]!.rooms
+    rooms.forEach((r) => (r.name = ''))
+    rooms[2]!.type = 'bedroom'
+    const label = (id: string) => planItems(scene).find((i) => i.id === id)!.label
+    expect(label('r_bed')).toMatch(/^Bedroom 1, \d+\.\d m²$/)
+    expect(label('r_bath')).toMatch(/^Bedroom 2, /)
+    rooms[2]!.type = 'other'
+    expect(label('r_bath')).toMatch(/^Room 3, /)
+    expect(label(scene.photos[2]!.fileId)).toMatch(/^Photo 3, in Room 3/)
   })
 
   test('has only the tour start for an empty scene', () => {
