@@ -15,6 +15,7 @@ import {
 // mocked in the browser (the e2e job runs neither), against the production build.
 const SUPABASE_URL = 'http://127.0.0.1:55421'
 const API = 'http://127.0.0.1:58000'
+const APP = `http://127.0.0.1:${process.env['E2E_PORT'] ?? 4173}` // the preview server
 const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`
 const CORS = {
   'access-control-allow-origin': '*',
@@ -262,7 +263,7 @@ test('opens step 02 over the signed plan and no request leaves the app', async (
   await page.setViewportSize({ width: 1920, height: 1080 })
   await mockBackend(page)
   const foreign: string[] = []
-  const known = [SUPABASE_URL, API, 'http://127.0.0.1:4173'].map((u) => new URL(u).origin)
+  const known = [SUPABASE_URL, API, APP].map((u) => new URL(u).origin)
   page.on('request', (r) => {
     const { protocol, origin } = new URL(r.url())
     if (!['data:', 'blob:'].includes(protocol) && !known.includes(origin)) foreign.push(r.url())
@@ -354,30 +355,35 @@ test('rejects a HEIC photo before uploading it', async ({ page }) => {
   expect(seen.registers).toBe(0)
 })
 
-test('shows intermediate progress while a large file uploads', async ({ page }) => {
-  test.setTimeout(120_000) // the slow server is slower still with the other specs running
-  // The mocked route would answer at once, so this PUT goes to a real server that reads slowly.
-  const server = await slowServer()
-  try {
-    const { port } = server.address() as AddressInfo
-    await mockBackend(page, { uploadBase: `http://127.0.0.1:${port}` })
-    await page.goto('/projects/p1')
-    await planInput(page).setInputFiles(
-      file('plan.png', 'image/png', Buffer.alloc(19 * 1024 * 1024)),
-    )
-    const bar = page.getByRole('progressbar').first()
-    const values = new Set<number>()
-    await expect(async () => {
-      // The bar is gone once the upload ends, so a missing bar is not an error.
-      const now = await bar.getAttribute('aria-valuenow', { timeout: 200 }).catch(() => null)
-      if (now !== null) values.add(Number(now))
-      await expect(page.getByText(/Uploaded$/)).toBeVisible({ timeout: 100 })
-    }).toPass({ timeout: 110_000, intervals: [50] })
-    expect([...values].some((v) => v > 0 && v < 100)).toBe(true)
-  } finally {
-    server.closeAllConnections()
-    server.close()
-  }
+// The slow server is a random local port, outside the CSP connect-src (Supabase and the API);
+// the real signed URLs are on the Supabase origin, which the CSP allows.
+test.describe('with the CSP bypassed', () => {
+  test.use({ bypassCSP: true })
+  test('shows intermediate progress while a large file uploads', async ({ page }) => {
+    test.setTimeout(120_000) // the slow server is slower still with the other specs running
+    // The mocked route would answer at once, so this PUT goes to a real server that reads slowly.
+    const server = await slowServer()
+    try {
+      const { port } = server.address() as AddressInfo
+      await mockBackend(page, { uploadBase: `http://127.0.0.1:${port}` })
+      await page.goto('/projects/p1')
+      await planInput(page).setInputFiles(
+        file('plan.png', 'image/png', Buffer.alloc(19 * 1024 * 1024)),
+      )
+      const bar = page.getByRole('progressbar').first()
+      const values = new Set<number>()
+      await expect(async () => {
+        // The bar is gone once the upload ends, so a missing bar is not an error.
+        const now = await bar.getAttribute('aria-valuenow', { timeout: 200 }).catch(() => null)
+        if (now !== null) values.add(Number(now))
+        await expect(page.getByText(/Uploaded$/)).toBeVisible({ timeout: 100 })
+      }).toPass({ timeout: 110_000, intervals: [50] })
+      expect([...values].some((v) => v > 0 && v < 100)).toBe(true)
+    } finally {
+      server.closeAllConnections()
+      server.close()
+    }
+  })
 })
 
 test('returns to the uploader with the invalid file marked after the ingest', async ({ page }) => {
@@ -493,7 +499,7 @@ test('sends the page chosen from a PDF plan, with no request leaving the app', a
   await page.setViewportSize({ width: 1920, height: 1080 })
   const { seen } = await mockBackend(page)
   const foreign: string[] = []
-  const known = [SUPABASE_URL, API, 'http://127.0.0.1:4173'].map((u) => new URL(u).origin)
+  const known = [SUPABASE_URL, API, APP].map((u) => new URL(u).origin)
   page.on('request', (r) => {
     const { protocol, origin } = new URL(r.url())
     if (!['data:', 'blob:'].includes(protocol) && !known.includes(origin)) foreign.push(r.url())
