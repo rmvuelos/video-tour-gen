@@ -49,11 +49,15 @@ function setup(status: Project['status'] = 'preflight', phone = false, stuck = f
     removeEventListener: () => {},
   })) as unknown as typeof window.matchMedia
   const user = userEvent.setup()
-  const ui = (next: Project['status']) => (
-    <PreflightStep project={project(next)} onBack={() => {}} stuck={stuck} />
+  const ui = (next: Project['status'], late = stuck) => (
+    <PreflightStep project={project(next)} onBack={() => {}} stuck={late} />
   )
   const view = render(ui(status))
-  return { user, status: (next: Project['status']) => view.rerender(ui(next)) }
+  return {
+    user,
+    status: (next: Project['status']) => view.rerender(ui(next)),
+    late: () => view.rerender(ui(status, true)),
+  }
 }
 
 beforeEach(() => {
@@ -250,6 +254,21 @@ describe('what the server answers to a save', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Continue without suggestions' })).toBeNull(),
     )
+  })
+
+  it('announces a stuck analysis in its own region, and keeps the focus on the step when it ends', async () => {
+    api.skipAnalyze.mockResolvedValue(undefined)
+    const { user, status, late } = setup('analyzing')
+    await canvas()
+    late()
+    const region = () => document.querySelector('.sr-only[role="status"]')
+    await waitFor(() => expect(region()).toHaveTextContent('Suggestions are taking too long.'))
+    const button = await screen.findByRole('button', { name: 'Continue without suggestions' })
+    await user.click(button)
+    expect(button).toHaveFocus()
+    status('ready') // the alert goes away with the button that had the focus
+    await waitFor(() => expect(document.activeElement?.getAttribute('tabindex')).toBe('-1'))
+    expect(document.activeElement).not.toBe(document.body)
   })
 
   it('does not offer it when the analysis is not stuck, nor once the project is ready', async () => {

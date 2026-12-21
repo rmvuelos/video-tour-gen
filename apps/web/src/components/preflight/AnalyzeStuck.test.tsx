@@ -27,27 +27,30 @@ beforeEach(() => {
 })
 
 describe('AnalyzeStuck', () => {
-  it('says the suggestions are taking too long', () => {
+  it('shows the alert quietly: the step announces it', () => {
     setup()
-    expect(screen.getByRole('status')).toHaveTextContent('Suggestions are taking too long.')
+    expect(screen.getByText('Suggestions are taking too long.')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('skips, announces it, reads the project again and focuses the title', async () => {
+  it('skips, reads the project again, says nothing itself and stays busy for the reload', async () => {
     api.skipAnalyze.mockResolvedValue(undefined)
     const { say, onDone, user } = setup()
     await user.click(button())
     expect(api.skipAnalyze).toHaveBeenCalledWith('p1')
-    expect(say).toHaveBeenCalledWith('Continuing without suggestions.')
     expect(onDone).toHaveBeenCalledOnce()
-    expect(screen.getByRole('heading', { name: 'Check your floor plan.' })).toHaveFocus()
+    expect(say).not.toHaveBeenCalled()
+    expect(button()).toHaveAttribute('aria-disabled', 'true')
   })
 
-  it('reads the project again on a 409: it may have finished', async () => {
+  it('on a 409 says it is still reading, reads again and leaves the button ready', async () => {
     api.skipAnalyze.mockRejectedValue(new ApiRequestError(409, 'job_not_stuck', 'Not stuck.'))
     const { say, onDone, user } = setup()
     await user.click(button())
+    expect(say).toHaveBeenCalledWith('Still reading your plan.')
     expect(onDone).toHaveBeenCalledOnce()
-    expect(say).not.toHaveBeenCalled()
+    await waitFor(() => expect(button()).not.toHaveAttribute('aria-disabled'))
+    expect(button()).toHaveFocus()
   })
 
   it('announces any other error and keeps the button, with the focus, to try again', async () => {
