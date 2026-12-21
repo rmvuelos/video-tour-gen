@@ -212,7 +212,7 @@ Viven en `decisions.md` del planning (`../video-tour-gen-planning/`, fuera del r
 
 Pendiente de la parte de deploy (viene de las reviews):
 
-- **Cabeceras del frontend:** CSP (`default-src 'self'`, `connect-src` solo Supabase y API, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` y `Referrer-Policy: strict-origin-when-cross-origin`. La sesión vive en localStorage, así que la CSP es la defensa ante un XSS. Por pdf.js: `worker-src 'self'` (más `blob:` si los assets salen de otro origen), `font-src 'self' data:`, sin `'unsafe-eval'` (`'wasm-unsafe-eval'` solo si se autoalojan los decodificadores JPX/JBIG2). Por las miniaturas: `img-src` con el origen de Supabase.
+- **Cabeceras del frontend:** la fuente única es `apps/web/src/lib/security-headers.ts` (CSP sin `'unsafe-eval'` ni `'unsafe-inline'`, `nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`); hoy las sirve `vite preview`, así que el e2e y la regresión visual ejercitan la CSP real. Pendiente en la fase H: al elegir hosting, su configuración de cabeceras (`_headers`, `vercel.json`, nginx…) debe **generarse a partir de ese módulo**, no copiarse a mano. En `vite dev` no se aplican (Vite inyecta `<style>` y un websocket de HMR).
 - **Rate limit:** hoy es por usuario, en memoria y por proceso. Falta el límite por IP y por usuario en el borde, y uno compartido (Redis) con varias réplicas; un usuario autenticado puede saturar el pool de 10 conexiones.
 - **Base de datos:** `DATABASE_URL` de producción con `sslmode=require` o `verify-full`, exigido al arrancar.
 - **Imágenes y dependencias:** Docker fijado por digest, Dependabot (actions, docker, npm, pip) e imagen de producción multi-stage sin dependencias de dev.
