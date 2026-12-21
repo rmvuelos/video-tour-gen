@@ -12,7 +12,7 @@ import math
 import threading
 
 import psycopg
-from celery import Task
+from celery import Task, signals
 from celery.exceptions import SoftTimeLimitExceeded
 from psycopg.rows import DictRow
 
@@ -53,6 +53,20 @@ def _classifier() -> RoomClassifier | None:
     """Built inside the job, not with the pool: a model that cannot load ends the job as failed
     (not queued for ever) and never costs a pool per task. A failure is not cached."""
     return create_classifier()
+
+
+@signals.worker_process_init.connect
+def _warm_up_classifier(**_: object) -> None:
+    """Loads the model when a prefork child starts (~3 s), not on the first analyze job. It goes
+    through `_classifier()`, so analyze reuses this same instance. Any failure is only logged: the
+    first job then tries again and fails or degrades exactly as it does without a warm-up."""
+    try:
+        classifier = _classifier()
+        warm_up = getattr(classifier, "warm_up", None)
+        if callable(warm_up):
+            warm_up()
+    except Exception as exc:  # no model, a bad MANIFEST, a load error: never stop the worker
+        logger.warning("could not warm up the classifier: %r", exc)
 
 
 def _acceptable(hint: tuple[RoomType, float], model_id: str) -> bool:

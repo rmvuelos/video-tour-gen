@@ -156,6 +156,10 @@ class SigLIP2Classifier:
                 )
         return self._state is not None
 
+    def warm_up(self) -> None:
+        """Loads the session now (worker process start) instead of on the first photo."""
+        self._load()
+
     def classify(self, image: bytes) -> tuple[RoomType, float] | None:
         if not self._load() or self._state is None:
             return None
