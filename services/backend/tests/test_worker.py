@@ -52,5 +52,11 @@ def test_a_worker_asked_for_a_model_it_does_not_have_refuses_to_start(
         worker._configure_on_start()
 
 
+def test_a_slow_warm_up_does_not_make_celery_respawn_the_children() -> None:
+    from app.worker.limits import PROC_ALIVE_TIMEOUT
+
+    assert celery_app.conf.worker_proc_alive_timeout == PROC_ALIVE_TIMEOUT >= 30  # default is 4
+
+
 def test_a_worker_process_is_recycled_after_a_hundred_tasks() -> None:
     assert celery_app.conf.worker_max_tasks_per_child == 100

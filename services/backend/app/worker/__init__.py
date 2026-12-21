@@ -5,7 +5,7 @@ from celery import Celery, signals
 from app.analyze.classifier import check_model_config
 from app.settings import Settings, get_settings
 from app.startup import validate_startup
-from app.worker.limits import VISIBILITY_TIMEOUT
+from app.worker.limits import PROC_ALIVE_TIMEOUT, VISIBILITY_TIMEOUT
 
 celery_app = Celery("worker", include=["app.worker.ingest", "app.worker.analyze"])
 celery_app.conf.update(
@@ -13,6 +13,7 @@ celery_app.conf.update(
     task_reject_on_worker_lost=True,  # ...and a killed worker process gives it back
     worker_prefetch_multiplier=1,  # one long task per process; do not hoard messages
     worker_max_tasks_per_child=100,  # recycles a process (and its SigLIP2 state, reloaded in ~2 s)
+    worker_proc_alive_timeout=PROC_ALIVE_TIMEOUT,  # see limits.py: the model loads at start
     task_ignore_result=True,  # nobody reads results: the state lives in the database
     broker_transport_options={"visibility_timeout": VISIBILITY_TIMEOUT},
 )
