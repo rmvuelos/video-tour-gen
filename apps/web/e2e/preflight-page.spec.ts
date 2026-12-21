@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { unzipSync } from 'fflate'
 import { bareFlatJson, cleanFlatJson, mockStep02 } from './fixtures/step02'
 
 // Step 02 on the project page, against the production build with Supabase and the API mocked.
@@ -192,6 +194,35 @@ test('opens the approved 3D tour of an approved project and goes back to the upl
   await expect(page.getByRole('img', { name: /3D view of the floor plan/ })).toBeVisible()
   await page.getByRole('button', { name: 'Back to plan' }).click()
   await expect(page.getByRole('button', { name: 'Open 3D tour' })).toBeFocused()
+})
+
+test('downloads the approved 3D tour as a GLB and as a ZIP', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await mockStep02(page, { status: 'approved', draft: cleanFlatJson() })
+  await page.goto('/projects/p1')
+  await page.getByRole('button', { name: 'Open 3D tour' }).click()
+
+  const glbDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download GLB' }).click()
+  const glb = await glbDownload
+  expect(glb.suggestedFilename()).toBe('tour-v1.glb')
+  expect(
+    readFileSync((await glb.path())!)
+      .subarray(0, 4)
+      .toString('latin1'),
+  ).toBe('glTF')
+
+  const zipDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download ZIP' }).click()
+  const zip = await zipDownload
+  expect(zip.suggestedFilename()).toBe('tour-v1.zip')
+  const entries = unzipSync(readFileSync((await zip.path())!))
+  expect(Object.keys(entries).sort()).toEqual([
+    'index.html',
+    'scene.glb',
+    'scene.json',
+    'viewer.js',
+  ])
 })
 
 test('goes back to the uploads read-only and explains why', async ({ page }) => {
