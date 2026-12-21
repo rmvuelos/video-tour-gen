@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({ getLatestAnalyzeJob: vi.fn() }))
 vi.mock('./uploads', () => api)
 
-import { ANALYZE_MAX_MS, ANALYZE_POLL_MS, useAnalyzePoll } from './use-analyze-poll'
+import {
+  ANALYZE_MAX_MS,
+  ANALYZE_POLL_MS,
+  ANALYZE_SLOW_POLL_MS,
+  useAnalyzePoll,
+} from './use-analyze-poll'
 
 const job = (over: object = {}) => ({ status: 'running', stale: false, ...over })
 
@@ -44,15 +49,42 @@ describe('useAnalyzePoll', () => {
     expect(result.current).toBe(true)
   })
 
-  it('is stuck at the cap and stops reading', async () => {
+  it('is stuck at the cap and goes on reading, slowly', async () => {
     const onTick = vi.fn()
     const { result } = renderHook(() => useAnalyzePoll('p1', true, onTick))
     await tick(ANALYZE_MAX_MS)
     expect(result.current).toBe(true)
-    const reads = onTick.mock.calls.length
-    expect(reads).toBe(ANALYZE_MAX_MS / ANALYZE_POLL_MS)
-    await tick(ANALYZE_MAX_MS)
-    expect(onTick).toHaveBeenCalledTimes(reads)
+    expect(onTick).toHaveBeenCalledTimes(ANALYZE_MAX_MS / ANALYZE_POLL_MS)
+    await tick(ANALYZE_SLOW_POLL_MS * 3)
+    expect(onTick).toHaveBeenCalledTimes(ANALYZE_MAX_MS / ANALYZE_POLL_MS + 3)
+  })
+
+  it('is not stuck again when the job recovers', async () => {
+    api.getLatestAnalyzeJob.mockResolvedValue(job({ stale: true }))
+    const { result } = renderHook(() => useAnalyzePoll('p1', true, noop))
+    await tick()
+    expect(result.current).toBe(true)
+    api.getLatestAnalyzeJob.mockResolvedValue(job())
+    await tick()
+    expect(result.current).toBe(false)
+  })
+
+  it('skips a tick while a read is in flight, and keeps the count with unstable callbacks', async () => {
+    let reading = true
+    const onTick = vi.fn()
+    renderHook(() =>
+      useAnalyzePoll(
+        'p1',
+        true,
+        () => onTick(),
+        () => reading,
+      ),
+    )
+    await tick()
+    expect(onTick).not.toHaveBeenCalled()
+    reading = false
+    await tick()
+    expect(onTick).toHaveBeenCalledTimes(1)
   })
 
   it('does not call a failed read of the job stuck', async () => {

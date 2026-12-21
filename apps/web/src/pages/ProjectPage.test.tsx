@@ -425,6 +425,25 @@ describe('ProjectPage while the project is analyzing', () => {
     expect(screen.getByText('mock stuck')).toBeInTheDocument()
   })
 
+  it('keeps the view when a read of the poll fails, and the next tick reads again', async () => {
+    let read = 0
+    mock.apiFetch.mockImplementation((path: string) => {
+      if (path.includes('/jobs/latest')) return Promise.resolve({ status: 'running', stale: false })
+      if (path !== '/projects/p1') return new Promise(() => undefined)
+      read += 1
+      if (read === 2) return Promise.reject(new ApiRequestError(0, 'network_error', 'Offline.'))
+      return Promise.resolve(project(read < 4 ? 'analyzing' : 'ready'))
+    })
+    renderPage()
+    await tick(100)
+    await tick(2000) // the failed read
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('editor for a analyzing project')).toBeInTheDocument()
+    await tick(2000)
+    await tick(2000)
+    expect(screen.getByText('editor for a ready project')).toBeInTheDocument()
+  })
+
   it('leaves no timer behind when the page unmounts', async () => {
     analyzing(99)
     const { unmount } = renderPage()

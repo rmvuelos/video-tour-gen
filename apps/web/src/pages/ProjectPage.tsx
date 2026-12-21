@@ -99,6 +99,14 @@ function ProjectView({ id }: { id: string }) {
   // "ingesting" keep the current view and read again instead of replacing it.
   const expecting = useRef(false)
   const attempts = useRef(0)
+  // The project on screen is being analyzed: the poll reads it again by itself, so a failed
+  // read keeps the view and the next tick tries again. A read of the poll is in flight.
+  const analyzing = useRef(false)
+  const reading = useRef(false)
+  const isAnalyzing = !!state && 'project' in state && state.project.status === 'analyzing'
+  useEffect(() => {
+    analyzing.current = isAnalyzing
+  }, [isAnalyzing])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -112,9 +120,11 @@ function ProjectView({ id }: { id: string }) {
         setState({ error: giveUp })
       }
     }
+    reading.current = true
     getProject(id, controller.signal).then(
       (project) => {
         if (controller.signal.aborted) return
+        reading.current = false
         setRetrying(false)
         if (expecting.current && project.status === 'ingesting') {
           return later('We could not confirm the result yet.')
@@ -125,7 +135,9 @@ function ProjectView({ id }: { id: string }) {
       },
       (error: unknown) => {
         if (controller.signal.aborted) return
+        reading.current = false
         setRetrying(false)
+        if (analyzing.current) return // the poll asks again
         const message = error instanceof ApiRequestError ? error.message : 'Something went wrong.'
         if (expecting.current) return later(message)
         setState({ error: message })
@@ -133,16 +145,13 @@ function ProjectView({ id }: { id: string }) {
     )
     return () => {
       controller.abort()
+      reading.current = false
       clearTimeout(timer)
     }
   }, [id, reads])
 
   const reread = useCallback(() => setReads((n) => n + 1), [])
-  const stuck = useAnalyzePoll(
-    id,
-    !!state && 'project' in state && state.project.status === 'analyzing',
-    reread,
-  )
+  const stuck = useAnalyzePoll(id, isAnalyzing, reread, () => reading.current)
   const tryAgain = () => {
     if (retrying) return
     expecting.current = false
