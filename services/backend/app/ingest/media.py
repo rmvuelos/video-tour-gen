@@ -13,14 +13,17 @@ import functools
 import io
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import pypdfium2 as pdfium
-import pypdfium2.raw as pdfium_raw
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.ingest.errors import IngestError, IngestErrorCode
-from app.limits import load_input_limits
+
+if TYPE_CHECKING:
+    import pypdfium2 as pdfium
+
+# pdfium (~0.25 s) and the limits (pydantic, ~0.35 s) are imported inside the PDF code paths:
+# the sandboxed child pays its imports for every file, and a photo needs neither.
 
 FileKind = Literal["plan", "photo"]
 FileType = Literal["pdf", "jpeg", "png", "webp"]
@@ -94,10 +97,15 @@ def _open_image(data: bytes) -> Image.Image:
 
 @functools.cache
 def _max_pdf_pages() -> int:
+    from app.limits import load_input_limits
+
     return load_input_limits().floor_plan.max_pdf_pages
 
 
-def _open_pdf(data: bytes) -> pdfium.PdfDocument:
+def _open_pdf(data: bytes) -> "pdfium.PdfDocument":
+    import pypdfium2 as pdfium
+    import pypdfium2.raw as pdfium_raw
+
     try:
         pdf = pdfium.PdfDocument(data)
     except pdfium.PdfiumError as exc:
