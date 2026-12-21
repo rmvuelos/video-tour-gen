@@ -19,6 +19,8 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -27,7 +29,7 @@ from app.ingest.errors import IngestError, IngestErrorCode
 from app.ingest.media import FileKind
 from app.ingest.wire import Derived, decode
 
-__all__ = ["Derived", "Limits", "process_file"]
+__all__ = ["Cancelled", "Derived", "Limits", "process_file"]
 
 logger = logging.getLogger(__name__)
 MiB = 1024 * 1024
@@ -35,6 +37,7 @@ BACKEND_ROOT = Path(__file__).resolve().parents[2]
 CHILD_ENV = ("PATH", "INPUT_LIMITS_PATH")  # nothing else: no secrets reach the file's parser
 LIMIT_SIGNALS = (signal.SIGKILL, signal.SIGXCPU, signal.SIGXFSZ)  # OOM kill, CPU, output size
 STDERR_TAIL = 500
+CANCEL_POLL_SECONDS = 0.05  # how soon a cancelled file's child is killed
 PR_SET_DUMPABLE = 4
 
 
@@ -55,15 +58,56 @@ def _harden_parent() -> None:
 
 
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGKILL)
+    if proc.returncode is None:  # already reaped: its pid (and group) may belong to someone else
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
     proc.wait()
 
 
+class Cancelled(Exception):
+    """The caller set the cancel event: the child was killed (or never started)."""
+
+
+@contextlib.contextmanager
+def _killed_on_cancel(
+    proc: subprocess.Popen[bytes], cancel: threading.Event | None
+) -> Iterator[None]:
+    """Kills the child's group soon after `cancel` is set: a thread blocked in communicate()
+    cannot be interrupted (and communicate cannot resume sending its input after a timeout)."""
+    if cancel is None:
+        yield
+        return
+    finished = threading.Event()
+
+    def watch() -> None:
+        while not finished.wait(CANCEL_POLL_SECONDS):
+            if cancel.is_set():
+                # NPROC=0: the child's group is only the child. send_signal polls first, so a
+                # reaped child is never signalled (residual window: it exits between poll and kill).
+                with contextlib.suppress(ProcessLookupError):
+                    proc.kill()
+                return
+
+    watcher = threading.Thread(target=watch, name="ingest-cancel", daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        finished.set()
+        watcher.join()
+
+
 def process_file(
-    data: bytes, kind: FileKind, page_index: int, limits: Limits = Limits()
+    data: bytes,
+    kind: FileKind,
+    page_index: int,
+    limits: Limits = Limits(),
+    cancel: threading.Event | None = None,
 ) -> Derived:
-    """Derivatives of one file. Raises IngestError (validation, or the child blew a limit)."""
+    """Derivatives of one file. Raises IngestError (validation, or the child blew a limit), or
+    Cancelled when `cancel` is set (the child is killed). Safe to call from several threads."""
+    if cancel is not None and cancel.is_set():
+        raise Cancelled
     _harden_parent()
     command = [
         sys.executable, "-m", "app.ingest.child", kind, str(page_index),
@@ -79,12 +123,15 @@ def process_file(
                 cwd=work, env=env, start_new_session=True,
             )  # fmt: skip
             try:
-                proc.communicate(data, timeout=limits.wall_seconds)
+                with _killed_on_cancel(proc, cancel):
+                    proc.communicate(data, timeout=limits.wall_seconds)
+                if cancel is not None and cancel.is_set():
+                    raise Cancelled
             except subprocess.TimeoutExpired:
                 logger.warning("ingest child timed out after %ss", limits.wall_seconds)
                 _kill_group(proc)
                 raise IngestError(IngestErrorCode.TOO_LARGE_PIXELS) from None
-            except BaseException:  # e.g. the task's soft time limit: leave nothing running
+            except BaseException:  # soft time limit or Cancelled: leave nothing running
                 _kill_group(proc)
                 raise
         return _interpret(proc.returncode, out_path.read_bytes(), err_path.read_bytes())

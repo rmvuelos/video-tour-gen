@@ -137,6 +137,9 @@ class FakeClassifier:
         self.answers: dict[bytes, tuple[RoomType, float] | None | Exception] = {}
         self.seen: list[bytes] = []
 
+    def warm_up(self) -> None:
+        pass
+
     def classify(self, image: bytes) -> tuple[RoomType, float] | None:
         self.seen.append(image)
         answer = self.answers.get(image, ("kitchen", 0.8))

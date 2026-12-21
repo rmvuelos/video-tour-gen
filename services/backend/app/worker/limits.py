@@ -44,3 +44,8 @@ CLASSIFY_SECONDS = 30
 ANALYZE_PER_PHOTO_SECONDS = TRANSFER_SECONDS + CLASSIFY_SECONDS
 ANALYZE_SOFT_TIME_LIMIT = int(load_input_limits().photos.max_count * ANALYZE_PER_PHOTO_SECONDS)
 ANALYZE_HARD_TIME_LIMIT = ANALYZE_SOFT_TIME_LIMIT + HARD_MARGIN_SECONDS
+
+# Celery kills and respawns a prefork child that has not said UP within 4 s by default, and the
+# worker_process_init handler (model warm-up, ~1-3 s, two children at once on 2 CPUs) runs before
+# the UP: without margin the worker would loop respawning its children.
+PROC_ALIVE_TIMEOUT = 30.0
