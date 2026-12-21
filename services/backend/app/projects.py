@@ -9,6 +9,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 from app.auth import CurrentUserDep, unauthorized
 from app.db import PoolDep, connection
 from app.errors import ERROR_RESPONSES
+from app.ratelimit import ReadLimit, SubmitLimit
 from app.validation import not_found, parse_id, printable
 
 router = APIRouter(prefix="/projects", tags=["projects"], responses=ERROR_RESPONSES)
@@ -55,7 +56,9 @@ class ProjectPage(BaseModel):
 
 
 @router.post("", status_code=201)
-def create_project(body: ProjectIn, user: CurrentUserDep, pool: PoolDep) -> Project:
+def create_project(
+    body: ProjectIn, user: CurrentUserDep, pool: PoolDep, _limit: SubmitLimit
+) -> Project:
     with connection(pool) as conn:
         try:
             row = conn.execute(INSERT, (user.id, body.name)).fetchone()
@@ -68,6 +71,7 @@ def create_project(body: ProjectIn, user: CurrentUserDep, pool: PoolDep) -> Proj
 def list_projects(
     user: CurrentUserDep,
     pool: PoolDep,
+    _limit: ReadLimit,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=10_000)] = 0,
 ) -> ProjectPage:
@@ -77,7 +81,7 @@ def list_projects(
 
 
 @router.get("/{project_id}")
-def get_project(project_id: str, user: CurrentUserDep, pool: PoolDep) -> Project:
+def get_project(project_id: str, user: CurrentUserDep, pool: PoolDep, _limit: ReadLimit) -> Project:
     project_uuid = parse_id(project_id)
     with connection(pool) as conn:
         row = conn.execute(SELECT_ONE, (project_uuid, user.id)).fetchone()

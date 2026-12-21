@@ -3,7 +3,7 @@ from functools import lru_cache
 from typing import Annotated
 from urllib.parse import urlparse
 
-from pydantic import AfterValidator, BeforeValidator, SecretStr
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -68,6 +68,17 @@ class Settings(BaseSettings):
     redis_url: str
     database_url: SecretStr  # carries the DB password: never log it
     cors_origins: Origins = []  # comma-separated; empty = no CORS
+    # Rate limits per minute (RATE_LIMIT_*). Per user and scope: heavy writes are the strictest;
+    # the web polls jobs/latest every few seconds, far below the read limit. Per IP: a coarse
+    # ceiling over everything but /health, high because many users can share one NAT address.
+    rate_limit_files_per_minute: int = Field(30, gt=0)
+    rate_limit_submits_per_minute: int = Field(10, gt=0)
+    rate_limit_scene_writes_per_minute: int = Field(60, gt=0)  # autosave, 1-2 s debounce
+    rate_limit_reads_per_minute: int = Field(120, gt=0)
+    rate_limit_ip_per_minute: int = Field(600, gt=0)
+    # True only with exactly one trusted reverse proxy in front that appends the peer address to
+    # X-Forwarded-For; otherwise any client could pick its own IP and dodge the per-IP limit.
+    trust_forwarded_for: bool = False
 
 
 @lru_cache
