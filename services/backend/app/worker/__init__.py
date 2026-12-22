@@ -24,6 +24,15 @@ celery_app.conf.update(
 def configure_celery(settings: Settings) -> None:
     celery_app.conf.broker_url = settings.redis_url
     celery_app.conf.result_backend = settings.redis_url
+    # Run by `worker -B` (see infra/docker-compose.yml). Idempotent, so two beats are harmless.
+    interval = settings.storage_sweep_interval_seconds
+    celery_app.conf.beat_schedule = {
+        "storage-sweep": {
+            "task": "sweep_storage",
+            "schedule": interval,
+            "options": {"expires": interval - 1},  # a run that waited a whole interval is stale
+        }
+    }
 
 
 @signals.celeryd_init.connect
