@@ -26,7 +26,13 @@ import { Dropzone } from './ui/Dropzone'
 import { Eyebrow } from './ui/Eyebrow'
 import { FileCard } from './ui/FileCard'
 
-const accept = (types: readonly string[]) => Object.fromEntries(types.map((t) => [t, []]))
+const accept = (types: readonly string[], extra: Record<string, string[]> = {}) => ({
+  ...Object.fromEntries(types.map((t) => [t, []])),
+  ...extra,
+})
+// HEIC is accepted in the browser only: it is converted to JPEG before the upload, so the server
+// list in input-limits.json does not change. The extensions cover browsers that give no MIME type.
+const HEIC_ACCEPT = { 'image/heic': ['.heic'], 'image/heif': ['.heif'] }
 
 const SECTIONS = {
   plan: {
@@ -43,9 +49,9 @@ const SECTIONS = {
     label: 'Photo files',
     button: 'Choose photos',
     icon: imageIcon,
-    accept: accept(limits.photos.mimeTypes),
+    accept: accept(limits.photos.mimeTypes, HEIC_ACCEPT),
     maxSize: limits.photos.maxBytes,
-    help: `JPG, PNG or WebP. ${limits.photos.minCount} to ${limits.photos.maxCount} photos, up to ${formatBytes(limits.photos.maxBytes)} each.`,
+    help: `JPG, PNG, WebP or HEIC. ${limits.photos.minCount} to ${limits.photos.maxCount} photos, up to ${formatBytes(limits.photos.maxBytes)} each.`,
   },
 } as const
 
@@ -212,7 +218,7 @@ export function Uploader({
     if (!input) return
     setRefused(null)
     replacing.current = item
-    input.accept = Object.keys(SECTIONS[item.kind].accept).join(',')
+    input.accept = Object.entries(SECTIONS[item.kind].accept).flat(2).join(',')
     input.click()
   }
 

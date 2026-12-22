@@ -14,7 +14,7 @@ const RULES = {
   photo: {
     max: limits.photos.maxCount,
     bytes: limits.photos.maxBytes,
-    formats: 'JPG, PNG or WebP',
+    formats: 'JPG, PNG, WebP or HEIC',
   },
 } as const
 const MIN_PHOTOS = limits.photos.minCount
