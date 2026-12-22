@@ -3,6 +3,7 @@ import type { UploadStatus } from './upload-rules'
 import {
   canSubmit,
   errorCodeMessage,
+  heicUnsupportedMessage,
   rejectionMessage,
   validateFile,
   remainingSlots,
@@ -17,16 +18,23 @@ const photos = (n: number, status: UploadStatus = 'uploaded') =>
 const plan = state('plan', 'valid')
 
 describe('rejectionMessage', () => {
-  it('asks to export a HEIC photo as JPG, detected by type', () => {
+  it('asks to export a HEIC plan as JPG: only photos are converted', () => {
     const file = { name: 'IMG_1.bin', size: 5, type: 'image/heic' }
-    expect(rejectionMessage(file, 'photo', 'type')).toBe(
+    expect(rejectionMessage(file, 'plan', 'type')).toBe(
       'IMG_1.bin is a HEIC photo. Export it as JPG and try again.',
     )
   })
 
-  it('detects HEIF by extension when the browser gives no type', () => {
+  it('detects a HEIF plan by extension when the browser gives no type', () => {
     const file = { name: 'IMG_2.HEIF', size: 5, type: '' }
-    expect(rejectionMessage(file, 'photo', 'type')).toContain('is a HEIC photo')
+    expect(rejectionMessage(file, 'plan', 'type')).toContain('is a HEIC photo')
+  })
+
+  it('treats a too large HEIC photo like any other photo', () => {
+    const file = { name: 'IMG_3.heic', size: 13 * 1024 * 1024, type: 'image/heic' }
+    expect(rejectionMessage(file, 'photo', 'size')).toBe(
+      'IMG_3.heic is 13 MB; the maximum is 12 MB. Reduce it or choose another file.',
+    )
   })
 
   it('states size and maximum for a too large photo', () => {
@@ -224,7 +232,7 @@ describe('sourceProgress', () => {
 })
 
 describe('validateFile', () => {
-  const file = (type: string, size = 1) => ({ name: 'x', type, size })
+  const file = (type: string, size = 1, name = 'x') => ({ name, type, size })
   it('accepts what the kind allows', () => {
     expect(validateFile(file('image/webp'), 'photo')).toBeNull()
     expect(validateFile(file('application/pdf'), 'plan')).toBeNull()
@@ -233,8 +241,24 @@ describe('validateFile', () => {
     expect(validateFile(file('image/webp'), 'plan')).toBe('type')
     expect(validateFile(file('application/pdf'), 'photo')).toBe('type')
   })
+  it('lets a HEIC photo through, by type or by extension, but not as a plan', () => {
+    expect(validateFile(file('image/heic'), 'photo')).toBeNull()
+    expect(validateFile(file('', 1, 'IMG_1.HEIC'), 'photo')).toBeNull()
+    expect(validateFile(file('image/heic'), 'plan')).toBe('type')
+  })
+  it('still applies the size limit to a HEIC photo', () => {
+    expect(validateFile(file('image/heic', 12 * 1024 * 1024 + 1), 'photo')).toBe('size')
+  })
   it('refuses a file over the limit of its kind', () => {
     expect(validateFile(file('image/jpeg', 12 * 1024 * 1024 + 1), 'photo')).toBe('size')
     expect(validateFile(file('image/jpeg', 12 * 1024 * 1024), 'photo')).toBeNull()
+  })
+})
+
+describe('heicUnsupportedMessage', () => {
+  it('says what failed and how to get a JPG', () => {
+    expect(heicUnsupportedMessage('hall.heic')).toBe(
+      'hall.heic could not be converted: this browser cannot open HEIC photos. Open it in Photos and export it as JPG, or upload it from Safari.',
+    )
   })
 })
