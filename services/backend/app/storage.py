@@ -20,7 +20,6 @@ LIST_LIMIT = 1000
 SIGN_SECONDS = 2  # signing is a nicety on a listing: a slow Storage must not hold it for TIMEOUT
 SIGN_TIMEOUT = httpx.Timeout(SIGN_SECONDS, connect=1)
 ISSUER_SUFFIX = "/auth/v1"
-UPLOAD_TOKEN_SECONDS = 2 * 3600  # Supabase signed upload URLs live 2 h and cannot be revoked
 
 
 @dataclass(frozen=True)

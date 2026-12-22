@@ -7,6 +7,8 @@ from psycopg.conninfo import conninfo_to_dict
 from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+UPLOAD_TOKEN_SECONDS = 2 * 3600  # Supabase signed upload URLs live 2 h and cannot be revoked
+
 
 def _http_url(value: str) -> str:
     parsed = urlparse(value)
@@ -94,6 +96,17 @@ class Settings(BaseSettings):
     # True only with exactly one trusted reverse proxy in front that appends the peer address to
     # X-Forwarded-For; otherwise any client could pick its own IP and dodge the per-IP limit.
     trust_forwarded_for: bool = False
+    # Sweep of Storage objects without a row (STORAGE_SWEEP_*). Grace: an object younger than
+    # this is never touched, so it must outlast the upload token (24 h = token + a wide margin).
+    storage_sweep_interval_seconds: int = Field(6 * 3600, ge=60)
+    storage_sweep_grace_seconds: int = 24 * 3600
+    storage_sweep_max_deletes: int = Field(500, gt=0)  # per run; the next run takes the rest
+
+    @model_validator(mode="after")
+    def _grace_outlasts_the_upload_token(self) -> "Settings":
+        if self.storage_sweep_grace_seconds <= UPLOAD_TOKEN_SECONDS:
+            raise ValueError("STORAGE_SWEEP_GRACE_SECONDS must exceed the 2 h upload token")
+        return self
 
     @model_validator(mode="after")
     def _production_requires_tls_to_the_database(self) -> Self:
