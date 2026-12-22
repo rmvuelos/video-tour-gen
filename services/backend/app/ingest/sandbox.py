@@ -7,8 +7,17 @@ The parent adds a wall-clock timeout and kills the whole process group.
 Child output: see wire.py. A child that dies, hangs or runs out of memory is the file's fault
 (`too_large_pixels`, no retry); a child that fails without a frame is OUR bug (RuntimeError).
 
-shortcut: same uid as the worker and network access remain; run the child in its own container
-(no network, other uid) at deploy time.
+Isolation (INGEST_LAUNCHER, set in the images): the child runs as the unprivileged `ingest` uid, so
+it cannot read the worker's /proc/<pid>/environ or files, with no inherited secrets in its
+environment and a seccomp filter (child.py) that denies creating any socket. Starting it as another
+uid needs CAP_SETUID/CAP_SETGID, which only a fixed-purpose wrapper has, as file capabilities
+(launcher/ingest-launch.c): `run` starts the child, `kill` stops it as the `ingest` uid (a process
+may signal its own uid), and nothing else is possible. Without a launcher the child is refused
+unless APP_ENV is explicitly development or test.
+
+shortcut: no mount or pid namespace, so the child still sees the container's world-readable files
+and can write to /tmp; run the worker with a read-only rootfs, and move to a container per job
+if a decoder exploit becomes a realistic threat.
 """
 
 import contextlib
@@ -24,6 +33,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
+from typing import IO
 
 from app.ingest.errors import IngestError, IngestErrorCode
 from app.ingest.media import FileKind
@@ -35,7 +45,12 @@ logger = logging.getLogger(__name__)
 MiB = 1024 * 1024
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 CHILD_ENV = ("PATH", "INPUT_LIMITS_PATH")  # nothing else: no secrets reach the file's parser
-LIMIT_SIGNALS = (signal.SIGKILL, signal.SIGXCPU, signal.SIGXFSZ)  # OOM kill, CPU, output size
+# OOM kill, CPU, output size, and the child's own wall-clock alarm
+LIMIT_SIGNALS = (signal.SIGKILL, signal.SIGXCPU, signal.SIGXFSZ, signal.SIGALRM)
+PRIVATE = 0o600
+LAUNCHER_KILL_SECONDS = 10
+REAP_SECONDS = 10
+UNISOLATED_ENVS = ("development", "test")
 STDERR_TAIL = 500
 CANCEL_POLL_SECONDS = 0.05  # how soon a cancelled file's child is killed
 PR_SET_DUMPABLE = 4
@@ -57,11 +72,45 @@ def _harden_parent() -> None:
         logger.warning("could not clear the dumpable flag")
 
 
+def _launcher_path() -> str | None:
+    """The wrapper that starts the child as the `ingest` uid; None only in explicit development."""
+    path = os.environ.get("INGEST_LAUNCHER")
+    if path:
+        return path
+    if os.environ.get("APP_ENV") in UNISOLATED_ENVS:
+        logger.warning("INGEST_LAUNCHER not set: the ingest child runs as the worker's uid")
+        return None
+    raise RuntimeError("INGEST_LAUNCHER is not set: refusing to ingest without isolation")
+
+
+def _signal_kill(proc: subprocess.Popen[bytes]) -> None:
+    """SIGKILL to the child (NPROC=0: its group is only itself). The worker's uid cannot signal
+    the `ingest` uid, so with a launcher the wrapper's `kill` mode does it as `ingest`; if that
+    fails the worker tries itself (it can when the child runs as the worker's uid)."""
+    if proc.poll() is not None:  # reaped: its pid may belong to someone else now
+        return
+    launcher = os.environ.get("INGEST_LAUNCHER")
+    if launcher:
+        try:
+            subprocess.run(  # noqa: S603 - fixed argv; the pid is our own child's
+                [launcher, "kill", str(proc.pid)], env={}, check=True, capture_output=True,
+                timeout=LAUNCHER_KILL_SECONDS,
+            )  # fmt: skip
+            return
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("ingest-launch kill failed: %s", exc)
+    with contextlib.suppress(PermissionError, ProcessLookupError):
+        proc.kill()
+
+
 def _kill_group(proc: subprocess.Popen[bytes]) -> None:
-    if proc.returncode is None:  # already reaped: its pid (and group) may belong to someone else
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
-    proc.wait()
+    try:
+        _signal_kill(proc)
+    finally:
+        try:
+            proc.wait(timeout=REAP_SECONDS)
+        except subprocess.TimeoutExpired:
+            logger.error("ingest child %s did not die after SIGKILL", proc.pid)
 
 
 class Cancelled(Exception):
@@ -82,10 +131,9 @@ def _killed_on_cancel(
     def watch() -> None:
         while not finished.wait(CANCEL_POLL_SECONDS):
             if cancel.is_set():
-                # NPROC=0: the child's group is only the child. send_signal polls first, so a
+                # NPROC=0: the child's group is only the child. _signal_kill polls first, so a
                 # reaped child is never signalled (residual window: it exits between poll and kill).
-                with contextlib.suppress(ProcessLookupError):
-                    proc.kill()
+                _signal_kill(proc)
                 return
 
     watcher = threading.Thread(target=watch, name="ingest-cancel", daemon=True)
@@ -95,6 +143,11 @@ def _killed_on_cancel(
     finally:
         finished.set()
         watcher.join()
+
+
+def _private(path: Path) -> IO[bytes]:
+    """A new file only the worker's uid can read (the child writes through its inherited fd)."""
+    return os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, PRIVATE), "wb")
 
 
 def process_file(
@@ -109,15 +162,19 @@ def process_file(
     if cancel is not None and cancel.is_set():
         raise Cancelled
     _harden_parent()
-    command = [
-        sys.executable, "-m", "app.ingest.child", kind, str(page_index),
-        str(limits.memory_bytes), str(limits.cpu_seconds),
-    ]  # fmt: skip
-    env = {name: os.environ[name] for name in CHILD_ENV if name in os.environ}
-    env["PYTHONPATH"] = str(BACKEND_ROOT)
+    args = [kind, str(page_index), str(limits.memory_bytes), str(limits.cpu_seconds)]
+    launcher = _launcher_path()
+    if launcher:  # the wrapper sets the child's identity, interpreter and environment itself
+        command, env = [launcher, "run", *args], {}
+    else:
+        command = [sys.executable, "-m", "app.ingest.child", *args]
+        env = {name: os.environ[name] for name in CHILD_ENV if name in os.environ}
+        env["PYTHONPATH"] = str(BACKEND_ROOT)
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
     with tempfile.TemporaryDirectory(prefix="ingest-") as work:
+        os.chmod(work, 0o711)  # noqa: S103 - the ingest uid may enter it (cwd), not list or write it
         out_path, err_path = Path(work, "out"), Path(work, "err")
-        with out_path.open("wb") as out, err_path.open("wb") as err:
+        with _private(out_path) as out, _private(err_path) as err:
             proc = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
                 command, stdin=subprocess.PIPE, stdout=out, stderr=err,
                 cwd=work, env=env, start_new_session=True,

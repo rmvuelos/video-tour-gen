@@ -87,6 +87,9 @@ jobs:
       - run: docker build --target prod --build-context shared=shared -t vtg-backend-prod services/backend
       - run: >-
           docker run --rm --entrypoint python vtg-backend-prod -c "import importlib.util as u, os; assert os.getuid() != 0 and u.find_spec('pytest') is None; import app.api"
+      # the ingest child starts as the unprivileged `ingest` uid under Docker's default capabilities
+      - run: >-
+          docker run --rm --entrypoint python vtg-backend-prod -c "import io, os; from PIL import Image; from app.ingest.sandbox import process_file; b = io.BytesIO(); Image.new('RGB', (300, 200)).save(b, 'JPEG'); assert process_file(b.getvalue(), 'photo', 0).width == 300"
 
   # Smoke against the production build. Supabase, api and worker join in phase 3, when tests need them.
   e2e:
