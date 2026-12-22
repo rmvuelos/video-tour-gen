@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.settings import Settings
+from app.settings import UPLOAD_TOKEN_SECONDS, Settings
 
 
 def test_import_does_not_require_env() -> None:
@@ -190,3 +190,34 @@ def test_production_rejects_a_database_url_without_enforced_tls(
         Settings(_env_file=None)
 
     assert "test-pass" not in str(error.value)
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_the_sweep_defaults_leave_a_grace_longer_than_the_upload_token() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.storage_sweep_grace_seconds > UPLOAD_TOKEN_SECONDS
+    assert settings.storage_sweep_interval_seconds >= 60
+    assert settings.storage_sweep_max_deletes > 0
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_a_grace_that_does_not_outlast_the_upload_token_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # an upload to a signed URL can still be in flight while the token lives
+    monkeypatch.setenv("STORAGE_SWEEP_GRACE_SECONDS", str(UPLOAD_TOKEN_SECONDS))
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+@pytest.mark.parametrize("name", ["STORAGE_SWEEP_INTERVAL_SECONDS", "STORAGE_SWEEP_MAX_DELETES"])
+def test_a_sweep_that_never_runs_or_never_deletes_is_refused(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "0")
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)

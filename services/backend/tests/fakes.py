@@ -1,10 +1,12 @@
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any
 
 from app.auth import CurrentUser
 from app.scene.models import RoomType
+from app.storage import StorageEntry
 
 USER = CurrentUser(id=uuid.uuid4(), email="ana@example.test")
 PROJECT_ID = uuid.uuid4()
@@ -75,6 +77,9 @@ class FakeStorage:
         self.deleted: list[tuple[str, list[str]]] = []
         self.prefixes: list[tuple[str, str]] = []
         self.objects: dict[tuple[str, str], bytes] = {}
+        self.modified: dict[tuple[str, str], datetime] = {}  # what list() reports; absent = unknown
+        self.list_error: Exception | None = None
+        self.list_calls: list[tuple[str, str, int, int]] = []
         self.download_caps: list[int] = []
         self.upload_errors: list[Exception] = []  # raised one per upload call, then it works
         self.download_errors: list[Exception] = []  # same, for downloads
@@ -110,9 +115,29 @@ class FakeStorage:
         if self.delete_error:
             raise self.delete_error
         self.deleted.append((bucket, paths))
+        for path in paths:
+            self.objects.pop((bucket, path), None)
 
     def delete_prefix(self, bucket: str, prefix: str) -> None:
         self.prefixes.append((bucket, prefix))
+
+    def list(self, bucket: str, prefix: str, limit: int, offset: int) -> list[StorageEntry]:
+        """Like Storage: the direct children of `prefix`, sorted by name, one page."""
+        self.list_calls.append((bucket, prefix, limit, offset))
+        if self.list_error:
+            raise self.list_error
+        head = f"{prefix}/" if prefix else ""
+        children: dict[str, StorageEntry] = {}
+        for stored_bucket, path in self.objects:
+            if stored_bucket != bucket or not path.startswith(head):
+                continue
+            name, _, rest = path[len(head) :].partition("/")
+            children[name] = StorageEntry(
+                name,
+                is_folder=bool(rest),
+                modified=None if rest else self.modified.get((bucket, path)),
+            )
+        return [children[name] for name in sorted(children)][offset : offset + limit]
 
     def download(self, bucket: str, path: str, max_bytes: int) -> bytes | None:
         self.download_caps.append(max_bytes)

@@ -1,4 +1,6 @@
 import logging
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Protocol
 
 import httpx2 as httpx
@@ -20,12 +22,22 @@ SIGN_TIMEOUT = httpx.Timeout(SIGN_SECONDS, connect=1)
 ISSUER_SUFFIX = "/auth/v1"
 
 
+@dataclass(frozen=True)
+class StorageEntry:
+    """One listed item. `modified` is None for a folder or when Storage gave no usable date."""
+
+    name: str  # relative to the listed prefix
+    is_folder: bool
+    modified: datetime | None
+
+
 class ObjectStorage(Protocol):
     def signed_upload_url(self, path: str) -> str: ...
     def signed_urls(self, bucket: str, paths: list[str], ttl: int) -> dict[str, str]: ...
     def size(self, path: str) -> int | None: ...
     def delete(self, bucket: str, paths: list[str]) -> None: ...
     def delete_prefix(self, bucket: str, prefix: str) -> None: ...
+    def list(self, bucket: str, prefix: str, limit: int, offset: int) -> list[StorageEntry]: ...
     def download(self, bucket: str, path: str, max_bytes: int) -> bytes | None: ...
     def upload(self, bucket: str, path: str, data: bytes, content_type: str) -> None: ...
 
@@ -163,6 +175,48 @@ class StorageClient:
         names = [] if listed is None else [item["name"] for item in self._json(listed)]
         if names:
             self.delete(bucket, [f"{prefix}/{name}" for name in names])
+
+    def list(self, bucket: str, prefix: str, limit: int, offset: int) -> list[StorageEntry]:
+        """One page of the direct children of `prefix`, sorted by name so pages do not overlap."""
+        body = {
+            "prefix": prefix,
+            "limit": limit,
+            "offset": offset,
+            "sortBy": {"column": "name", "order": "asc"},
+        }
+        response = self._call("POST", f"/object/list/{bucket}", json=body)
+        if response is None:
+            return []
+        items = self._json(response)
+        if not isinstance(items, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("name"), str) for item in items
+        ):
+            logger.warning("storage sent an unexpected body: listing")
+            raise _unavailable()
+        return [
+            StorageEntry(
+                item["name"],
+                is_folder=item.get("id") is None,  # Storage lists folders without an id
+                modified=_modified(item),
+            )
+            for item in items
+        ]
+
+
+def _modified(item: dict[str, Any]) -> datetime | None:
+    """The later of created and updated (an upsert changes only the latter); None if unsure."""
+    stamps: list[datetime] = []
+    for key in ("created_at", "updated_at"):
+        if item.get(key) is None:
+            continue
+        try:
+            stamp = datetime.fromisoformat(item[key])
+        except (TypeError, ValueError):
+            return None  # a date we cannot read says nothing about the age
+        if stamp.tzinfo is None:
+            return None
+        stamps.append(stamp.astimezone(UTC))
+    return max(stamps, default=None)
 
 
 def _unavailable() -> ApiError:

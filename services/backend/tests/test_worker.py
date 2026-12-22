@@ -60,3 +60,18 @@ def test_a_slow_warm_up_does_not_make_celery_respawn_the_children() -> None:
 
 def test_a_worker_process_is_recycled_after_a_hundred_tasks() -> None:
     assert celery_app.conf.worker_max_tasks_per_child == 100
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_the_sweep_is_scheduled_at_the_configured_interval(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.settings import Settings
+    from app.worker import configure_celery
+
+    monkeypatch.setenv("STORAGE_SWEEP_INTERVAL_SECONDS", "900")
+    configure_celery(Settings(_env_file=None))
+
+    entry = celery_app.conf.beat_schedule["storage-sweep"]
+    assert (entry["task"], entry["schedule"]) == ("sweep_storage", 900)
+    assert entry["options"]["expires"] < 900  # a backlog never stacks runs

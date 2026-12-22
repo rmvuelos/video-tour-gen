@@ -41,7 +41,8 @@ services:
       args:
         WITH_MODEL: ${WITH_MODEL:-0}
     image: video-tour-gen-worker
-    command: celery -A app.worker.celery_app worker -P prefork --concurrency 2 -l info
+    # -B: the beat runs inside this one process (the storage sweep); a worker per replica is harmless
+    command: celery -A app.worker.celery_app worker -B -s /tmp/celerybeat-schedule -P prefork --concurrency 2 -l info
 
   # one-off jobs: docker compose run --rm backend <cmd>
   backend:

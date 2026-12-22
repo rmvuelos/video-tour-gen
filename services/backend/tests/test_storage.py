@@ -1,10 +1,11 @@
 import json
+from datetime import UTC, datetime
 
 import httpx2 as httpx
 import pytest
 
 from app.errors import ApiError
-from app.storage import SIGN_SECONDS, StorageClient
+from app.storage import SIGN_SECONDS, StorageClient, StorageEntry
 
 PATH = "u1/p1/f1"
 
@@ -235,5 +236,55 @@ def test_signing_uses_a_short_timeout() -> None:
 def test_signed_urls_failure_is_a_502() -> None:
     with pytest.raises(ApiError) as caught:
         make(transport(500, {"secret": "boom"}, [])).signed_urls("derived", [PATH], 3600)
+
+    assert caught.value.status_code == 502
+
+
+def test_list_asks_for_one_sorted_page_and_tells_files_from_folders() -> None:
+    calls: list[httpx.Request] = []
+    body = [
+        {"name": "p1", "id": None, "updated_at": None, "created_at": None},
+        {
+            "name": "f1",
+            "id": "abc",
+            "created_at": "2026-12-01T10:00:00.5+00:00",
+            "updated_at": "2026-12-01T11:00:00+00:00",
+        },
+    ]
+
+    entries = make(transport(200, body, calls)).list("originals", "u1", 50, 100)
+
+    assert json.loads(calls[0].content) == {
+        "prefix": "u1",
+        "limit": 50,
+        "offset": 100,
+        "sortBy": {"column": "name", "order": "asc"},
+    }
+    assert entries == [
+        StorageEntry("p1", is_folder=True, modified=None),
+        StorageEntry("f1", is_folder=False, modified=datetime(2026, 12, 1, 11, tzinfo=UTC)),
+    ]
+
+
+def test_list_takes_the_later_of_created_and_updated_and_ignores_a_bad_date() -> None:
+    body = [
+        {"name": "a", "id": "1", "created_at": "2026-12-02T00:00:00Z", "updated_at": None},
+        {"name": "b", "id": "2", "created_at": "not a date", "updated_at": "2026-12-01T00:00:00Z"},
+        {"name": "c", "id": "3", "created_at": "2026-12-01T00:00:00", "updated_at": None},
+    ]
+
+    entries = make(transport(200, body, [])).list("originals", "", 10, 0)
+
+    assert [e.modified for e in entries] == [
+        datetime(2026, 12, 2, tzinfo=UTC),
+        None,  # one unreadable date: the age is unknown, so the caller must not trust it
+        None,  # no timezone: ambiguous
+    ]
+
+
+def test_list_of_a_missing_bucket_or_a_strange_body_is_not_a_crash() -> None:
+    assert make(transport(404, {"error": "not_found"}, [])).list("originals", "", 10, 0) == []
+    with pytest.raises(ApiError) as caught:
+        make(transport(200, {"not": "a list"}, [])).list("originals", "", 10, 0)
 
     assert caught.value.status_code == 502
