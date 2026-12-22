@@ -20,7 +20,8 @@ type Props = {
 }
 
 const SIDES = {
-  left: 'inset-y-0 left-0 w-sidebar max-w-full border-r',
+  // 17rem: with larger text the menu grows with it (up to the screen) instead of cutting its content
+  left: 'inset-y-0 left-0 w-[max(var(--spacing-sidebar),17rem)] max-w-full border-r',
   right: 'inset-y-0 right-0 w-summary max-w-full border-l',
   bottom: 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-card-lg border-t',
 }
