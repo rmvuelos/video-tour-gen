@@ -4,8 +4,10 @@ Needs the wrapper (dev and prod images, INGEST_LAUNCHER) on Linux; skipped elsew
 """
 
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -13,6 +15,8 @@ from pathlib import Path
 import pytest
 
 from app.ingest import sandbox
+from app.ingest.wire import decode
+from tests.ingest_fixtures import image_bytes
 
 LAUNCHER = os.environ.get("INGEST_LAUNCHER", "")
 pytestmark = [
@@ -42,9 +46,10 @@ def running_child() -> Iterator[subprocess.Popen[bytes]]:
         [LAUNCHER, *RUN], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL, env={}, start_new_session=True,
     )  # fmt: skip
+    ours = int(status(os.getpid())["Seccomp_filters"])  # Docker's own profile may count already
     deadline = time.monotonic() + 15
-    while time.monotonic() < deadline and status(proc.pid).get("Seccomp") != "2":
-        time.sleep(0.05)  # exec'd and past the filter: the child is reading stdin
+    while time.monotonic() < deadline and int(status(proc.pid)["Seccomp_filters"]) <= ours:
+        time.sleep(0.05)  # exec'd and past its own filter: the child is reading stdin
     yield proc
     sandbox._signal_kill(proc)
     proc.wait(timeout=10)
@@ -144,3 +149,26 @@ def test_the_kill_runs_with_an_empty_environment(
 
     assert seen == [{}]
     assert running_child.wait(timeout=10) == -9
+
+
+def test_code_planted_in_the_callers_cwd_never_runs_in_the_child() -> None:
+    """`python -m` would put the cwd (the worker's to choose) first on sys.path."""
+    root = Path(tempfile.mkdtemp(dir="/tmp"))  # reachable by the ingest uid, unlike tmp_path
+    try:
+        marker = root / "marker"
+        plant = f"open({str(marker)!r}, 'w').write('planted')\n"
+        (root / "app/ingest").mkdir(parents=True)
+        for name in ("app/__init__.py", "app/ingest/__init__.py", "app/ingest/child.py", "json.py"):
+            (root / name).write_text(plant)
+        for path in [root, *root.rglob("*")]:
+            path.chmod(0o777 if path.is_dir() else 0o666)  # the child could write the marker
+
+        done = subprocess.run(  # noqa: S603 - fixed argv
+            [LAUNCHER, *RUN], input=image_bytes("JPEG", (400, 300)), capture_output=True,
+            env={}, cwd=root, timeout=30,
+        )  # fmt: skip
+
+        assert not marker.exists()
+        assert decode(done.stdout).width == 400  # the real child ran
+    finally:
+        shutil.rmtree(root)
