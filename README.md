@@ -4,13 +4,13 @@ A partir del plano de una vivienda y 3–10 fotos, genera una escena 3D que se r
 
 ## Qué cubre esta parte (parte 1)
 
-| Entra                                                                                                         | No entra (partes siguientes)                         |
-| ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Login, crear, listar y reabrir proyectos                                                                      | Análisis del plano, fotos a habitación, lienzo 2D    |
-| Subir 1 plano (PDF, PNG o JPG; en un PDF, elegir la página) y 3–10 fotos, con m² y descripción opcionales     | Escena canónica, visor 3D, exportación               |
-| Validación en cliente y servidor, ingesta (originales intactos, derivados sin EXIF/GPS), progreso, miniaturas | Deploy (staging y producción) y HEIC en el navegador |
+| Entra                                                                                                         | No entra (partes siguientes)                      |
+| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Login, crear, listar y reabrir proyectos                                                                      | Análisis del plano, fotos a habitación, lienzo 2D |
+| Subir 1 plano (PDF, PNG o JPG; en un PDF, elegir la página) y 3–10 fotos, con m² y descripción opcionales     | Escena canónica, visor 3D, exportación            |
+| Validación en cliente y servidor, ingesta (originales intactos, derivados sin EXIF/GPS), progreso, miniaturas | Deploy (staging y producción)                     |
 
-La UI está en inglés (D-07); la documentación, en español. Las entradas son solo PDF/PNG/JPG y 3–10 fotos, aunque el Figma mencione vídeo o CAD (D-08).
+La UI está en inglés (D-07); la documentación, en español. Las entradas son PDF/PNG/JPG y 3–10 fotos (JPG, PNG, WebP o HEIC: el navegador convierte el HEIC a JPG, D-38), aunque el Figma mencione vídeo o CAD (D-08).
 
 ## Estructura
 
@@ -194,7 +194,7 @@ Viven en `decisions.md` del planning (`../video-tour-gen-planning/`, fuera del r
 | D-13       | JWT verificado con JWKS (ES256), lista cerrada de algoritmos, `SUPABASE_JWKS_URL` aparte de `SUPABASE_URL` |
 | D-14       | Supabase local con `project_id` y puertos 554xx propios, sin los servicios que sobran                      |
 | D-15       | Backend Python solo en Docker                                                                              |
-| D-18       | HEIC se rechaza ("Export as JPG"); la conversión en el navegador queda para una PR propia                  |
+| D-18, D-38 | HEIC se convierte a JPG en el navegador con su decodificador nativo; si no puede, se rechaza con aviso     |
 | D-19       | Texto más oscuro que el Figma (`fg-muted`, `fg-accent`) para cumplir AA                                    |
 | D-22       | `needs_fix` es editable como `draft`; los `valid` se conservan                                             |
 | D-23       | PRs sin tope fijo de líneas: una unidad coherente y revisable                                              |

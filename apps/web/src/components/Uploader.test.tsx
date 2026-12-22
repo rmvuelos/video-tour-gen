@@ -22,6 +22,12 @@ vi.mock('../lib/put-upload', async (orig) => ({
   putUpload: api.putUpload,
 }))
 
+const heic = vi.hoisted(() => ({ convert: vi.fn() }))
+vi.mock('../lib/heic', async (orig) => ({
+  ...(await orig<typeof import('../lib/heic')>()),
+  convertHeicToJpeg: heic.convert,
+}))
+
 const pdfPages = vi.hoisted(() => ({ count: 3, error: null as null | 'password' }))
 vi.mock('../lib/pdf-document', () => ({
   PdfOpenError: class extends Error {
@@ -80,6 +86,7 @@ async function setup(files: object[] = []) {
 
 beforeEach(() => {
   Object.values(api).forEach((m) => m.mockReset())
+  heic.convert.mockReset()
   api.deleteFile.mockResolvedValue(undefined)
   api.putUpload.mockResolvedValue(undefined)
   pdfPages.count = 3
@@ -152,11 +159,50 @@ describe('Uploader', () => {
     expect(await screen.findByRole('heading', { name: 'Photos' })).toBeInTheDocument()
   })
 
-  it('explains a HEIC photo and how to fix it', async () => {
+  it('converts a HEIC photo and uploads it as a JPG', async () => {
+    heic.convert.mockResolvedValue(new File(['j'], 'hall.jpg', { type: 'image/jpeg' }))
+    const { user, photoInput } = await setup()
+    await user.upload(photoInput, new File(['x'], 'hall.heic', { type: 'image/heic' }))
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledOnce())
+    expect(api.registerFiles.mock.calls[0]![1]).toMatchObject([
+      { kind: 'photo', filename: 'hall.jpg', mime: 'image/jpeg' },
+    ])
+  })
+
+  it('accepts a HEIC photo that arrives without a MIME type, by extension', async () => {
+    heic.convert.mockResolvedValue(new File(['j'], 'IMG_1.jpg', { type: 'image/jpeg' }))
+    const { user, photoInput } = await setup()
+    await user.upload(photoInput, new File(['x'], 'IMG_1.HEIC', { type: '' }))
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledOnce())
+  })
+
+  it('tells how to get a JPG when the browser cannot decode the HEIC photo', async () => {
+    heic.convert.mockRejectedValue(new Error('no decoder'))
     const { user, photoInput } = await setup()
     await user.upload(photoInput, new File(['x'], 'hall.heic', { type: 'image/heic' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'hall.heic is a HEIC photo. Export it as JPG and try again.',
+      'hall.heic could not be converted: this browser cannot open HEIC photos. Open it in Photos and export it as JPG, or upload it from Safari.',
+    )
+    expect(api.registerFiles).not.toHaveBeenCalled()
+  })
+
+  it('still sends the PNG next to a HEIC photo that cannot be decoded', async () => {
+    heic.convert.mockRejectedValue(new Error('no decoder'))
+    const { user, photoInput } = await setup()
+    await user.upload(photoInput, [
+      new File(['x'], 'hall.heic', { type: 'image/heic' }),
+      new File(['y'], 'kitchen.png', { type: 'image/png' }),
+    ])
+    await waitFor(() => expect(api.registerFiles).toHaveBeenCalledOnce())
+    expect(api.registerFiles.mock.calls[0]![1]).toMatchObject([{ filename: 'kitchen.png' }])
+    expect(await screen.findByRole('alert')).toHaveTextContent('hall.heic could not be converted')
+  })
+
+  it('still asks to export a HEIC plan as JPG', async () => {
+    const { user, planInput } = await setup()
+    await user.upload(planInput, new File(['x'], 'plan.heic', { type: 'image/heic' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'plan.heic is a HEIC photo. Export it as JPG and try again.',
     )
     expect(api.registerFiles).not.toHaveBeenCalled()
   })
@@ -784,7 +830,9 @@ describe('Uploader replace', () => {
   it('opens a picker for the same type of file', async () => {
     const { container, user } = await setupInvalid()
     await user.click(replaceButton())
-    expect(picker(container).accept).toBe('image/jpeg,image/png,image/webp')
+    expect(picker(container).accept).toBe(
+      'image/jpeg,image/png,image/webp,image/heic,.heic,image/heif,.heif',
+    )
   })
 
   it('counts every photo of the list, not just the last drop, in the upload status', async () => {
@@ -849,7 +897,7 @@ describe('Uploader replace', () => {
     const { container, user } = await setupInvalid()
     await user.click(replaceButton())
     await user.upload(picker(container), new File(['x'], 'doc.pdf', { type: 'application/pdf' }))
-    const message = 'doc.pdf is not a supported file type. Use JPG, PNG or WebP.'
+    const message = 'doc.pdf is not a supported file type. Use JPG, PNG, WebP or HEIC.'
     expect(status()).toHaveTextContent(message)
     const text = within(card('bad')).getByText(new RegExp(message))
     expect(text.closest('[data-file-error]')).not.toBeNull()

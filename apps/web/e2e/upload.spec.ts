@@ -345,14 +345,57 @@ test('puts the dropzones side by side, summary below, at 1280 px', async ({ page
   expect(overview.y).toBeGreaterThan(plan.y + plan.height)
 })
 
-test('rejects a HEIC photo before uploading it', async ({ page }) => {
+// Just the `ftyp heic` box of a HEIC file: enough for the type and the signature, and no decoder
+// can read it, which is what Edge does with a real one (it has no HEIC decoder).
+const HEIC_HEADER = Buffer.from([
+  ...[0, 0, 0, 24], // box size
+  ...Buffer.from('ftypheic'),
+  ...[0, 0, 0, 0], // minor version
+  ...Buffer.from('mif1heic'),
+])
+
+test('rejects a HEIC photo this browser cannot decode, with how to get a JPG', async ({ page }) => {
   const { seen } = await mockBackend(page)
   await page.goto('/projects/p1')
-  await photoInput(page).setInputFiles(file('hall.heic', 'image/heic'))
+  await photoInput(page).setInputFiles(file('hall.heic', 'image/heic', HEIC_HEADER))
   await expect(page.getByRole('alert')).toContainText(
-    'hall.heic is a HEIC photo. Export it as JPG and try again.',
+    'hall.heic could not be converted: this browser cannot open HEIC photos. Open it in Photos and export it as JPG, or upload it from Safari.',
   )
   expect(seen.registers).toBe(0)
+})
+
+test('rejects a HEIC photo without a MIME type, as Windows gives it', async ({ page }) => {
+  const { seen } = await mockBackend(page)
+  await page.goto('/projects/p1')
+  await photoInput(page).setInputFiles(file('IMG_1.HEIC', '', HEIC_HEADER))
+  await expect(page.getByRole('alert')).toContainText('IMG_1.HEIC could not be converted')
+  expect(seen.registers).toBe(0)
+})
+
+test('does not block the rest of the batch when one HEIC photo fails', async ({ page }) => {
+  const { seen } = await mockBackend(page)
+  await page.goto('/projects/p1')
+  await photoInput(page).setInputFiles([
+    file('hall.heic', 'image/heic', HEIC_HEADER),
+    file('kitchen.png'),
+  ])
+  await expect(page.getByRole('alert')).toContainText('hall.heic could not be converted')
+  await expect(page.getByText(/Uploaded$/)).toHaveCount(1)
+  expect(seen.registers).toBe(1)
+})
+
+// The conversion relies on this: a canvas keeps pixels only, so the JPEG has no EXIF/GPS segment.
+test('a canvas JPEG carries no EXIF or GPS data', async ({ page }) => {
+  await page.goto('/')
+  const hasExif = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.9))
+    const bytes = new Uint8Array(await blob!.arrayBuffer())
+    const text = String.fromCharCode(...bytes)
+    return text.includes('Exif') || text.includes('GPS') || text.includes('http://ns.adobe.com')
+  })
+  expect(hasExif).toBe(false)
 })
 
 // The slow server is a random local port, outside the CSP connect-src (Supabase and the API);
