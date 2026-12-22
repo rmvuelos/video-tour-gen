@@ -107,7 +107,7 @@ describe('Uploader', () => {
     await setup()
     expect(screen.getByText(/PDF, PNG or JPG\. One file, up to 20 MB/)).toBeInTheDocument()
     expect(
-      screen.getByText(/JPG, PNG, WebP or HEIC\. 3 to 10 photos, up to 12 MB each/),
+      screen.getByText(/JPG, PNG or WebP\. 3 to 10 photos, up to 12 MB each/),
     ).toBeInTheDocument()
   })
 

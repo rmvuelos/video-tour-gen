@@ -51,7 +51,7 @@ const SECTIONS = {
     icon: imageIcon,
     accept: accept(limits.photos.mimeTypes, HEIC_ACCEPT),
     maxSize: limits.photos.maxBytes,
-    help: `JPG, PNG, WebP or HEIC. ${limits.photos.minCount} to ${limits.photos.maxCount} photos, up to ${formatBytes(limits.photos.maxBytes)} each.`,
+    help: `JPG, PNG or WebP. ${limits.photos.minCount} to ${limits.photos.maxCount} photos, up to ${formatBytes(limits.photos.maxBytes)} each.`,
   },
 } as const
 
