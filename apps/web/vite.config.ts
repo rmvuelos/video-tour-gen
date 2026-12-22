@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { buildSecurityHeaders } from './src/lib/security-headers.ts'
+import { viewerBundle } from './vite-viewer-plugin.ts'
 
 // verify:ci and the CI must not pick up a developer's apps/web/.env.local.
 const envDir = process.env['IGNORE_LOCAL_ENV'] ? import.meta.dirname + '/src' : import.meta.dirname
@@ -10,7 +11,7 @@ const envDir = process.env['IGNORE_LOCAL_ENV'] ? import.meta.dirname + '/src' : 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, envDir, 'VITE_')
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), viewerBundle()],
     envDir,
     // Only `preview` (the production build, which e2e and the visual regression use): in `dev` Vite
     // injects inline <style> tags and an HMR websocket, which this CSP would block.

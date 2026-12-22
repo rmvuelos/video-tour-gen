@@ -1,6 +1,6 @@
 import { unzipSync } from 'fflate'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { PLACEHOLDER_INDEX_HTML, PLACEHOLDER_VIEWER_JS, buildExportZip } from './export-zip'
+import { INDEX_HTML, buildExportZip } from './export-zip'
 
 const input = {
   glb: new Uint8Array([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]),
@@ -13,13 +13,25 @@ describe('buildExportZip', () => {
   const entries = unzipSync(buildExportZip(input))
   const text = (name: string) => new TextDecoder().decode(entries[name])
 
-  test('holds exactly index.html, the viewer, scene.glb and scene.json', () => {
+  test('holds exactly index.html, the viewer, its data script, scene.glb and scene.json', () => {
     expect(Object.keys(entries).sort()).toEqual([
       'index.html',
+      'scene-data.js',
       'scene.glb',
       'scene.json',
       'viewer.js',
     ])
+  })
+
+  test('scene-data.js sets the global the viewer reads: the GLB in base64 and the scene', () => {
+    const tour: { glb?: string; scene?: unknown } = {}
+    new Function('window', text('scene-data.js'))({
+      set __TOUR__(value: typeof tour) {
+        Object.assign(tour, value)
+      },
+    })
+    expect([...Uint8Array.from(atob(tour.glb!), (c) => c.charCodeAt(0))]).toEqual([...input.glb])
+    expect(tour.scene).toEqual(JSON.parse(input.sceneJson))
   })
 
   test('round-trips every entry byte for byte', () => {
@@ -30,10 +42,21 @@ describe('buildExportZip', () => {
   })
 })
 
-describe('placeholder viewer', () => {
-  test('index.html loads viewer.js, which reads scene.json', () => {
-    expect(PLACEHOLDER_INDEX_HTML).toContain('src="viewer.js"')
-    expect(PLACEHOLDER_VIEWER_JS).toContain("fetch('scene.json')")
+describe('INDEX_HTML', () => {
+  test('loads the data and the viewer as classic scripts, which work from file://', () => {
+    expect(INDEX_HTML).toMatch(
+      /<script src="scene-data\.js"><\/script>\s*<script src="viewer\.js">/,
+    )
+    expect(INDEX_HTML).not.toContain('type="module"')
+  })
+
+  test('has a CSP with no inline code, no eval and no remote origin', () => {
+    const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(INDEX_HTML)?.[1]
+    expect(csp).toContain("default-src 'none'")
+    expect(csp).toContain("script-src 'self'")
+    expect(csp).not.toMatch(/unsafe-|https?:|\*/)
+    expect(INDEX_HTML).not.toMatch(/<script(?![^>]*\ssrc=)/)
+    expect(INDEX_HTML).not.toMatch(/<style|https?:\/\//)
   })
 })
 

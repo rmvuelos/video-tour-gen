@@ -1,4 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
 import { unzipSync } from 'fflate'
 import { bareFlatJson, cleanFlatJson, mockStep02 } from './fixtures/step02'
@@ -226,11 +229,61 @@ test('downloads the approved 3D tour as a GLB and as a ZIP', async ({ page }) =>
   const entries = unzipSync(readFileSync((await zip.path())!))
   expect(Object.keys(entries).sort()).toEqual([
     'index.html',
+    'scene-data.js',
     'scene.glb',
     'scene.json',
     'viewer.js',
   ])
+
+  // The extracted index.html opened from disk (file://, no server, no network) draws the scene.
+  const dir = mkdtempSync(join(tmpdir(), 'tour-zip-'))
+  for (const [name, bytes] of Object.entries(entries)) writeFileSync(join(dir, name), bytes)
+  const viewer = await page.context().newPage()
+  const problems: string[] = []
+  viewer.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
+  viewer.on('pageerror', (e) => problems.push(e.message))
+  const requested: string[] = []
+  viewer.on('request', (r) => requested.push(r.url()))
+  await viewer.setViewportSize({ width: 800, height: 600 })
+  await viewer.goto(pathToFileURL(join(dir, 'index.html')).href)
+  await expect(viewer.locator('canvas')).toBeVisible()
+  await expect(viewer.getByRole('button', { name: 'Walk' })).toBeVisible()
+  await viewer.waitForTimeout(500)
+  expect(await distinctColors(page, await viewer.screenshot())).toBeGreaterThan(5)
+
+  await viewer.getByRole('button', { name: 'Walk' }).click()
+  await viewer.keyboard.down('KeyW')
+  await viewer.waitForTimeout(300)
+  await viewer.keyboard.up('KeyW')
+  await expect(viewer.locator('[aria-live=polite]')).not.toBeEmpty()
+
+  expect(problems).toEqual([])
+  expect(requested.every((url) => url.startsWith('file://'))).toBe(true)
 })
+
+/** How many distinct colours a PNG has, counted in a throwaway page so no PNG decoder is needed. */
+async function distinctColors(page: Page, png: Buffer): Promise<number> {
+  const decoder = await page.context().newPage()
+  try {
+    return await decoder.evaluate(async (base64) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${base64}`
+      await image.decode()
+      const canvas = document.createElement('canvas')
+      canvas.width = image.width
+      canvas.height = image.height
+      const ctx = canvas.getContext('2d')!
+      ctx.drawImage(image, 0, 0)
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+      const seen = new Set<number>()
+      for (let i = 0; i < data.length; i += 4)
+        seen.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!)
+      return seen.size
+    }, png.toString('base64'))
+  } finally {
+    await decoder.close()
+  }
+}
 
 test('goes back to the uploads read-only and explains why', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
