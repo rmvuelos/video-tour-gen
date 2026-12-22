@@ -11,8 +11,8 @@ Isolation (INGEST_LAUNCHER, set in the images): the child runs as the unprivileg
 it cannot read the worker's /proc/<pid>/environ or files, with no inherited secrets in its
 environment and a seccomp filter (child.py) that denies creating any socket. Starting it as another
 uid needs CAP_SETUID/CAP_SETGID, given as file capabilities of one helper (see the Dockerfile);
-signalling it needs CAP_KILL, given the same way to a second helper. With APP_ENV=production a
-missing launcher is an error, never a silent fallback.
+the same helper runs the kill as the `ingest` uid (a process may signal its own uid). With
+APP_ENV=production a missing launcher is an error, never a silent fallback.
 
 shortcut: no mount or pid namespace, so the child still sees the container's world-readable files
 and can write to /tmp; run the worker with a read-only rootfs, and move to a container per job
@@ -79,8 +79,8 @@ def _launcher() -> list[str]:
 
 
 def _signal_kill(proc: subprocess.Popen[bytes]) -> None:
-    """SIGKILL to the child's session (its group is only itself). The worker's uid cannot signal
-    the `ingest` uid, so with a launcher the helper that holds CAP_KILL does it."""
+    """SIGKILL to the child (NPROC=0: its group is only itself). The worker's uid cannot signal
+    the `ingest` uid, so with a launcher the kill itself runs as `ingest` through the launcher."""
     if proc.poll() is not None:  # reaped: its pid may belong to someone else now
         return
     launcher = os.environ.get("INGEST_LAUNCHER")
@@ -88,9 +88,8 @@ def _signal_kill(proc: subprocess.Popen[bytes]) -> None:
         with contextlib.suppress(ProcessLookupError):
             os.killpg(proc.pid, signal.SIGKILL)
         return
-    killer = str(Path(launcher).with_name("ingest-kill"))
     subprocess.run(  # noqa: S603 - fixed argv; the pid is our own child's
-        [killer, "-c", 'kill -KILL -- "-$0" 2>/dev/null; true', str(proc.pid)],
+        [*_launcher(), "/bin/sh", "-c", 'kill -KILL "$0" 2>/dev/null; true', str(proc.pid)],
         check=True, capture_output=True, timeout=10,
     )  # fmt: skip
 

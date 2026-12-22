@@ -41,8 +41,9 @@ attempt("unix", lambda: socket.socket(socket.AF_UNIX))
 attempt("dns", lambda: socket.getaddrinfo("example.com", 80))
 attempt("parent_environ", lambda: open(f"/proc/{os.getppid()}/environ", "rb").read())
 attempt("secret_file", lambda: open(sys.argv[1], "rb").read())
-attempt("write_cwd", lambda: open("probe", "w").close())
-attempt("write_code", lambda: open(os.path.join(sys.argv[2], "app", "probe"), "w").close())
+if sys.argv[4] == "1":  # only as the ingest uid: as the worker's uid these would create files
+    attempt("write_cwd", lambda: open("probe", "w").close())
+    attempt("write_code", lambda: open(os.path.join(sys.prefix, "probe"), "w").close())
 attempt("setuid_back", lambda: os.setuid(int(sys.argv[3])))
 print(json.dumps(out))
 """
@@ -58,7 +59,8 @@ def probe(tmp_path: Path, secret_env: dict[str, str], *, isolated: bool) -> dict
     prefix = sandbox._launcher() if isolated else []
     code = f"import app.ingest.child as c; c.deny_sockets(); exec({PROBE!r})"
     out = subprocess.run(  # noqa: S603 - fixed argv
-        [*prefix, sys.executable, "-c", code, str(secret), str(BACKEND_ROOT), str(os.getuid())],
+        [*prefix, sys.executable, "-c", code, str(secret), str(BACKEND_ROOT), str(os.getuid()),
+         str(int(isolated))],
         cwd=work, env=env, capture_output=True, check=True,
     )  # fmt: skip
     result: dict[str, Any] = json.loads(out.stdout)
