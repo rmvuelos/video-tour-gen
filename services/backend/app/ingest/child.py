@@ -21,7 +21,7 @@ OPEN_FILES = 32
 
 # seccomp-bpf deny list (the default Docker profile is the base layer and must stay on: this adds
 # to it, it does not replace it). No sockets and no io_uring (no network, no DNS), no namespaces
-# (unshare, setns, clone with CLONE_NEW* flags, clone3 whose flags seccomp cannot read), no
+# (unshare, setns, clone with CLONE_NEW* flags, clone3 whose flags seccomp cannot read: ENOSYS), no
 # ptrace or cross-process memory access, no mount, bpf, perf, userfaultfd or kernel keyrings.
 # NPROC=0 already stops any clone; the deny list backs it up. Syscall numbers: (x86_64, aarch64).
 SYS_SECCOMP = {"x86_64": 317, "aarch64": 277}
@@ -31,16 +31,18 @@ AUDIT_ARCH = {"x86_64": 0xC000003E, "aarch64": 0xC00000B7}
 DENIED_SYSCALLS = {
     "socket": (41, 198), "io_uring_setup": (425, 425), "io_uring_enter": (426, 426),
     "io_uring_register": (427, 427), "unshare": (272, 97), "setns": (308, 268),
-    "clone3": (435, 435), "ptrace": (101, 117), "process_vm_readv": (310, 270),
+    "ptrace": (101, 117), "process_vm_readv": (310, 270),
     "process_vm_writev": (311, 271), "pidfd_getfd": (438, 438), "mount": (165, 40),
     "bpf": (321, 280), "perf_event_open": (298, 241), "userfaultfd": (323, 282),
     "keyctl": (250, 219), "add_key": (248, 217), "request_key": (249, 218),
 }  # fmt: skip
 CLONE = {"x86_64": 56, "aarch64": 220}
+CLONE3 = 435  # same on both
 CLONE_NEW_FLAGS = 0x7E020000  # NEWNS, NEWCGROUP, NEWUTS, NEWIPC, NEWUSER, NEWPID, NEWNET
 X32_BIT = 0x40000000  # x86_64's x32 ABI shares the arch id and sets this bit in the number
 BPF_LD_W_ABS, BPF_JEQ_K, BPF_JGE_K, BPF_JSET_K, BPF_RET_K = 0x20, 0x15, 0x35, 0x45, 0x06
-SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ALLOW, SECCOMP_RET_EPERM = 0x80000000, 0x7FFF0000, 0x00050001
+SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ALLOW = 0x80000000, 0x7FFF0000
+SECCOMP_RET_EPERM, SECCOMP_RET_ENOSYS = 0x00050001, 0x00050000 | 38  # ENOSYS: glibc falls back
 OFFSET_NR, OFFSET_ARCH, OFFSET_ARG0 = 0, 4, 16  # struct seccomp_data
 
 
@@ -61,16 +63,19 @@ def _filter(machine: str) -> list[bytes]:
     ]
     if machine == "x86_64":
         head += [_bpf(BPF_JGE_K, 0, 1, X32_BIT), _bpf(BPF_RET_K, 0, 0, SECCOMP_RET_KILL_PROCESS)]
-    # after the head: len(denied) jeq, 1 jeq clone, ALLOW, ld arg0, jset, ALLOW, EPERM
-    tail_len = len(denied) + 6
-    body = [_bpf(BPF_JEQ_K, tail_len - 2 - i, 0, nr) for i, nr in enumerate(denied)]
+    # after the head: n jeq (EPERM), jeq clone3 (ENOSYS: glibc then falls back to clone), jeq clone,
+    # ALLOW, ld arg0, jset, ALLOW, EPERM, ENOSYS
+    tail_len = len(denied) + 8
+    body = [_bpf(BPF_JEQ_K, tail_len - 3 - i, 0, nr) for i, nr in enumerate(denied)]
     body += [
+        _bpf(BPF_JEQ_K, 6, 0, CLONE3),
         _bpf(BPF_JEQ_K, 1, 0, CLONE[machine]),  # clone: look at its flags
         _bpf(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
         _bpf(BPF_LD_W_ABS, 0, 0, OFFSET_ARG0),
         _bpf(BPF_JSET_K, 1, 0, CLONE_NEW_FLAGS),
         _bpf(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
         _bpf(BPF_RET_K, 0, 0, SECCOMP_RET_EPERM),
+        _bpf(BPF_RET_K, 0, 0, SECCOMP_RET_ENOSYS),
     ]
     return head + body
 

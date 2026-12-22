@@ -36,6 +36,7 @@ static char *const ENVIRONMENT[] = {
     "INPUT_LIMITS_PATH=/shared/input-limits.json",
     "PYTHONPATH=/app",
     "PYTHONDONTWRITEBYTECODE=1",
+    "PYTHONSAFEPATH=1",
     NULL,
 };
 
@@ -120,7 +121,11 @@ static int run(char **argv)
         return 2;
     drop_everything();
     close_inherited_descriptors();
-    char *const child[] = {PYTHON, "-m", "app.ingest.child", argv[2], argv[3], argv[4], argv[5], NULL};
+    /* The caller picks the cwd: never let it onto sys.path (-P), nor the user site (-s). */
+    if (chdir("/") != 0)
+        die("cannot chdir to /");
+    char *const child[] = {PYTHON, "-P", "-s", "-m", "app.ingest.child",
+                           argv[2], argv[3], argv[4], argv[5], NULL};
     execve(PYTHON, child, ENVIRONMENT);
     die("cannot exec the interpreter");
     return 111;
