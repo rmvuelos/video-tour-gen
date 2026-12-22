@@ -2,6 +2,7 @@ name: video-tour-gen
 
 x-backend-build: &backend-build
   context: ../services/backend
+  target: dev # the last stage of the Dockerfile; `prod` is the deployable one
   additional_contexts:
     shared: ../shared
 
@@ -20,7 +21,7 @@ x-backend: &backend
 
 services:
   redis:
-    image: redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 
   api:
     <<: *backend

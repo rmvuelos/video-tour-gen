@@ -1,0 +1,48 @@
+# Weekly, with minor and patch bumps grouped per ecosystem so they arrive as one PR.
+# Majors stay individual PRs. Not covered (Dependabot cannot see them): the gitleaks image in
+# ci.yml and scripts/verify-ci.mjs, and the Playwright image in scripts/e2e-visual.mjs.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ['/', '/.github/actions/setup-web']
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm # pnpm workspace: pnpm-lock.yaml at the root
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: uv # reads services/backend/uv.lock
+    directory: /services/backend
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker # services/backend/Dockerfile
+    directory: /services/backend
+    schedule:
+      interval: weekly
+    ignore:
+      # requires-python is >=3.12,<3.13: the base image moves by hand
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+    groups:
+      docker:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose # infra/docker-compose*.yml (redis)
+    directory: /infra
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose:
+        update-types: [minor, patch]

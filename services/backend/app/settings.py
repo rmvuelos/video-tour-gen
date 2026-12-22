@@ -1,9 +1,10 @@
 import os
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Literal, Self
 from urllib.parse import urlparse
 
-from pydantic import AfterValidator, BeforeValidator, Field, SecretStr
+from psycopg.conninfo import conninfo_to_dict
+from pydantic import AfterValidator, BeforeValidator, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -53,6 +54,18 @@ Origins = Annotated[
 ]
 
 
+# verify-ca and verify-full also check the server certificate, so they are at least as strict as
+# require; disable, allow and prefer can end up on plain text.
+_TLS_ENFORCING_SSLMODES = {"require", "verify-ca", "verify-full"}
+
+
+def _enforces_tls(database_url: str) -> bool:
+    try:
+        return conninfo_to_dict(database_url).get("sslmode") in _TLS_ENFORCING_SSLMODES
+    except Exception:  # noqa: BLE001 - a URL libpq cannot parse is not safe either; never echo it
+        return False
+
+
 class Settings(BaseSettings):
     # IGNORE_LOCAL_ENV=1 (CI, verify:ci) keeps tests from reading a developer's .env.local.
     model_config = SettingsConfigDict(
@@ -61,6 +74,8 @@ class Settings(BaseSettings):
         hide_input_in_errors=True,  # a bad value may be a key: errors must not echo it
     )
 
+    # APP_ENV=production is what the deployed api and worker set; anything but the two values fails.
+    app_env: Literal["development", "production"] = "development"
     supabase_url: str
     supabase_jwks_url: HttpUrl
     supabase_jwt_issuer: HttpUrl  # public Supabase URL + /auth/v1: must match the token's iss
@@ -79,6 +94,14 @@ class Settings(BaseSettings):
     # True only with exactly one trusted reverse proxy in front that appends the peer address to
     # X-Forwarded-For; otherwise any client could pick its own IP and dodge the per-IP limit.
     trust_forwarded_for: bool = False
+
+    @model_validator(mode="after")
+    def _production_requires_tls_to_the_database(self) -> Self:
+        if self.app_env == "production" and not _enforces_tls(self.database_url.get_secret_value()):
+            raise ValueError(
+                "DATABASE_URL needs sslmode=require, verify-ca or verify-full in production"
+            )
+        return self
 
 
 @lru_cache

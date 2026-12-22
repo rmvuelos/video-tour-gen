@@ -16,7 +16,7 @@ env:
   CI: '1'
   IGNORE_LOCAL_ENV: '1'
   COMPOSE_FILE: infra/docker-compose.yml:infra/docker-compose.ci.yml
-  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 
 jobs:
   web-quality:
@@ -75,6 +75,18 @@ jobs:
           persist-credentials: false
       - run: docker compose build backend
       - run: docker compose run --rm backend pytest --cov-fail-under=80
+
+  # The deployable image: it must build and carry no dev tools (pytest) nor run as root.
+  docker-prod:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --target prod --build-context shared=shared -t vtg-backend-prod services/backend
+      - run: >-
+          docker run --rm --entrypoint python vtg-backend-prod -c "import importlib.util as u, os; assert os.getuid() != 0 and u.find_spec('pytest') is None; import app.api"
 
   # Smoke against the production build. Supabase, api and worker join in phase 3, when tests need them.
   e2e:
