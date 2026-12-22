@@ -7,6 +7,7 @@ dependencies = [
     "celery>=5.7.0",
     "fastapi>=0.165.0",
     "httpx2>=2.16",  # Storage client (runtime since the upload API)
+    "limits>=5.8",  # MIT: rate-limit counters in Redis (no [redis] extra: it caps redis<8, which we pin above)
     "pyjwt[crypto]>=2.10",
     "packaging>=24",  # kombu 5.7.0 imports it (kombu.transport.redis) but does not declare it
     "numpy>=2,<3",  # BSD-3: SigLIP2 preprocessing and scoring (already in the image via shapely)

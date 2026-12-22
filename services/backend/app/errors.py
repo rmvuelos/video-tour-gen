@@ -56,8 +56,7 @@ class ApiError(Exception):
         self.details = details
 
 
-def _handle_api_error(_: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, ApiError)
+def api_error_response(exc: ApiError) -> JSONResponse:
     error: dict[str, Any] = {"code": exc.code, "message": exc.message}
     if exc.details:
         error["details"] = [d.model_dump(exclude_none=True) for d in exc.details]
@@ -66,6 +65,11 @@ def _handle_api_error(_: Request, exc: Exception) -> JSONResponse:
         status_code=exc.status_code,
         headers=exc.headers,
     )
+
+
+def _handle_api_error(_: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, ApiError)
+    return api_error_response(exc)
 
 
 def _handle_validation_error(_: Request, exc: Exception) -> JSONResponse:
