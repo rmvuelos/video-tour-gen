@@ -14,6 +14,11 @@ vi.mock('./uploads', () => ({
   registerFiles: api.registerFiles,
   deleteFile: api.deleteFile,
 }))
+const heic = vi.hoisted(() => ({ convert: vi.fn() }))
+vi.mock('./heic', async (orig) => ({
+  ...(await orig<typeof import('./heic')>()),
+  convertHeicToJpeg: heic.convert,
+}))
 vi.mock('./put-upload', async (orig) => ({
   ...(await orig<typeof import('./put-upload')>()),
   putUpload: api.putUpload,
@@ -43,6 +48,7 @@ const serverFile = (id: string, over: object = {}) => ({
   ...over,
 })
 const photo = (name: string) => new File(['x'], name, { type: 'image/jpeg' })
+const heicPhoto = (name: string) => new File(['h'], name, { type: 'image/heic' })
 const abortError = () => new DOMException('cancelled', 'AbortError')
 
 async function setup(files: object[] = []) {
@@ -56,6 +62,10 @@ beforeEach(() => {
   puts = []
   nextId = 0
   Object.values(api).forEach((m) => m.mockReset())
+  heic.convert.mockReset()
+  heic.convert.mockImplementation(async (f: File) => {
+    return new File(['jpeg'], f.name.replace(/\.heic$/i, '.jpg'), { type: 'image/jpeg' })
+  })
   api.deleteFile.mockResolvedValue(undefined)
   api.registerFiles.mockImplementation(
     async (_p: string, files: { kind: string; filename: string }[]) => ({
@@ -208,6 +218,67 @@ describe('useUploader add', () => {
     expect(result.current.announcement).toBe('2 photos uploaded')
   })
 
+  it('converts a HEIC photo first and registers and uploads the JPEG', async () => {
+    const { result } = await setup()
+    await act(async () => {
+      void result.current.add('photo', [heicPhoto('IMG_1.heic'), photo('b.jpg')])
+    })
+    expect(api.registerFiles).toHaveBeenCalledWith(
+      'p1',
+      [
+        { kind: 'photo', filename: 'IMG_1.jpg', size: 4, mime: 'image/jpeg' },
+        { kind: 'photo', filename: 'b.jpg', size: 1, mime: 'image/jpeg' },
+      ],
+      expect.any(AbortSignal),
+    )
+    expect(puts[0]?.file).toMatchObject({ name: 'IMG_1.jpg', type: 'image/jpeg' })
+  })
+
+  it('announces the conversion in the shared status', async () => {
+    const { result } = await setup()
+    let finish!: (f: File) => void
+    heic.convert.mockImplementationOnce(() => new Promise<File>((r) => (finish = r)))
+    await act(async () => {
+      void result.current.add('photo', [heicPhoto('IMG_1.heic')])
+    })
+    await waitFor(() => expect(result.current.announcement).toBe('Converting 1 HEIC photo…'))
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    await act(async () => finish(new File(['j'], 'IMG_1.jpg', { type: 'image/jpeg' })))
+    expect(api.registerFiles).toHaveBeenCalledOnce()
+  })
+
+  it('rejects a photo the browser cannot decode and still uploads the rest', async () => {
+    heic.convert.mockRejectedValueOnce(new Error('no decoder'))
+    const { result } = await setup()
+    await act(async () => {
+      void result.current.add('photo', [heicPhoto('IMG_1.heic'), photo('b.jpg')])
+    })
+    expect(result.current.items.map((i) => i.filename)).toEqual(['b.jpg'])
+    expect(result.current.error).toBe(
+      'IMG_1.heic could not be converted: this browser cannot open HEIC photos. Open it in Photos and export it as JPG, or upload it from Safari.',
+    )
+  })
+
+  it('registers nothing when every photo of the drop fails to convert', async () => {
+    heic.convert.mockRejectedValue(new Error('no decoder'))
+    const { result } = await setup()
+    await act(async () => {
+      void result.current.add('photo', [heicPhoto('IMG_1.heic')])
+    })
+    expect(api.registerFiles).not.toHaveBeenCalled()
+    expect(result.current.items).toEqual([])
+    expect(result.current.slots.photo).toBe(10)
+    expect(result.current.error).toContain('IMG_1.heic could not be converted')
+  })
+
+  it('never converts a plan', async () => {
+    const { result } = await setup()
+    await act(async () => {
+      void result.current.add('plan', [new File(['x'], 'plan.heic', { type: 'image/heic' })])
+    })
+    expect(heic.convert).not.toHaveBeenCalled()
+  })
+
   it('uploads at most three files at once', async () => {
     const { result } = await setup()
     const files = ['a', 'b', 'c', 'd', 'e'].map((n) => photo(`${n}.jpg`))
@@ -350,6 +421,32 @@ describe('useUploader replace', () => {
     expect(result.current.items.map((i) => i.id)).toEqual(['b', 'n1'])
     expect(onAdded).toHaveBeenCalledWith('n1')
     expect(result.current.announcement).toBe('2 photos uploaded') // b and the new one
+  })
+
+  it('converts a HEIC replacement before deleting the invalid file', async () => {
+    const { result } = await setup([bad, serverFile('b')])
+    await act(async () => {
+      void result.current.replace('bad', heicPhoto('new.heic'))
+    })
+    await act(async () => puts[0]!.resolve())
+    expect(api.registerFiles).toHaveBeenCalledWith(
+      'p1',
+      [{ kind: 'photo', filename: 'new.jpg', size: 4, mime: 'image/jpeg' }],
+      expect.any(AbortSignal),
+    )
+  })
+
+  it('keeps the invalid file when the HEIC replacement cannot be converted', async () => {
+    heic.convert.mockRejectedValueOnce(new Error('no decoder'))
+    const { result } = await setup([bad])
+    let outcome: unknown
+    await act(async () => {
+      outcome = await result.current.replace('bad', heicPhoto('new.heic'))
+    })
+    expect(outcome).toBe('failed')
+    expect(api.deleteFile).not.toHaveBeenCalled()
+    expect(result.current.items.map((i) => i.id)).toEqual(['bad'])
+    expect(result.current.error).toContain('new.heic could not be converted')
   })
 
   it('does not register before a slow delete ends, even with ten photos', async () => {

@@ -51,7 +51,7 @@ describe('rejectionMessage', () => {
 
   it('lists the accepted formats for an unsupported type', () => {
     expect(rejectionMessage(gif, 'photo', 'type')).toBe(
-      'a.gif is not a supported file type. Use JPG, PNG or WebP.',
+      'a.gif is not a supported file type. Use JPG, PNG, WebP or HEIC.',
     )
     expect(rejectionMessage(gif, 'plan', 'type')).toContain('Use PDF, PNG or JPG.')
   })
