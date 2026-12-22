@@ -4,6 +4,7 @@ nothing else. Every case below is a way it could delete something it must not.""
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import psycopg
 import pytest
 
 from app.errors import ApiError
@@ -86,10 +87,9 @@ def test_an_object_exactly_at_the_grace_is_kept() -> None:
     assert run(RowsPool(set()), storage) == 0
 
 
-@pytest.mark.parametrize("modified", [None])
-def test_an_object_of_unknown_age_is_kept(modified: datetime | None) -> None:
+def test_an_object_of_unknown_age_is_kept() -> None:
     storage = FakeStorage()
-    put(storage, ORIGINALS, DEAD, modified)
+    put(storage, ORIGINALS, DEAD, None)
 
     assert run(RowsPool(set()), storage) == 0
 
@@ -139,10 +139,15 @@ def test_every_page_of_a_long_folder_is_examined(monkeypatch: pytest.MonkeyPatch
     assert run(RowsPool({paths[3], paths[6]}), storage) == 5
 
     assert left(storage) == {(ORIGINALS, paths[3]), (ORIGINALS, paths[6])}
-    assert [call[3] for call in storage.list_calls if call[1] == f"{USER}/{PROJECT}"] == [0, 2, 4, 6]
+    assert [call[3] for call in storage.list_calls if call[1] == f"{USER}/{PROJECT}"] == [
+        0,
+        2,
+        4,
+        6,
+    ]
 
 
-def test_it_walks_every_user_and_project(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_it_walks_every_user_and_project() -> None:
     storage = FakeStorage()
     for path in ("u1/p1/a", "u1/p2/a", "u2/p3/a"):
         put(storage, ORIGINALS, path)
@@ -206,10 +211,7 @@ def test_storage_down_while_deleting_stops_the_run_without_raising() -> None:
 def test_without_the_database_nothing_is_deleted() -> None:
     storage, pool = FakeStorage(), RowsPool(set())
     put(storage, ORIGINALS, DEAD)
-    pool.errors["from project_files"] = ApiError(503, "db_unavailable", "down")
-    pool.connection = lambda timeout=None: (_ for _ in ()).throw(  # type: ignore[method-assign,assignment]
-        ApiError(503, "db_unavailable", "down")
-    )
+    pool.errors["from project_files"] = psycopg.OperationalError("down")
 
     assert run(pool, storage) == 0
 

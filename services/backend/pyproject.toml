@@ -62,5 +62,5 @@ module = ["celery.*", "kombu.*", "pypdfium2.*", "jsonschema.*", "shapely.*", "on
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["app.worker", "app.worker.ingest", "app.worker.analyze"]
+module = ["app.worker", "app.worker.ingest", "app.worker.analyze", "app.worker.sweep"]
 disallow_untyped_decorators = false
