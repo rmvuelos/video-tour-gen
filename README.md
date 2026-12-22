@@ -223,7 +223,6 @@ Pendiente de la parte de deploy (viene de las reviews):
 
 - **m² y descripción:** el backend no puede vaciarlos una vez guardados (`coalesce`).
 - **Miniatura del PDF:** sin alternativa en texto.
-- **Sidebar:** no reflota a 320 px.
 - **Dropzone:** su borde es decorativo.
 - **Borrado:** las URLs firmadas de miniaturas siguen sirviendo el objeto hasta su TTL (15 min) aunque el archivo se haya borrado.
 - **Regresión visual:** el `npm ci` del contenedor de `e2e:visual` depende del registro de npm (lockfile y `--ignore-scripts`), y la imagen se descarga la primera vez.
