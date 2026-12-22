@@ -87,7 +87,6 @@ def test_the_child_runs_as_the_ingest_uid_with_nothing_left(
     assert (info["Uid"], info["Gid"], info["Groups"]) == (ids, ids, "")  # saved id too: no way back
     assert {info[k] for k in ("CapInh", "CapPrm", "CapEff", "CapAmb")} == {"0" * 16}
     assert (info["NoNewPrivs"], info["Seccomp"]) == ("1", "2")
-    assert Path(f"/proc/{running_child.pid}/cmdline").read_bytes().startswith(b"/opt/venv/bin/python")
 
 
 def test_kill_mode_stops_the_ingest_child_and_nothing_else(

@@ -35,7 +35,7 @@ def attempt(name, fn):
     except OSError as exc:
         out[name] = type(exc).__name__
 def raw(*numbers):
-    """errno of syscall(numbers...), 0 when it was allowed"""
+    # errno of syscall(numbers...), 0 when it was allowed
     ctypes.set_errno(0)
     libc.syscall(*numbers)
     return ctypes.get_errno()
@@ -80,12 +80,25 @@ def test_seccomp_denies_every_socket() -> None:
 @linux
 def test_seccomp_denies_namespaces_ptrace_and_friends() -> None:
     result = run_probe()
-    denied = (
-        "unshare ptrace process_vm_readv process_vm_writev pidfd_getfd setns mount bpf "
-        "perf_event_open userfaultfd keyctl clone3 io_uring_setup clone_newuser"
-    ).split()
+    denied = [
+        "unshare",
+        "ptrace",
+        "process_vm_readv",
+        "process_vm_writev",
+        "pidfd_getfd",
+        "setns",
+        "mount",
+        "bpf",
+        "perf_event_open",
+        "userfaultfd",
+        "keyctl",
+        "clone3",
+        "io_uring_setup",
+        "clone_newuser",
+    ]
 
-    assert {name: result[name] for name in denied if result[name] not in (1, "PermissionError")} == {}
+    allowed = {name: result[name] for name in denied if result[name] not in (1, "PermissionError")}
+    assert allowed == {}
     assert result["getpid"] == 0  # the filter is a deny list, not a lockout
 
 
