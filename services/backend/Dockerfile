@@ -40,8 +40,19 @@ FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0
 ARG WITH_MODEL=0
 ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     INPUT_LIMITS_PATH=/shared/input-limits.json HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model \
-    WITH_MODEL=$WITH_MODEL APP_ENV=production
+    WITH_MODEL=$WITH_MODEL APP_ENV=production INGEST_LAUNCHER=/usr/local/libexec/ingest-launch
 RUN useradd --create-home app
+# ingest-launch: a copy of util-linux setpriv with only CAP_SETUID/CAP_SETGID as file capabilities,
+# so the non-root app user can start the ingest child as the unprivileged `ingest` uid (see
+# app/ingest/sandbox.py). ingest-kill: a copy of bash with CAP_KILL, because the app user cannot
+# signal another uid's process. Both work under Docker's default capability set; the build tool is purged.
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin --uid 10001 ingest \
+    && apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
+    && install -D -o root -g app -m 0750 /usr/bin/setpriv /usr/local/libexec/ingest-launch \
+    && setcap cap_setuid,cap_setgid+ep /usr/local/libexec/ingest-launch \
+    && install -o root -g app -m 0750 /bin/bash /usr/local/libexec/ingest-kill \
+    && setcap cap_kill+ep /usr/local/libexec/ingest-kill \
+    && apt-get purge -y --auto-remove libcap2-bin && rm -rf /var/lib/apt/lists/*
 COPY --from=prod-venv /opt/venv /opt/venv
 COPY --from=shared . /shared/
 COPY --from=model --chmod=0555 / /opt/model
@@ -56,8 +67,17 @@ COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02d
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 INPUT_LIMITS_PATH=/shared/input-limits.json \
     RUFF_CACHE_DIR=/tmp/.ruff_cache MYPY_CACHE_DIR=/tmp/.mypy_cache COVERAGE_FILE=/tmp/.coverage \
-    HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model PYTEST_ADDOPTS="-o cache_dir=/tmp/.pytest_cache"
+    HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model PYTEST_ADDOPTS="-o cache_dir=/tmp/.pytest_cache" \
+    INGEST_LAUNCHER=/usr/local/libexec/ingest-launch
 RUN useradd --create-home app && mkdir /opt/venv /app /shared && chown app /opt/venv /app /shared
+# same ingest-launch as in prod, so the isolation tests run in dev
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin --uid 10001 ingest \
+    && apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
+    && install -D -o root -g app -m 0750 /usr/bin/setpriv /usr/local/libexec/ingest-launch \
+    && setcap cap_setuid,cap_setgid+ep /usr/local/libexec/ingest-launch \
+    && install -o root -g app -m 0750 /bin/bash /usr/local/libexec/ingest-kill \
+    && setcap cap_kill+ep /usr/local/libexec/ingest-kill \
+    && apt-get purge -y --auto-remove libcap2-bin && rm -rf /var/lib/apt/lists/*
 USER app
 WORKDIR /app
 COPY --chown=app pyproject.toml uv.lock ./
