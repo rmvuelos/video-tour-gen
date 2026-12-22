@@ -128,3 +128,65 @@ def test_a_rate_limit_must_be_positive(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_app_env_defaults_to_development_and_allows_plain_database_url() -> None:
+    settings = Settings(_env_file=None)
+
+    assert settings.app_env == "development"
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_unknown_app_env_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "prod")  # a typo must not silently mean "development"
+
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+@pytest.mark.parametrize("mode", ["require", "verify-ca", "verify-full"])
+def test_production_accepts_a_database_url_that_enforces_tls(
+    monkeypatch: pytest.MonkeyPatch, mode: str
+) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://u:test-pass@db.test:5432/app?sslmode={mode}")
+
+    assert Settings(_env_file=None).app_env == "production"
+
+
+@pytest.mark.usefixtures("fake_env")
+def test_production_accepts_the_keyword_value_form(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv(
+        "DATABASE_URL", "host=db.test dbname=app password=test-pass sslmode=verify-full"
+    )
+
+    Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fake_env")
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql://u:test-pass@db.test:5432/app",
+        "postgresql://u:test-pass@db.test:5432/app?sslmode=disable",
+        "postgresql://u:test-pass@db.test:5432/app?sslmode=allow",
+        "postgresql://u:test-pass@db.test:5432/app?sslmode=prefer",
+        "postgresql://u:test-pass@db.test:5432/app?sslmode=REQUIRE",
+        "postgresql://u:test-pass@db.test:5432/app?sslmode=require&sslmode=disable",
+        "host=db.test dbname=app password=test-pass",
+        "not a database url",
+    ],
+)
+def test_production_rejects_a_database_url_without_enforced_tls(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("DATABASE_URL", url)
+
+    with pytest.raises(ValidationError, match="sslmode") as error:
+        Settings(_env_file=None)
+
+    assert "test-pass" not in str(error.value)
