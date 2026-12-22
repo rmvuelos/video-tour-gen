@@ -92,13 +92,13 @@ def test_seccomp_denies_namespaces_ptrace_and_friends() -> None:
         "perf_event_open",
         "userfaultfd",
         "keyctl",
-        "clone3",
         "io_uring_setup",
         "clone_newuser",
     ]
 
     allowed = {name: result[name] for name in denied if result[name] not in (1, "PermissionError")}
     assert allowed == {}
+    assert result["clone3"] == 38  # ENOSYS: glibc falls back to clone, which is checked
     assert result["getpid"] == 0  # the filter is a deny list, not a lockout
 
 
