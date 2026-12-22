@@ -148,3 +148,38 @@ for (const scheme of SCHEMES) {
     }
   })
 }
+
+// D-28: the menu is the sidebar inside a drawer; at 320 px, also with the text at 200%, its
+// content must fit the panel (nothing scrolls sideways or is cut) and its links keep working.
+for (const [width, zoom] of [
+  [320, '100%'],
+  [390, '100%'],
+  [320, '200%'],
+] as const) {
+  test(`the menu fits its panel at ${width} px with the text at ${zoom}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 })
+    await page.addInitScript((size) => {
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.style.fontSize = size
+      })
+    }, zoom)
+    await mockApi(page, projects(1))
+    await page.goto('/projects')
+    await expect(page.getByRole('link', { name: 'Arles bedroom 1' })).toBeVisible()
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Main menu' })
+    await expect(dialog).toBeVisible()
+    const cut = await dialog.evaluate((panel) => {
+      const body = panel.querySelector('[data-drawer-body]')!
+      const edge = body.getBoundingClientRect().right
+      const outside = [...body.querySelectorAll('*')]
+        .filter((el) => el.getBoundingClientRect().right > edge + 0.5)
+        .map((el) => el.textContent?.slice(0, 20))
+      return { overflow: body.scrollWidth - body.clientWidth, outside }
+    })
+    expect(cut).toEqual({ overflow: 0, outside: [] })
+    await dialog.getByRole('link', { name: 'My projects' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL(/\/projects$/)
+  })
+}
