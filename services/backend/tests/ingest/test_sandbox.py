@@ -118,6 +118,8 @@ def test_cancelling_kills_the_running_child_within_the_poll(
     children: list[subprocess.Popen[bytes]] = []
 
     def hanging(command: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
+        if children:  # the kill helper (subprocess.run) must stay real
+            return real_popen(command, **kwargs)
         child = real_popen([sys.executable, "-c", "import time; time.sleep(60)"], **kwargs)
         children.append(child)
         return child
