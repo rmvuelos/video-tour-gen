@@ -1,5 +1,6 @@
 import limits from '../../../../shared/input-limits.json'
 import { formatBytes } from './format-bytes'
+import { looksHeic } from './heic'
 
 export type FileKind = 'plan' | 'photo'
 export type RejectionReason = 'type' | 'size' | 'count'
@@ -19,8 +20,6 @@ const RULES = {
 const MIN_PHOTOS = limits.photos.minCount
 const GENERIC = 'Something went wrong. Try again.'
 
-const isHeic = ({ name, type }: { name: string; type: string }) =>
-  /^image\/hei[cf]/i.test(type) || /\.hei[cf]$/i.test(name)
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 function countMessage(kind: FileKind, fit: number): string {
@@ -44,7 +43,8 @@ export function rejectionMessage(
   fit = 0,
 ): string {
   if (reason === 'count') return countMessage(kind, fit)
-  if (isHeic(file)) return `${file.name} is a HEIC photo. Export it as JPG and try again.`
+  if (kind === 'plan' && looksHeic(file))
+    return `${file.name} is a HEIC photo. Export it as JPG and try again.`
   const { bytes, formats } = RULES[kind]
   if (reason === 'size') {
     return `${file.name} is ${formatBytes(file.size)}; the maximum is ${formatBytes(bytes)}. Reduce it or choose another file.`
@@ -52,14 +52,21 @@ export function rejectionMessage(
   return `${file.name} is not a supported file type. Use ${formats}.`
 }
 
-/** Type and size of one file against the limits of its kind; null when it is fine. */
+/** Why a HEIC photo this browser cannot decode was dropped, and what to do about it. */
+export const heicUnsupportedMessage = (name: string) =>
+  `${name} could not be converted: this browser cannot open HEIC photos. Open it in Photos and export it as JPG, or upload it from Safari.`
+
+/**
+ * Type and size of one file against the limits of its kind; null when it is fine. A HEIC photo
+ * passes the type check (it is converted to JPEG before upload); the size limit still applies.
+ */
 export function validateFile(
-  file: { size: number; type: string },
+  file: { name: string; size: number; type: string },
   kind: FileKind,
 ): Exclude<RejectionReason, 'count'> | null {
   const mimes: readonly string[] =
     kind === 'plan' ? limits.floorPlan.mimeTypes : limits.photos.mimeTypes
-  if (!mimes.includes(file.type)) return 'type'
+  if (!mimes.includes(file.type) && !(kind === 'photo' && looksHeic(file))) return 'type'
   return file.size > RULES[kind].bytes ? 'size' : null
 }
 
