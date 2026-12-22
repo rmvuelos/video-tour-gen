@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { ApiRequestError } from './api'
+import { preparePhotos } from './prepare-photos'
 import { PutUploadError, putUpload } from './put-upload'
 import { canSubmit, errorCodeMessage, remainingSlots, type FileKind } from './upload-rules'
 import {
@@ -286,7 +287,13 @@ export function useUploader(projectId: string) {
     async (kind: FileKind, files: File[]) => {
       if (files.length === 0) return
       const { scope, send } = startOperation()
-      const items = await registerDrop(kind, files, scope, send)
+      const ready =
+        kind === 'photo'
+          ? await preparePhotos(files, (text) => send({ type: 'announce', text }))
+          : { files, failures: [] }
+      const items = ready.files.length ? await registerDrop(kind, ready.files, scope, send) : []
+      // After the register, which clears the error: the dropped photos are the news.
+      if (ready.failures.length) send({ type: 'error', error: ready.failures.join(' ') })
       const results = await Promise.all(
         items.map((i) => schedule(() => upload(i.id, false, scope, send), 'failed' as Result)),
       )
@@ -312,6 +319,16 @@ export function useUploader(projectId: string) {
       const { scope, send } = startOperation()
       try {
         send({ type: 'error', error: null })
+        // Before the delete: a photo that cannot be converted must not cost the user the old file.
+        let next = file
+        if (item.kind === 'photo') {
+          const ready = await preparePhotos([file], (text) => send({ type: 'announce', text }))
+          if (!ready.files[0]) {
+            send({ type: 'error', error: ready.failures.join(' ') })
+            return 'failed'
+          }
+          next = ready.files[0]
+        }
         try {
           await deleteFile(projectId, id, scope.signal)
         } catch (e) {
@@ -325,7 +342,7 @@ export function useUploader(projectId: string) {
         }
         onRemoved?.()
         send({ type: 'removed', id })
-        const added = await registerDrop(item.kind, [file], scope, send, ([fresh]) =>
+        const added = await registerDrop(item.kind, [next], scope, send, ([fresh]) =>
           onAdded?.(fresh!),
         )
         if (added.length === 0) {
