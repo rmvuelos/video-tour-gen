@@ -213,8 +213,8 @@ Viven en `decisions.md` del planning (`../video-tour-gen-planning/`, fuera del r
 Pendiente de la parte de deploy (viene de las reviews):
 
 - **Cabeceras del frontend:** la fuente única es `apps/web/src/lib/security-headers.ts` (CSP sin `'unsafe-eval'` ni `'unsafe-inline'`, `nosniff`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`); hoy las sirve `vite preview`, así que el e2e y la regresión visual ejercitan la CSP real. Pendiente en la fase H: al elegir hosting, su configuración de cabeceras (`_headers`, `vercel.json`, nginx…) debe **generarse a partir de ese módulo**, no copiarse a mano. En `vite dev` no se aplican (Vite inyecta `<style>` y un websocket de HMR).
-- **Base de datos:** `DATABASE_URL` de producción con `sslmode=require` o `verify-full`, exigido al arrancar.
-- **Imágenes y dependencias:** Docker fijado por digest, Dependabot (actions, docker, npm, pip) e imagen de producción multi-stage sin dependencias de dev.
+- ~~**Base de datos:**~~ hecho: con `APP_ENV=production` (lo trae la imagen `prod`) la API y el worker no arrancan si `DATABASE_URL` no lleva `sslmode=require`, `verify-ca` o `verify-full`. Para una CA propia, usa `verify-full` y `sslrootcert`.
+- ~~**Imágenes y dependencias:**~~ hecho: imagen `prod` multi-stage (`docker build --target prod --build-context shared=shared services/backend`, sin dev deps, usuario no root; el CI la construye), imágenes fijadas por `tag@sha256` y Dependabot semanal (`.github/dependabot.yml`). Al subir una imagen a mano, actualiza el digest (`docker buildx imagetools inspect <imagen>`). Dependabot no ve gitleaks (`ci.yml`, `verify-ci.mjs`) ni Playwright (`e2e-visual.mjs`).
 - **Storage:** barrido de objetos huérfanos (borrados con Storage caído y subidas a URLs firmadas ya borradas; el token dura 2 h y no se revoca).
 - **Supabase Auth en producción:** `enable_confirmations = true`, captcha y contraseña ≥ 8; mantener sincronizado el mínimo del front.
 - **Aislamiento del subproceso de ingesta:** comparte uid con el worker; falta contenedor o uid propio sin red ni acceso a `/proc` del padre.
