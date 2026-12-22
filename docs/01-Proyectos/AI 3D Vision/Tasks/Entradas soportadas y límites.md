@@ -28,7 +28,7 @@ Límites propuestos; se confirman en la revisión conjunta del [[PRD y alcance d
 | Plano de planta | PDF, PNG, JPG/JPEG | 1 por planta | 20 MB |
 | Sketch de plano 2D | PDF, PNG, JPG exportados | 1 | 20 MB |
 | Plano dibujado | Lienzo 2D interno | 1 por planta | Validación geométrica |
-| Fotografías | JPG, PNG, WebP | 3–10 | 12 MB por foto |
+| Fotografías | JPG, PNG, WebP; HEIC se convierte a JPG en el navegador (D-38) | 3–10 | 12 MB por foto |
 | Descripción | Texto UTF-8 | 1 | 2.000 caracteres |
 | Superficie | Número decimal en m² | Opcional | Positivo y finito |
 | Vídeo | No admitido | — | Fuera del MVP |
