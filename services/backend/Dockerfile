@@ -44,14 +44,12 @@ ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
 RUN useradd --create-home app
 # ingest-launch: a copy of util-linux setpriv with only CAP_SETUID/CAP_SETGID as file capabilities,
 # so the non-root app user can start the ingest child as the unprivileged `ingest` uid (see
-# app/ingest/sandbox.py). ingest-kill: a copy of bash with CAP_KILL, because the app user cannot
-# signal another uid's process. Both work under Docker's default capability set; the build tool is purged.
+# app/ingest/sandbox.py), and to kill it as that same uid. Works under Docker's default capability
+# set; the build tool is purged.
 RUN useradd --system --no-create-home --shell /usr/sbin/nologin --uid 10001 ingest \
     && apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
     && install -D -o root -g app -m 0750 /usr/bin/setpriv /usr/local/libexec/ingest-launch \
     && setcap cap_setuid,cap_setgid+ep /usr/local/libexec/ingest-launch \
-    && install -o root -g app -m 0750 /bin/bash /usr/local/libexec/ingest-kill \
-    && setcap cap_kill+ep /usr/local/libexec/ingest-kill \
     && apt-get purge -y --auto-remove libcap2-bin && rm -rf /var/lib/apt/lists/*
 COPY --from=prod-venv /opt/venv /opt/venv
 COPY --from=shared . /shared/
@@ -75,8 +73,6 @@ RUN useradd --system --no-create-home --shell /usr/sbin/nologin --uid 10001 inge
     && apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
     && install -D -o root -g app -m 0750 /usr/bin/setpriv /usr/local/libexec/ingest-launch \
     && setcap cap_setuid,cap_setgid+ep /usr/local/libexec/ingest-launch \
-    && install -o root -g app -m 0750 /bin/bash /usr/local/libexec/ingest-kill \
-    && setcap cap_kill+ep /usr/local/libexec/ingest-kill \
     && apt-get purge -y --auto-remove libcap2-bin && rm -rf /var/lib/apt/lists/*
 USER app
 WORKDIR /app
