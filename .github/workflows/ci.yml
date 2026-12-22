@@ -164,11 +164,14 @@ jobs:
           "$GITLEAKS_IMAGE" git /repo --log-opts=HEAD --redact --no-banner --ignore-gitleaks-allow
       - run: pnpm audit --audit-level high
       - run: docker compose build backend
+      # GHSA-rr9w-vmjp-9cg9 (Pillow <= 13.0.0, ImageMath INT32_MIN / -1 crash): we never call
+      # ImageMath, and there is no fixed release yet (2026-12-22). Remove when Pillow ships one.
       - name: pip-audit
         run: >
           docker compose run --rm backend sh -c
           'uv export --frozen --no-emit-project -o /tmp/req.txt >/dev/null
-          && uv tool run pip-audit==2.10.1 -r /tmp/req.txt --disable-pip'
+          && uv tool run pip-audit==2.10.1 -r /tmp/req.txt --disable-pip
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9'
 
   commits:
     timeout-minutes: 15
