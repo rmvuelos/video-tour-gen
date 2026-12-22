@@ -46,6 +46,13 @@ const jobs = [
   ],
   ['py-test', [`${backend} pytest --cov-fail-under=80`]],
   [
+    'docker-prod',
+    [
+      'docker build --target prod --build-context shared=shared -t vtg-backend-prod services/backend',
+      `docker run --rm --entrypoint python vtg-backend-prod -c "import importlib.util as u, os; assert os.getuid() != 0 and u.find_spec('pytest') is None; import app.api"`,
+    ],
+  ],
+  [
     'e2e',
     [
       // Windows uses the system Edge (playwright.config.ts); elsewhere install Chromium.
