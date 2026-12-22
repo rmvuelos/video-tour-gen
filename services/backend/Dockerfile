@@ -3,10 +3,10 @@
 ARG WITH_MODEL=0
 
 # Build only: download pinned by revision, `sha256sum -c` against MANIFEST.json, export artifacts.
-FROM python:3.12-slim AS model-export
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS model-export
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
 COPY model/requirements-export.txt /work/
 RUN uv pip install --system --no-cache --require-hashes -r /work/requirements-export.txt
 COPY model/MANIFEST.json model/export.py app/analyze/prompts.py /work/
@@ -26,8 +26,8 @@ FROM scratch AS model-0
 FROM model-${WITH_MODEL} AS model
 
 # Production venv: the locked runtime dependencies only (no dev group, so no pytest, ruff or mypy).
-FROM python:3.12-slim AS prod-venv
-COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS prod-venv
+COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
@@ -36,7 +36,7 @@ RUN uv sync --frozen --no-dev --no-install-project $([ "$WITH_MODEL" = 1 ] && ec
 
 # Production image (`--target prod`): no uv, no tests, no dev tools; code, venv, limits and model are
 # root-owned and read-only for the non-root app user. Same WITH_MODEL switch as the dev image.
-FROM python:3.12-slim AS prod
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS prod
 ARG WITH_MODEL=0
 ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
     INPUT_LIMITS_PATH=/shared/input-limits.json HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model \
@@ -51,8 +51,8 @@ USER app
 CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
 
 # Dev and CI image: the LAST stage, so a build without --target (compose, CI) gets it. Includes the dev group.
-FROM python:3.12-slim AS dev
-COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS dev
+COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 INPUT_LIMITS_PATH=/shared/input-limits.json \
     RUFF_CACHE_DIR=/tmp/.ruff_cache MYPY_CACHE_DIR=/tmp/.mypy_cache COVERAGE_FILE=/tmp/.coverage \

@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 import { SUPABASE_CLI, SUPABASE_EXCLUDED } from './stack-env.mjs'
 
-const GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.30.1'
+const GITLEAKS_IMAGE =
+  'ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
 const PIP_AUDIT = 'pip-audit==2.10.1'
 // Same ignore as ci.yml. GHSA-rr9w-vmjp-9cg9 (Pillow <= 13.0.0, ImageMath INT32_MIN / -1 crash): we
 // never call ImageMath, and there is no fixed release yet (2026-12-22). Remove when Pillow ships one.
