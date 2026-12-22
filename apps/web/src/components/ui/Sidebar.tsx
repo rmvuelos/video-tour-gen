@@ -97,7 +97,7 @@ function ComingSoon({ className = '', children }: { className?: string; children
   )
 }
 
-const STEP_ROW = 'h-15 gap-1 rounded-control px-3.25'
+const STEP_ROW = 'min-h-15 gap-1 rounded-control px-3.25'
 const LINK_ROW = 'min-h-6.5 gap-4.25 px-3.5 max-nav:min-h-touch'
 
 function StepContent({ n, label, active }: { n: string; label: string; active: boolean }) {
@@ -143,7 +143,7 @@ export function Sidebar({
   )
   return (
     <Root
-      className={`flex w-sidebar shrink-0 flex-col bg-surface pr-5.25 pl-5.75 pt-8 pb-13.5 ${className}`}
+      className={`flex w-sidebar shrink-0 flex-col max-nav:w-full max-nav:min-w-0 bg-surface pr-5.25 pl-5.75 pt-8 pb-13.5 ${className}`}
       {...rest}
     >
       <div className="flex items-center gap-3.5 px-2.75">
