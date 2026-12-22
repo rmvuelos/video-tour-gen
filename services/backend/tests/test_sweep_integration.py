@@ -37,6 +37,8 @@ def storage() -> Iterator[StorageClient]:
 
 def _age(bucket: str, names: list[str]) -> None:
     with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        # a trigger stamps updated_at = now() on every update; replica mode skips it
+        conn.execute("set local session_replication_role = replica")
         conn.execute(AGE_SQL, (bucket, names))
 
 
