@@ -25,8 +25,33 @@ COPY --from=model-export /out /
 FROM scratch AS model-0
 FROM model-${WITH_MODEL} AS model
 
-# Dev image (includes the dev group); the production multi-stage image without dev deps goes in the deploy phase.
-FROM python:3.12-slim
+# Production venv: the locked runtime dependencies only (no dev group, so no pytest, ruff or mypy).
+FROM python:3.12-slim AS prod-venv
+COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+ARG WITH_MODEL
+RUN uv sync --frozen --no-dev --no-install-project $([ "$WITH_MODEL" = 1 ] && echo --group model)
+
+# Production image (`--target prod`): no uv, no tests, no dev tools; code, venv, limits and model are
+# root-owned and read-only for the non-root app user. Same WITH_MODEL switch as the dev image.
+FROM python:3.12-slim AS prod
+ARG WITH_MODEL=0
+ENV PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
+    INPUT_LIMITS_PATH=/shared/input-limits.json HF_HUB_OFFLINE=1 MODEL_DIR=/opt/model \
+    WITH_MODEL=$WITH_MODEL APP_ENV=production
+RUN useradd --create-home app
+COPY --from=prod-venv /opt/venv /opt/venv
+COPY --from=shared . /shared/
+COPY --from=model --chmod=0555 / /opt/model
+WORKDIR /app
+COPY app ./app
+USER app
+CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Dev and CI image: the LAST stage, so a build without --target (compose, CI) gets it. Includes the dev group.
+FROM python:3.12-slim AS dev
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy PATH="/opt/venv/bin:$PATH" PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 INPUT_LIMITS_PATH=/shared/input-limits.json \
