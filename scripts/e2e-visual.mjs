@@ -10,7 +10,7 @@ import process from 'node:process'
 
 // The tag equals the exact @playwright/test version; the digest pins the image contents.
 const IMAGE =
-  'mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579'
+  'mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199'
 const CONTAINER_PORT = 3100
 const START_TIMEOUT_MS = 120_000
 const FETCH_TIMEOUT_MS = 2_000
