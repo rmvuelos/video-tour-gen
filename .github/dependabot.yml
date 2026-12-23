@@ -7,6 +7,8 @@ updates:
     directories: ['/', '/.github/actions/setup-web']
     schedule:
       interval: weekly
+    commit-message:
+      prefix: 'ci(infra)'
     groups:
       actions:
         update-types: [minor, patch]
@@ -15,6 +17,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: 'chore(frontend)'
+    ignore:
+      # typescript-eslint does not support TS 7 yet: drop this when it does
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # jsdom 31.3 breaks Vitest ("cannot read the bytes of a jsdom Blob", Uploader.test.tsx): drop when Vitest fixes it
+      - dependency-name: jsdom
+        versions: ['>=31.1.0']
     groups:
       npm:
         update-types: [minor, patch]
@@ -23,6 +34,8 @@ updates:
     directory: /services/backend
     schedule:
       interval: weekly
+    commit-message:
+      prefix: 'chore(backend)'
     groups:
       python:
         update-types: [minor, patch]
@@ -31,6 +44,8 @@ updates:
     directory: /services/backend
     schedule:
       interval: weekly
+    commit-message:
+      prefix: 'chore(infra)'
     ignore:
       # requires-python is >=3.12,<3.13: the base image moves by hand
       - dependency-name: python
@@ -43,6 +58,8 @@ updates:
     directory: /infra
     schedule:
       interval: weekly
+    commit-message:
+      prefix: 'chore(infra)'
     groups:
       docker-compose:
         update-types: [minor, patch]
