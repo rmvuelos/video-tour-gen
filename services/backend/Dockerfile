@@ -3,7 +3,7 @@
 ARG WITH_MODEL=0
 
 # Build only: download pinned by revision, `sha256sum -c` against MANIFEST.json, export artifacts.
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS model-export
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS model-export
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates jq \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
@@ -26,7 +26,7 @@ FROM scratch AS model-0
 FROM model-${WITH_MODEL} AS model
 
 # Production venv: the locked runtime dependencies only (no dev group, so no pytest, ruff or mypy).
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS prod-venv
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS prod-venv
 COPY --from=ghcr.io/astral-sh/uv:0.13.6@sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0 /uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy
 WORKDIR /app
@@ -36,7 +36,7 @@ RUN uv sync --frozen --no-dev --no-install-project $([ "$WITH_MODEL" = 1 ] && ec
 
 # Ingest isolation, shared by prod and dev. The wrapper (launcher/ingest-launch.c) is compiled in
 # this stage, where gcc lives; only the binary reaches the base below.
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS launcher-build
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS launcher-build
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 COPY launcher/ingest-launch.c /src/
@@ -47,7 +47,7 @@ RUN mkdir /out && gcc -O2 -Wall -Wextra -Werror -static -fstack-protector-strong
 # with the file capabilities CAP_SETUID and CAP_SETGID and nothing else. It works under Docker's
 # default capability set; after `cap_drop: [ALL]` it needs `cap_add: [SETUID, SETGID]`.
 # libcap2-bin is installed only to run setcap, then purged.
-FROM python:3.12-slim@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14 AS ingest-base
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS ingest-base
 ENV INGEST_LAUNCHER=/usr/local/libexec/ingest-launch
 RUN useradd --create-home app \
     && groupadd --system --gid 10001 ingest \
